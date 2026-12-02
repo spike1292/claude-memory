@@ -231,7 +231,11 @@ if [ -d "$VAULT" ]; then
     ok "vault kind: git-backed"
     # #116: the local tracking ref only — no fetch, so it works offline and never touches auth.
     if ahead=$(git -C "$VAULT" rev-list --count '@{u}..HEAD' 2>/dev/null); then
-      if [ "$ahead" -ge 20 ]; then
+      behind=$(git -C "$VAULT" rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)
+      if [ "$ahead" -gt 0 ] && [ "$behind" -gt 0 ]; then
+        warn "vault git: diverged, $ahead ahead and $behind behind upstream" \
+          "a push is rejected until the two sides are merged, so nothing pushes again. Run git pull --rebase in $VAULT and fix any conflict (README, \"Pushing a git-backed vault\")."
+      elif [ "$ahead" -ge 20 ]; then
         warn "vault git: $ahead commits ahead of upstream" \
           "the plugin never pushes, so these notes exist on this machine only. Push the vault, or add a post-commit push hook (README, \"Pushing a git-backed vault\")."
       else

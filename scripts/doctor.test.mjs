@@ -121,6 +121,45 @@ test('doctor warns when a git-backed vault is 20+ commits ahead of its upstream'
   }
 });
 
+test('doctor warns when a git-backed vault has diverged from its upstream', () => {
+  const world = scratch();
+  /** @param {string} cwd @param {string[]} args */
+  const git = (cwd, ...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+      { cwd, env: world.env, stdio: 'pipe' },
+    );
+  const vaultSection = () => {
+    const out = run(world);
+    return out.slice(out.indexOf('\nvault\n'), out.indexOf('vault writable'));
+  };
+  try {
+    const remote = path.join(world.tmp, 'remote.git');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote], {
+      env: world.env,
+      stdio: 'pipe',
+    });
+    git(world.vault, 'init', '-q', '-b', 'main');
+    git(world.vault, 'commit', '-q', '--allow-empty', '-m', 'base');
+    git(world.vault, 'remote', 'add', 'origin', remote);
+    git(world.vault, 'push', '-q', '-u', 'origin', 'main');
+
+    const other = path.join(world.tmp, 'other');
+    git(world.tmp, 'clone', '-q', remote, other);
+    git(other, 'commit', '-q', '--allow-empty', '-m', 'from the other machine');
+    git(other, 'push', '-q', 'origin', 'HEAD');
+
+    git(world.vault, 'commit', '-q', '--allow-empty', '-m', 'local');
+    assert.match(vaultSection(), /ok\s+vault git: 1 commits ahead of upstream/, 'no fetch yet');
+
+    git(world.vault, 'fetch', '-q');
+    assert.match(vaultSection(), /WARN vault git: diverged, 1 ahead and 1 behind upstream/);
+  } finally {
+    fs.rmSync(world.tmp, { recursive: true, force: true });
+  }
+});
+
 test('doctor warns on CLAUDE_COWORK_MEMORY_PATH_OVERRIDE, a third memory system', () => {
   const world = scratch();
   try {

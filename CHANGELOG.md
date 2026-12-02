@@ -11,6 +11,8 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ### Fixed
 
+- The README `post-commit` hook now pulls with rebase before it pushes, so a vault that a second machine pushed to first no longer stops pushing in silence. `/memory:doctor` warns when the vault is both ahead and behind its upstream.
+- A query for a slug with no index prints `no index for <slug> — run --index first` and no longer creates an empty `semantic-<slug>-<model>.db`.
 - `scripts/release.sh --selftest` turns signing off in its throwaway repos, so it passes with global `commit.gpgsign`/`tag.gpgsign` on.
 
 ## [0.13.0] - 2026-11-26
