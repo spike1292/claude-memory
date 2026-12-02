@@ -28,6 +28,7 @@ import {
   buildBundle,
   buildLexDocs,
   searchIn,
+  mergeProjectRows,
   DIM,
   evictableSockets,
   mtimeCache,
@@ -1336,4 +1337,37 @@ test('a query for a slug with no index says so and creates no db file', () => {
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+// The server half of crossProjectRecall: one ranking over every project, with the project kept.
+test('mergeProjectRows: one search finds another project, same-named notes stay apart, shared once', () => {
+  const vec = (/** @type {number} */ x) => {
+    const f = new Float32Array(DIM);
+    f[0] = x;
+    return new Uint8Array(f.buffer);
+  };
+  /** @param {string} note @param {string} layer @param {string} text @param {number} x */
+  const row = (note, layer, text, x) => ({ note, layer, heading: '(card)', text, vec: vec(x) });
+  const shared = row('wiki-page', 'Personal', 'wiki-page\nshared everywhere', 0.1);
+  const merged = mergeProjectRows([
+    ['home', [row('readme', 'Memory', 'readme\nhome notes', 0.2), shared]],
+    [
+      'frontend',
+      [row('jira-403', 'Memory', 'jira-403\nopen the browser first on a jira 403', 0.9), shared],
+    ],
+    ['other', [row('readme', 'Memory', 'readme\nother notes', 0.3)]],
+  ]);
+  assert.equal(
+    merged.filter((r) => r.layer === 'Personal').length,
+    1,
+    'shared layers are kept once',
+  );
+  assert.equal(merged.filter((r) => r.name === 'readme').length, 2, 'same name, two projects');
+
+  const index = buildBundle('*', '/d', merged, { lexMode: 'chunk', dim: DIM });
+  const qvec = new Float32Array(DIM);
+  qvec[0] = 1;
+  const [top] = searchIn(index, 'jira 403 browser', qvec, 3);
+  assert.deepEqual([top.r.name, top.r.project, top.r.layer], ['jira-403', 'frontend', 'Memory']);
+  assert.match(index.cardByNote.get(top.r.note) ?? '', /open the browser/);
 });

@@ -42,7 +42,14 @@ import {
   logHook,
   setHarness,
 } from './lib/hook-io.mjs';
-import { fileQuery, projectKey, stateDir, scriptsDir, recallEnabled } from './lib/paths.mjs';
+import {
+  crossProjectRecall,
+  fileQuery,
+  projectKey,
+  stateDir,
+  scriptsDir,
+  recallEnabled,
+} from './lib/paths.mjs';
 import {
   CARD,
   MAX_NOTES,
@@ -185,7 +192,9 @@ try {
       const c = net.createConnection(sockPath);
       const timer = setTimeout(() => done(null), 700);
       let buf = '';
-      c.on('connect', () => c.write(JSON.stringify({ q, k: MAX_NOTES, slug }) + '\n'));
+      // Reads only: the keyword fallback below stays on this project's own index.
+      const all = crossProjectRecall(slug) || undefined;
+      c.on('connect', () => c.write(JSON.stringify({ q, k: MAX_NOTES, slug, all }) + '\n'));
       c.on('data', (d) => {
         buf += d;
       });

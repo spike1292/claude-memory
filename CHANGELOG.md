@@ -44,6 +44,13 @@ what a user's setup depends on: config keys, command names, vault layout, and
   `omp -p -e omp/index.js` on omp 19.0.1: all four parts ran.
 - **A hook payload may name its harness in `harness`.** `opencode` and `omp` are accepted, for an
   adapter that builds the payload itself.
+- **A hook payload may name its harness in `harness`.** Only `opencode` is accepted, for an adapter
+  that builds the payload itself.
+- `crossProjectRecall` in `config.json` (env `MEMORY_CROSS_PROJECT_RECALL`): recall in a listed project searches every project's `Memory/` and `Insights/` notes in one ranking, and labels each hit with its project. Unlisted projects are unchanged. `memory-semantic.mjs --query ... --all-projects` runs the same search by hand.
+
+### Changed
+
+- BM25 computes its corpus statistics once per index instead of once per query. Recall over one project: ~86 ms → ~73 ms per prompt.
 
 ## [0.13.1] - 2026-12-02
 
