@@ -1317,6 +1317,16 @@ test('a query for a slug with no index says so and creates no db file', () => {
       assert.equal(r.status, 1, r.stdout + r.stderr);
       assert.match(r.stdout, /no index for ghost-slug — run --index first/);
     }
+    const ce = spawnSync(
+      'node',
+      [script, '--vault', vault, '--slug', 'ghost-slug', '--check-embedding'],
+      {
+        env: { PATH: process.env.PATH, HOME: home, CLAUDE_MEMORY_HOME: state },
+        encoding: 'utf8',
+        timeout: 120000,
+      },
+    );
+    assert.doesNotMatch(ce.stdout, /no index for/);
     const dbDir = path.join(state, 'db');
     const left = fs.existsSync(dbDir) ? fs.readdirSync(dbDir) : [];
     assert.deepEqual(

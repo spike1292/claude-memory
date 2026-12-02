@@ -218,8 +218,9 @@ on every commit — the distiller's and your own — add a `post-commit` hook to
 
 Save it as `<vault>/.git/hooks/post-commit` and `chmod +x` it. It uses your own git and SSH setup;
 a failed pull or push (offline, a locked SSH agent) is silent and retried by the next commit. It
-pulls the current branch with rebase first (`origin HEAD` would pull the remote's default branch) because a second machine that pushes first makes every later plain push a
-non-fast-forward rejection, silently, forever. `.git/hooks` is not versioned, so each clone needs
+pulls the current branch with rebase first (`origin HEAD` would pull the remote's default branch)
+because a second machine that pushes first makes every later plain push a non-fast-forward
+rejection, silently, forever. `.git/hooks` is not versioned, so each clone needs
 it again. **A rebase conflict is aborted, not resolved**: the vault stays diverged, nothing pushes,
 and a human must run `git pull --rebase` in the vault. `/memory:doctor` warns when the vault is both
 ahead and behind its upstream.

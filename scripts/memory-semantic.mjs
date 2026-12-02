@@ -119,11 +119,12 @@ if (flag('--serve')) {
 // worse, the CREATE TABLE below would CREATE an empty index file for whichever project happened to
 // spawn the server, which doctor.sh then reports as "index is empty" for a project that simply has
 // none. The server has no special relationship with its spawning project; that is the whole point.
-if (!flag('--serve') && !flag('--index') && !fs.existsSync(DB_PATH)) {
+const readsNoDb = flag('--serve') || flag('--check-embedding');
+if (!readsNoDb && !flag('--index') && !fs.existsSync(DB_PATH)) {
   console.log(`no index for ${SLUG} — run --index first`);
   process.exit(1);
 }
-const db = flag('--serve') ? null : new DatabaseSync(DB_PATH);
+const db = readsNoDb ? null : new DatabaseSync(DB_PATH);
 // `hash` repeats the SAME value on every row of a file. The staleness decision is per file, so a
 // files table would be the normalised home for it — and would be a second write path that can
 // disagree with the first. Here the hash is written and deleted by the statements that already
