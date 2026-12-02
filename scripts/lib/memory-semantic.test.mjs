@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import * as paths from '../../hooks/lib/paths.mjs';
 import {
   MAX_CHARS,
@@ -1298,4 +1298,32 @@ test('a Personal/ note reaches the indexer input (#113 reversed)', (t) => {
   assert.ok(files.includes(path.join(vault, 'Personal/Wiki/page.md')), files.join('\n'));
   assert.ok(files.includes(path.join(vault, 'Personal/Research/found.md')), files.join('\n'));
   assert.equal(input.find((f) => f.full.endsWith('Wiki/page.md'))?.layer, 'Personal');
+});
+
+test('a query for a slug with no index says so and creates no db file', () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'noindex-')));
+  const home = path.join(tmp, 'home');
+  const state = path.join(tmp, 'state');
+  const vault = path.join(tmp, 'vault');
+  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(vault, { recursive: true });
+  const script = fileURLToPath(new URL('../memory-semantic.mjs', import.meta.url));
+  try {
+    for (const mode of [['--query', 'anything'], ['--coverage']]) {
+      const r = spawnSync('node', [script, '--vault', vault, '--slug', 'ghost-slug', ...mode], {
+        env: { PATH: process.env.PATH, HOME: home, CLAUDE_MEMORY_HOME: state },
+        encoding: 'utf8',
+      });
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stdout, /no index for ghost-slug — run --index first/);
+    }
+    const dbDir = path.join(state, 'db');
+    const left = fs.existsSync(dbDir) ? fs.readdirSync(dbDir) : [];
+    assert.deepEqual(
+      left.filter((f) => f.endsWith('.db')),
+      [],
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

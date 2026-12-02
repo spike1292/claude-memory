@@ -213,13 +213,16 @@ on every commit — the distiller's and your own — add a `post-commit` hook to
 
 ```sh
 #!/bin/sh
-git push -q origin HEAD >/dev/null 2>&1 &
+(git pull -q --rebase --autostash origin "$(git branch --show-current)" >/dev/null 2>&1 || git rebase --abort >/dev/null 2>&1; git push -q origin HEAD >/dev/null 2>&1) &
 ```
 
 Save it as `<vault>/.git/hooks/post-commit` and `chmod +x` it. It uses your own git and SSH setup;
-a failed push (offline, a locked SSH agent) is silent and retried by the next commit. `.git/hooks`
-is not versioned, so each clone needs it again. It is push-only: pulling stays manual, because a
-merge conflict needs a human.
+a failed pull or push (offline, a locked SSH agent) is silent and retried by the next commit. It
+pulls the current branch with rebase first (`origin HEAD` would pull the remote's default branch) because a second machine that pushes first makes every later plain push a
+non-fast-forward rejection, silently, forever. `.git/hooks` is not versioned, so each clone needs
+it again. **A rebase conflict is aborted, not resolved**: the vault stays diverged, nothing pushes,
+and a human must run `git pull --rebase` in the vault. `/memory:doctor` warns when the vault is both
+ahead and behind its upstream.
 
 **Never point a hook at a throwaway vault on a live machine.** `vault-memory-sync.sh` repoints the
 real `~/.claude/projects/*/memory` symlink to whatever `CLAUDE_VAULT` says. It copies rather than
