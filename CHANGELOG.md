@@ -9,6 +9,8 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-02
+
 ### Fixed
 
 - The README `post-commit` hook now pulls with rebase before it pushes, so a vault that a second machine pushed to first no longer stops pushing in silence. `/memory:doctor` warns when the vault is both ahead and behind its upstream.
@@ -1711,7 +1713,8 @@ what a user's setup depends on: config keys, command names, vault layout, and
 - Hybrid retrieval — a local ONNX vector arm and a keyword arm, rank-fused, with per-model indexes.
 - Session distillation into `Insights/`, deduped on write.
 
-[Unreleased]: https://github.com/spike1292/claude-memory/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/spike1292/claude-memory/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/spike1292/claude-memory/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/spike1292/claude-memory/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/spike1292/claude-memory/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/spike1292/claude-memory/compare/v0.10.0...v0.11.0
