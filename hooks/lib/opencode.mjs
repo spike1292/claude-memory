@@ -69,15 +69,16 @@ export function runHook(hook, payload) {
         try {
           process.kill(-(child.pid ?? 0), 'SIGKILL');
         } catch {}
-        resolve(out);
+        resolve('');
       },
       (hook.timeout ?? 10) * 1000,
     );
+    child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d) => (out += d));
     child.on('error', () => resolve(''));
-    child.on('close', () => {
+    child.on('close', (code) => {
       clearTimeout(timer);
-      resolve(out);
+      resolve(code === 0 ? out : '');
     });
     child.stdin.on('error', () => {});
     child.stdin.end(JSON.stringify(payload));
@@ -198,6 +199,7 @@ export function createPlugin({ fire: run = fire } = {}) {
       // No session-end event exists: an idle turn is Claude's Stop (gated hard by the distiller),
       // and plugin unload stands in for SessionEnd.
       const ac = new AbortController();
+      let hasStatus = false;
       (async () => {
         try {
           for await (const ev of ctx.event.subscribe({
@@ -205,6 +207,9 @@ export function createPlugin({ fire: run = fire } = {}) {
             signal: ac.signal,
           })) {
             const sid = ev.data?.sessionID;
+            // A build that sends `session.status` also sends the older `session.idle` for one turn.
+            if (ev.type === 'session.status') hasStatus = true;
+            else if (hasStatus) continue;
             if (!sid || (ev.type === 'session.status' && ev.data.status?.type !== 'idle')) continue;
             seen.add(sid);
             await distill(sid, 'Stop');

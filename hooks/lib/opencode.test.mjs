@@ -51,10 +51,24 @@ test('runHook hands the payload on stdin and the plugin root in the env', async 
   assert.strictEqual(await runHook({ command: 'sleep 5', timeout: 0.2 }, {}), '');
   const t0 = Date.now();
   assert.strictEqual(
-    await runHook({ command: 'echo partial; sleep 5 | cat', timeout: 0.3 }, {}),
-    'partial\n',
+    await runHook(
+      { command: 'printf \'{"additionalContext":"par\'; sleep 5 | cat', timeout: 0.3 },
+      {},
+    ),
+    '',
+    'a timed-out hook injects none of its partial JSON',
   );
   assert.ok(Date.now() - t0 < 2000, 'a grandchild holding stdout must not outlive the timeout');
+  assert.strictEqual(
+    await runHook({ command: 'echo half; exit 1' }, {}),
+    '',
+    'a failed hook is silent',
+  );
+});
+
+test('runHook keeps a UTF-8 character split across stdout chunks', async () => {
+  const out = await runHook({ command: "printf '\\303'; sleep 0.1; printf '\\251'" }, {});
+  assert.strictEqual(out, 'é');
 });
 
 /** A fake v2 plugin context: records hooks, replays events. */
@@ -106,6 +120,7 @@ test('the plugin maps opencode hooks onto the hooks.json events, payload tagged 
   const { ctx, hooks, done } = fakeCtx([
     { type: 'session.status', data: { sessionID: 's1', status: { type: 'busy' } } },
     { type: 'session.status', data: { sessionID: 's1', status: { type: 'idle' } } },
+    { type: 'session.idle', data: { sessionID: 's1' } },
   ]);
   const cleanup = await plugin.setup(ctx);
   assert.deepStrictEqual(Object.keys(hooks).sort(), ['context', 'execute.after', 'prompt']);
@@ -153,7 +168,7 @@ test('the plugin maps opencode hooks onto the hooks.json events, payload tagged 
   assert.deepStrictEqual(byEvent.PostToolUse.payload.tool_input, { file_path: '/proj/notes/a.md' });
   assert.strictEqual(byEvent.PostToolUse.tool, 'Write');
   assert.strictEqual(calls.filter((c) => c.event === 'PostToolUse').length, 1, 'errors skipped');
-  assert.strictEqual(calls.filter((c) => c.event === 'Stop').length, 1, 'only the idle status');
+  assert.strictEqual(calls.filter((c) => c.event === 'Stop').length, 1, 'one Stop per idle turn');
   assert.strictEqual(
     byEvent.Stop.payload.transcript_path,
     byEvent.SessionEnd.payload.transcript_path,
@@ -196,4 +211,16 @@ test('the distiller reads the transcript the plugin writes', (t) => {
     '[user] fix [REDACTED] it\n[assistant:tool] bash\n[tool_result] exit 0\n' +
       '[assistant:tool] read\n[assistant] done',
   );
+});
+
+test('an opencode build with only session.idle still distills every idle turn', async () => {
+  /** @type {string[]} */
+  const calls = [];
+  const plugin = createPlugin({ fire: async (event) => (calls.push(event), '') });
+  const idle = { type: 'session.idle', data: { sessionID: 's1' } };
+  const { ctx, done } = fakeCtx([idle, idle]);
+  await plugin.setup(ctx);
+  await done;
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(calls, ['Stop', 'Stop']);
 });
