@@ -43,6 +43,13 @@ test('search with no query is a usage error, not a spawn', () => {
   assert.ok('print' in r && r.code === 1 && /usage: claude-memory search/.test(r.print));
 });
 
+test('search with a trailing flag and no value is a usage error', () => {
+  for (const f of ['-k', '--slug', '--vault']) {
+    const r = resolve(['search', 'q', f], env);
+    assert.ok('print' in r && r.code === 1 && r.print.includes(`${f} needs a value`), f);
+  }
+});
+
 test('doctor runs under bash, the rest under node', () => {
   const d = resolve(['doctor', '--hooks'], env);
   assert.deepEqual(d, { cmd: 'bash', args: [path.join(scriptsDir, 'doctor.sh'), '--hooks'] });

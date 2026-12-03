@@ -72,7 +72,10 @@ function searchArgs(rest) {
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--json') json = true;
-    else if (a === '-k' || a === '--slug' || a === '--vault') out.push(a, rest[++i]);
+    else if (a === '-k' || a === '--slug' || a === '--vault') {
+      if (i + 1 >= rest.length) throw new Error(`search: ${a} needs a value`);
+      out.push(a, rest[++i]);
+    }
     else words.push(a);
   }
   if (!words.length) throw new Error('search needs a query');
