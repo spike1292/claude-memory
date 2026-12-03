@@ -127,7 +127,8 @@ test('under Copilot, recall skips UserPromptSubmit and runs on userPromptTransfo
 // ---------------------------------------------------------------- --preview round trip (#226)
 
 /**
- * An isolated home with an index and a stand-in `--serve` that answers every query with `reply`.
+ * An isolated home with an index and a stand-in `--serve` that answers every query with `reply`,
+ * or with `reply(request)` when it is a function.
  * @param {unknown} reply
  */
 async function indexed(reply) {
@@ -157,7 +158,11 @@ async function indexed(reply) {
   for (let i = 0; i < 40; i++)
     add.run(`filler-${i}`, 'Memory', CARD, `filler-${i}\nGardening ${i}.`);
   db.close();
-  const server = net.createServer((s) => s.end(JSON.stringify(reply) + '\n'));
+  const server = net.createServer((s) =>
+    typeof reply === 'function'
+      ? s.once('data', (d) => s.end(JSON.stringify(reply(JSON.parse(String(d)))) + '\n'))
+      : s.end(JSON.stringify(reply) + '\n'),
+  );
   await new Promise((r) =>
     server.listen(path.join(stateDir('run'), `search-${activeModel()}.sock`), () => r(null)),
   );
@@ -184,6 +189,8 @@ async function indexed(reply) {
     fs.existsSync(path.join(home, 'logs')) ? fs.readdirSync(path.join(home, 'logs')) : [];
   return {
     cwd,
+    home,
+    slug: projectKey(cwd),
     logs,
     /** @param {string} prompt */
     hook: (prompt) => exec([], { input: JSON.stringify({ prompt, cwd }) }),
@@ -231,4 +238,65 @@ test('--preview --file queries on the path, as the hook would on the same query'
   const preview = await r.preview(['--file', file]);
   assert.match(preview, /\[\[rollback-plan\]\]/);
   assert.equal(preview, await r.hook(fileQuery(file, r.cwd)));
+});
+
+test('crossProjectRecall: a listed home slug recalls another project note, an unlisted one does not', async () => {
+  const other = {
+    note: 'jira-403-open-browser-first',
+    layer: 'Memory',
+    project: 'gitlab.example-frontend',
+    score: 0.8,
+    text: 'jira-403-open-browser-first\nOn a Jira 403, open the browser first.',
+  };
+  /** @type {Record<string, any>[]} */
+  const asked = [];
+  // Stands in for --serve's contract: an `all` request searches every project's index.
+  const r = await indexed((/** @type {Record<string, any>} */ msg) => {
+    asked.push(msg);
+    return { results: msg.all ? [other] : [] };
+  });
+  const cfg = (/** @type {string[]} */ list) =>
+    fs.writeFileSync(
+      path.join(r.home, 'config.json'),
+      JSON.stringify({ crossProjectRecall: list }),
+    );
+
+  cfg([r.slug]);
+  const home = await r.hook(PROMPT);
+  assert.match(home, /\[\[jira-403-open-browser-first\]\] \(Memory · gitlab\.example-frontend\)/);
+
+  cfg(['some-other-slug']);
+  const plain = await r.hook(PROMPT);
+  assert.doesNotMatch(plain, /jira-403/);
+  assert.deepEqual(
+    asked.map((m) => [m.slug, m.all]),
+    [
+      [r.slug, true],
+      [r.slug, undefined],
+    ],
+    'only the listed slug asks for every project; writes and the slug itself are unchanged',
+  );
+});
+
+test('crossProjectRecall: a listed home slug with no index of its own still asks the server', async () => {
+  const other = {
+    note: 'jira-403-open-browser-first',
+    layer: 'Memory',
+    project: 'gitlab.example-frontend',
+    score: 0.8,
+    text: 'jira-403-open-browser-first\nOn a Jira 403, open the browser first.',
+  };
+  const r = await indexed((/** @type {Record<string, any>} */ msg) => ({
+    results: msg.all ? [other] : [],
+  }));
+  for (const f of fs.readdirSync(path.join(r.home, 'db'))) fs.rmSync(path.join(r.home, 'db', f));
+  const cfg = (/** @type {string[]} */ list) =>
+    fs.writeFileSync(
+      path.join(r.home, 'config.json'),
+      JSON.stringify({ crossProjectRecall: list }),
+    );
+  cfg([r.slug]);
+  assert.match(await r.hook(PROMPT), /\[\[jira-403-open-browser-first\]\]/);
+  cfg([]);
+  assert.equal(await r.hook(PROMPT), '', 'an unlisted slug with no index stays silent');
 });

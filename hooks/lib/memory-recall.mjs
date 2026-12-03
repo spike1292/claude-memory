@@ -33,8 +33,8 @@ export const MIN_COS = 0.55;
 export { CARD };
 
 /**
- * @typedef {{ note: string, layer: string, text?: string | null, score: number }} Hit
- * @typedef {{ note: string, layer: string, text?: string | null, score?: number }} ServerHit
+ * @typedef {{ note: string, layer: string, project?: string, text?: string | null, score: number }} Hit
+ * @typedef {{ note: string, layer: string, project?: string, text?: string | null, score?: number }} ServerHit
  * @typedef {{ note: string, layer: string, text: string | null }} Card
  * @typedef {{
  *   abstained: boolean,
@@ -102,7 +102,8 @@ export function renderLines(hits, floor = -Infinity) {
     const first = defuse((r.text ?? '').split('\n').slice(1).join(' '))
       .replace(/\s+/g, ' ')
       .trim();
-    const line = `- [[${defuse(r.note)}]] (${r.layer}): ${first.slice(0, 150)}`;
+    const where = r.project ? `${r.layer} · ${defuse(r.project)}` : r.layer;
+    const line = `- [[${defuse(r.note)}]] (${where}): ${first.slice(0, 150)}`;
     if (used + line.length > MAX_CHARS) break; // strict >: a brief of exactly MAX_CHARS fits
     lines.push(line);
     used += line.length;

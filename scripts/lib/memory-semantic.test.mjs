@@ -28,6 +28,7 @@ import {
   buildBundle,
   buildLexDocs,
   searchIn,
+  mergeProjectRows,
   DIM,
   evictableSockets,
   mtimeCache,
@@ -1300,6 +1301,21 @@ test('a Personal/ note reaches the indexer input (#113 reversed)', (t) => {
   assert.equal(input.find((f) => f.full.endsWith('Wiki/page.md'))?.layer, 'Personal');
 });
 
+test('--all-projects outside --query is a usage error, not a crash', () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'allproj-')));
+  const script = fileURLToPath(new URL('../memory-semantic.mjs', import.meta.url));
+  try {
+    const r = spawnSync('node', [script, '--vault', tmp, '--index', '--all-projects'], {
+      env: { PATH: process.env.PATH, HOME: tmp, CLAUDE_MEMORY_HOME: path.join(tmp, 'state') },
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /--all-projects works only with --query/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('a query for a slug with no index says so and creates no db file', () => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'noindex-')));
   const home = path.join(tmp, 'home');
@@ -1336,4 +1352,62 @@ test('a query for a slug with no index says so and creates no db file', () => {
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+// The server half of crossProjectRecall: one ranking over every project, with the project kept.
+test('mergeProjectRows: one search finds another project, same-named notes stay apart, shared once', () => {
+  const vec = (/** @type {number} */ x) => {
+    const f = new Float32Array(DIM);
+    f[0] = x;
+    return new Uint8Array(f.buffer);
+  };
+  /** @param {string} note @param {string} layer @param {string} text @param {number} x */
+  const row = (note, layer, text, x) => ({ note, layer, heading: '(card)', text, vec: vec(x) });
+  const shared = row('wiki-page', 'Personal', 'wiki-page\nshared everywhere', 0.1);
+  const merged = mergeProjectRows([
+    ['home', [row('readme', 'Memory', 'readme\nhome notes', 0.2), shared]],
+    [
+      'frontend',
+      [row('jira-403', 'Memory', 'jira-403\nopen the browser first on a jira 403', 0.9), shared],
+    ],
+    ['other', [row('readme', 'Memory', 'readme\nother notes', 0.3)]],
+  ]);
+  assert.equal(
+    merged.filter((r) => r.layer === 'Personal').length,
+    1,
+    'shared layers are kept once',
+  );
+  assert.equal(merged.filter((r) => r.name === 'readme').length, 2, 'same name, two projects');
+
+  const index = buildBundle('*', '/d', merged, { lexMode: 'chunk', dim: DIM });
+  const qvec = new Float32Array(DIM);
+  qvec[0] = 1;
+  const [top] = searchIn(index, 'jira 403 browser', qvec, 3);
+  assert.deepEqual([top.r.name, top.r.project, top.r.layer], ['jira-403', 'frontend', 'Memory']);
+  assert.match(index.cardByNote.get(top.r.note) ?? '', /open the browser/);
+});
+
+test('mergeProjectRows keeps a shared note from the index with the newest version, not the first', () => {
+  /** @param {string} text @param {number} mtime */
+  const page = (text, mtime) => ({
+    note: 'wiki-page',
+    layer: 'Personal',
+    heading: '(card)',
+    text,
+    mtime,
+  });
+  const merged = mergeProjectRows([
+    [
+      'aaa-stale',
+      [page('wiki-page\nold text', 100), { ...page('old section', 100), heading: 'A' }],
+    ],
+    [
+      'zzz-fresh',
+      [page('wiki-page\nnew text', 200), { ...page('new section', 200), heading: 'A' }],
+    ],
+  ]);
+  assert.deepEqual(
+    merged.map((r) => r.text),
+    ['wiki-page\nnew text', 'new section'],
+  );
 });
