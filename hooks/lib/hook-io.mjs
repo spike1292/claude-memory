@@ -58,8 +58,8 @@ export function payload(raw) {
  */
 export function setHarness(p) {
   process.env.MEMORY_HARNESS =
-    p.harness === 'opencode'
-      ? 'opencode'
+    p.harness === 'opencode' || p.harness === 'omp'
+      ? p.harness
       : p.timestamp !== undefined || p.sessionId !== undefined
         ? 'copilot'
         : p.turn_id !== undefined ||
@@ -69,12 +69,12 @@ export function setHarness(p) {
           : 'claude';
 }
 
-/** @typedef {'claude' | 'copilot' | 'codex' | 'opencode'} Harness */
+/** @typedef {'claude' | 'copilot' | 'codex' | 'opencode' | 'omp'} Harness */
 
 /** Which CLI fired this hook; a detached worker inherits it from its gate. @returns {Harness} */
 export const harness = () => {
   const h = process.env.MEMORY_HARNESS;
-  return h === 'copilot' || h === 'codex' || h === 'opencode' ? h : 'claude';
+  return h === 'copilot' || h === 'codex' || h === 'opencode' || h === 'omp' ? h : 'claude';
 };
 
 export const copilotHome = () => process.env.COPILOT_HOME || path.join(os.homedir(), '.copilot');

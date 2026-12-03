@@ -497,6 +497,25 @@ export function opencodeMessage(obj) {
 }
 
 /**
+ * An omp session `message` entry's `message`, in the Claude message shape. Assistant tool calls
+ * are `toolCall` blocks; a tool's output is its own `toolResult`-role message.
+ *
+ * @param {any} m
+ * @returns {{ role?: string, content?: unknown }}
+ */
+export function ompMessage(m) {
+  if (m?.role === 'toolResult')
+    return { role: 'user', content: [{ type: 'tool_result', content: m.content }] };
+  if (!Array.isArray(m?.content)) return m ?? {};
+  return {
+    role: m.role,
+    content: m.content.map((/** @type {any} */ c) =>
+      c?.type === 'toolCall' ? { type: 'tool_use', name: c.name } : c,
+    ),
+  };
+}
+
+/**
  * Flatten a JSONL transcript to role-tagged text + tool names.
  *
  * @param {string} file
@@ -515,6 +534,7 @@ export function transcriptToText(file) {
       continue;
     }
     const msg =
+      (obj.type === 'message' && ompMessage(obj.message)) ||
       obj.message ||
       (obj.type === 'response_item'
         ? codexMessage(obj)

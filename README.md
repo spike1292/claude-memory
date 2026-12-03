@@ -37,7 +37,7 @@ Without it, everything except semantic search still works.
 
 ### Other harnesses
 
-The same hooks run in GitHub Copilot CLI, OpenAI Codex CLI and opencode v2. What each one supports, and what it
+The same hooks run in GitHub Copilot CLI, OpenAI Codex CLI, opencode v2 and Oh My Pi (omp). What each one supports, and what it
 cannot do, is the table in [docs/usage.md](docs/usage.md#harnesses). The vault and
 `~/.claude-memory/config.json` are shared, so one config serves every harness.
 
@@ -59,6 +59,18 @@ or a project's `opencode.json`:
 ```json
 { "plugins": ["/path/to/claude-memory/opencode"] }
 ```
+
+**Oh My Pi (omp)** (verified on 19.0.1 with `-e`; the marketplace path is from omp's docs, not run):
+
+```sh
+omp plugin marketplace add spike1292/claude-memory
+omp plugin install memory@claude-memory
+cd ~/.omp/plugins/cache/plugins/claude-memory___memory___<version> && npm ci   # embedding runtime
+```
+
+omp loads the extension from `package.json` `omp.extensions` on the next start. To load it from a
+clone instead, add `/path/to/claude-memory/omp/index.js` to `extensions:` in
+`~/.omp/agent/config.yml`, or pass `omp -e /path/to/claude-memory/omp/index.js`.
 
 ### Requirements
 
