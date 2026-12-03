@@ -1,0 +1,19 @@
+CLAUDE.md
+  s_e3e3282ef0ff38::t_9ddd7a3113bb68 12-18,515-516
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ce8edcd8c6a9b2c6a513d7700759237885db079",
+  "prompts": {},
+  "sessions": {
+    "s_e3e3282ef0ff38": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13d76106-aa6a-4587-b51c-c3fea6b7ea19",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
