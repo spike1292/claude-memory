@@ -1,0 +1,29 @@
+CHANGELOG.md
+  s_745e095f22190c::t_6fc1b904873d87 17,20-21
+hooks/lib/distill-session.mjs
+  s_745e095f22190c::t_6406eef22026c3 445-448,464
+hooks/lib/hook-io.mjs
+  s_745e095f22190c::t_03da2c188df0f3 25,53,66
+hooks/lib/hook-io.test.mjs
+  s_745e095f22190c::t_d4b0c950ba851b 65-78
+hooks/lib/distill-session.test.mjs
+  s_745e095f22190c::t_4507d0d0a529bf 248-282
+hooks/session-context.test.mjs
+  s_745e095f22190c::t_a2318e88c7e2b4 33-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "673a4405e86ab7e37cd0bbd019c3fe79bf2a9bd8",
+  "prompts": {},
+  "sessions": {
+    "s_745e095f22190c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4007564a-bda2-48eb-9f8a-28384312e155",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
