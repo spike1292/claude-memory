@@ -1,0 +1,29 @@
+scripts/lib/memory-semantic.mjs
+  s_745e095f22190c::t_14d925be7f376c 36,603-604,611-618,621,625
+README.md
+  s_745e095f22190c::t_02cc05869cafc2 118
+scripts/memory-semantic.mjs
+  s_745e095f22190c::t_1085480654e3f6 124-127,863,880-882,895-897
+scripts/lib/memory-semantic.test.mjs
+  s_745e095f22190c::t_948b8ca2d0cbe2 1304-1318,1389-1413
+hooks/memory-recall.test.mjs
+  s_745e095f22190c::t_b510498b871b73 280-302
+hooks/memory-recall.mjs
+  s_745e095f22190c::t_add2527171929c 165-167,174-176,200-202,232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2b590d44b0712af15e34365a7ec0daede2675fd",
+  "prompts": {},
+  "sessions": {
+    "s_745e095f22190c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4007564a-bda2-48eb-9f8a-28384312e155",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
