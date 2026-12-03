@@ -31,9 +31,9 @@ project config of anyone working in this repo, where `${CLAUDE_PLUGIN_ROOT}` is 
 ## How it searches
 
 Ask the shared `--serve` socket (same request the recall hook sends, so the ranking is the hybrid
-`--query` one). On a miss, spawn `--serve` and poll the socket for up to 15 s; the model loads in
-that process, never in the MCP server. If it is still not up, answer from BM25 over the slug's CARD
-rows and say `keyword only` in the result. The helpers are `vault-mcp.mjs`'s, exported, not copied.
+`--query` one). On a miss, start `--serve` in the background and answer from BM25 over the
+slug's CARD rows. The reply says `keyword only` and reports if the server could not start.
+A later call can use the hybrid ranking once the daemon is ready.
 
 ## Measured
 

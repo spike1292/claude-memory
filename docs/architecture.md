@@ -278,8 +278,8 @@ or an index. The slug guard it shares with `loadIndex()` is `isIndexedSlug()` in
 [decision record](decisions/2026-10-13-vault-mcp.md).
 
 **`scripts/memory-mcp.mjs` is the third client.** The same ask-spawn-fallback over stdio, one
-tool, for local agents; it reuses `askServe()`, `keywordSearch()` and `readCards()` from
-`scripts/lib/vault-mcp.mjs`. The plugin registers it in `.claude-plugin/plugin.json`.
+tool, for local agents. Both MCP entry points own their SQLite handles and pass card rows to
+the shared keyword ranker. The plugin registers it in `.claude-plugin/plugin.json`.
 [Decision record](decisions/2026-12-03-memory-mcp.md).
 
 ### Flow 4 — session end (distillation)
@@ -487,7 +487,7 @@ it.
 `STOP`, `lexTokens` and `bm25` from `scripts/lib/lexical.mjs` rather than keeping a fourth copy. It
 points at that file and **not** at `memory-semantic.mjs`, where the four grew up, because a hook
 entry imports its `lib/` twin statically — above the fail-open try and above the arming gate — and
-`memory-semantic.mjs`'s module scope does `console.log` + `process.exit(1)` on an unknown model.
+`memory-semantic.mjs`'s module scope exits on an unknown model.
 `lexical.mjs` imports nothing at all and costs 0.26-0.42 ms of module init instead of 3.8-4.4 ms
 (8 runs each, 2026-08-19, local APFS — module init reads no vault, so the cloud-vs-offline split
 does not apply to this figure).

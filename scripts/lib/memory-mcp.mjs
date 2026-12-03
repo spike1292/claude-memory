@@ -43,24 +43,13 @@ export function formatHits(hits) {
  *   sockPath: string,
  *   defaultSlug: () => string,
  *   readCards: (dbFile: string) => import('./vault-mcp.mjs').Card[],
- *   spawn: () => void,
- *   warmMs?: number,
- *   pollMs?: number,
+ *   spawn: () => boolean,
  *   version?: string,
  * }} McpOptions
  */
 
 /** @param {McpOptions} o */
-export function createRpc({
-  dbDir,
-  sockPath,
-  defaultSlug,
-  readCards,
-  spawn,
-  warmMs = 15000,
-  pollMs = 500,
-  version = '0.0.0',
-}) {
+export function createRpc({ dbDir, sockPath, defaultSlug, readCards, spawn, version = '0.0.0' }) {
   /** @param {string} text */
   const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
 
@@ -72,22 +61,17 @@ export function createRpc({
     const slug = args.slug ?? defaultSlug();
     if (!isIndexedSlug(dbDir, slug))
       return fail(`no index for ${slug}. Indexed: ${indexedSlugs(dbDir).join(', ') || 'none'}`);
-    const ask = () => askServe(sockPath, { q: query, k, slug }, 1500);
-    let sem = await ask();
-    if (!sem) {
-      spawn();
-      for (const end = Date.now() + warmMs; !sem && Date.now() < end; sem = await ask())
-        await new Promise((r) => setTimeout(r, pollMs));
-    }
+    const sem = await askServe(sockPath, { q: query, k, slug }, 1500);
     if (sem?.error) return fail(String(sem.error));
     if (Array.isArray(sem?.results))
       return { content: [{ type: 'text', text: formatHits(sem.results) }] };
+    const reason = spawn() ? 'search server unavailable' : 'could not start search server';
     const hits = keywordSearch(
       readCards(path.join(dbDir, `semantic-${slug}-${MODEL_KEY}.db`)),
       query,
       k,
     );
-    const text = `keyword only: search server still loading\n${formatHits(hits)}`;
+    const text = `keyword only: ${reason}\n${formatHits(hits)}`;
     return { content: [{ type: 'text', text }] };
   }
 
@@ -97,7 +81,13 @@ export function createRpc({
    */
   return async function handle(msg) {
     const id = msg?.id;
-    if (id === undefined || id === null) return null;
+    if (
+      msg?.jsonrpc !== '2.0' ||
+      typeof msg.method !== 'string' ||
+      (id !== undefined && typeof id !== 'string' && !Number.isInteger(id))
+    )
+      return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid request' } };
+    if (id === undefined) return null;
     /** @param {number} code @param {string} message */
     const error = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
     const params = msg.params ?? {};
@@ -113,9 +103,12 @@ export function createRpc({
     } else if (msg.method === 'ping') result = {};
     else if (msg.method === 'tools/list') result = { tools: [TOOL] };
     else if (msg.method === 'tools/call') {
-      if (params.name !== TOOL.name) return error(-32602, `unknown tool ${params.name}`);
+      if (params.name !== TOOL.name) return error(-32602, 'unknown tool');
+      const args = params.arguments === undefined ? {} : params.arguments;
+      if (!args || typeof args !== 'object' || Array.isArray(args))
+        return error(-32602, 'arguments must be an object');
       try {
-        result = await search(params.arguments ?? {});
+        result = await search(args);
       } catch (e) {
         result = fail(String(/** @type {Error} */ (e).message ?? e));
       }
@@ -134,13 +127,15 @@ export function serveStdio(input, output, opts) {
   const rl = readline.createInterface({ input });
   rl.on('line', async (line) => {
     if (!line.trim()) return;
-    /** @type {object | null} */
-    let reply;
+    let msg;
     try {
-      reply = await handle(JSON.parse(line));
+      msg = JSON.parse(line);
     } catch {
-      reply = { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } };
+      const error = { code: -32700, message: 'parse error' };
+      output.write(JSON.stringify({ jsonrpc: '2.0', id: null, error }) + '\n');
+      return;
     }
+    const reply = await handle(msg);
     if (reply) output.write(JSON.stringify(reply) + '\n');
   });
   return rl;

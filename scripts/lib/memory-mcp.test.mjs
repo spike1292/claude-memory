@@ -1,5 +1,5 @@
 // Tests for scripts/lib/memory-mcp.mjs. Synthetic vault, isolated HOME and CLAUDE_MEMORY_HOME, a
-// CARD-only index and a fake --serve socket: the embedding model is never loaded.
+// CARD rows and a fake --serve socket: the embedding model is never loaded.
 import test from 'node:test';
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
@@ -8,8 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { PassThrough } from 'node:stream';
-import { execFileSync, spawn } from 'node:child_process';
-import { DatabaseSync } from 'node:sqlite';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -30,8 +29,6 @@ execFileSync(process.execPath, [
 ]);
 
 const { MODEL_KEY } = await import('./memory-semantic.mjs');
-const { CARD } = await import('./lexical.mjs');
-const { readCards } = await import('./vault-mcp.mjs');
 const { serveStdio, TOOL } = await import('./memory-mcp.mjs');
 
 const DB_DIR = path.join(MEM, 'db');
@@ -41,11 +38,8 @@ const notes = fs
   .readdirSync(memDir)
   .filter((f) => f.endsWith('.md'))
   .map((f) => ({ note: f.slice(0, -3), text: fs.readFileSync(path.join(memDir, f), 'utf8') }));
-const db = new DatabaseSync(path.join(DB_DIR, `semantic-bench-${MODEL_KEY}.db`));
-db.exec('CREATE TABLE chunks (note TEXT, layer TEXT, heading TEXT, text TEXT)');
-const ins = db.prepare('INSERT INTO chunks VALUES (?, ?, ?, ?)');
-for (const n of notes) ins.run(n.note, 'Memory', CARD, n.text);
-db.close();
+const dbFile = path.join(DB_DIR, `semantic-bench-${MODEL_KEY}.db`);
+fs.writeFileSync(dbFile, '');
 
 /** @param {NodeJS.ReadableStream} out */
 function reader(out) {
@@ -64,9 +58,11 @@ test('cold start: lists one tool, spawns the server, answers from the keyword ar
     dbDir: DB_DIR,
     sockPath: path.join(root, 'absent.sock'),
     defaultSlug: () => 'bench',
-    readCards,
-    spawn: () => void spawns++,
-    warmMs: 0,
+    readCards: (file) => {
+      assert.equal(file, dbFile);
+      return notes.map((note) => ({ ...note, layer: 'Memory' }));
+    },
+    spawn: () => ++spawns === 1,
   });
   const next = reader(output);
   const send = (/** @type {object} */ m) => input.write(JSON.stringify(m) + '\n');
@@ -103,6 +99,21 @@ test('cold start: lists one tool, spawns the server, answers from the keyword ar
   const miss = (await next()).result;
   assert.equal(miss.isError, true);
   assert.match(miss.content[0].text, /no index for nope\. Indexed: bench/);
+  send({
+    jsonrpc: '2.0',
+    id: 5,
+    method: 'tools/call',
+    params: { name: TOOL.name, arguments: { query } },
+  });
+  assert.match(
+    (await next()).result.content[0].text,
+    /^keyword only: could not start search server/,
+  );
+
+  send({ jsonrpc: '2.0', id: null, method: 'ping' });
+  assert.equal((await next()).error.code, -32600);
+  input.write('{invalid JSON}\n');
+  assert.equal((await next()).error.code, -32700);
   input.end();
 });
 
@@ -141,4 +152,14 @@ test('entry over real stdio answers from the --serve socket', async () => {
   sock.close();
   assert.equal(res.result.content[0].text, `0.0328 [Memory] ${target.note} — fused hit`);
   assert.deepEqual(asked, [{ q: query, k: 3, slug: 'bench' }]);
+});
+
+test('entry keeps invalid model diagnostics off protocol stdout', () => {
+  const child = spawnSync(process.execPath, [path.join(here, '..', 'memory-mcp.mjs')], {
+    env: { ...process.env, MEMORY_SEMANTIC_MODEL: 'not-a-real-model' },
+    encoding: 'utf8',
+  });
+  assert.equal(child.status, 1);
+  assert.equal(child.stdout, '');
+  assert.match(child.stderr, /unknown MEMORY_SEMANTIC_MODEL/);
 });
