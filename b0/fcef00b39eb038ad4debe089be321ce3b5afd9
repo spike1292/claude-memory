@@ -1,0 +1,98 @@
+.agents/plugins/marketplace.json
+  s_bf36bc97c34a57::t_b86f81d8deac21 1-12
+.codex-plugin/plugin.json
+  s_bf36bc97c34a57::t_3d0f1fc548ce39 1-15
+CHANGELOG.md
+  s_bf36bc97c34a57::t_595b920abcbdc3 12-13,15-17,19-20,23-25,46
+  s_bf36bc97c34a57::t_4da3b5267fc375 26-35
+  s_d986a4664bb636::t_27ba666ccd42c5 36-45
+CLAUDE.md
+  s_bf36bc97c34a57::t_ca7cbdf43ef4e2 260-261,264-265
+README.md
+  s_bf36bc97c34a57::t_e7394adb448a75 38-39,41-54
+  s_bf36bc97c34a57::t_1591dde13cb1ac 55-62
+  s_d986a4664bb636::t_c8410d170a1b6d 40,63-74
+docs/architecture.md
+  s_bf36bc97c34a57::t_3cee58e9059c7b 162-164,208-209
+  s_bf36bc97c34a57::t_1765976ad0f7f5 135-140
+  s_d986a4664bb636::t_b4604330afe7f5 141-145
+docs/usage.md
+  s_bf36bc97c34a57::t_ff1bfbca345999 58-62,72-84
+  s_bf36bc97c34a57::t_8485c03ae269b0 85-96
+  s_d986a4664bb636::t_c1fe41a6f0559c 63-71,97-113
+hooks/hooks.json
+  s_bf36bc97c34a57::t_9095e1d64d10ca 8
+hooks/lib/distill-session.mjs
+  s_bf36bc97c34a57::t_a4dd1c6b91973a 47,449-463,465-473,536,742-743,769-788,830-834
+  s_8e9423f0b37053::t_b51b7888aff21d 474-498,538-543
+  s_d986a4664bb636::t_ea91a59c9585a2 499-517,537
+hooks/lib/distill-session.test.mjs
+  s_bf36bc97c34a57::t_3f73a39c0b9a41 32,283,399-421
+hooks/lib/hook-io.mjs
+  s_bf36bc97c34a57::t_85fc4a322e53ce 52,54-55,63-65,67-69,73-76,78,83-90,703-705,712
+  s_d986a4664bb636::t_52ea9810bf00cc 61-62,72,77
+hooks/lib/hook-io.test.mjs
+  s_bf36bc97c34a57::t_8cbb6355451792 60-64,79-86
+hooks/lib/memory-recall.test.mjs
+  s_bf36bc97c34a57::t_ccce529c6b3529 385
+hooks/lib/validate-note.mjs
+  s_bf36bc97c34a57::t_0b830eec0979b6 204-218
+hooks/lib/validate-note.test.mjs
+  s_bf36bc97c34a57::t_6fba56d32b7c88 7-14,164-177
+hooks/session-context.mjs
+  s_bf36bc97c34a57::t_b1ecff0e6c4962 3-5,7,9
+hooks/session-context.test.mjs
+  s_bf36bc97c34a57::t_38ebfa0abbdcb2 22-32
+hooks/validate-note.mjs
+  s_bf36bc97c34a57::t_de2a4a21482acf 6-7,15-16,22-23,25-34
+hooks/lib/opencode.mjs
+  s_8e9423f0b37053::t_7678db5824d6f7 1-62,64,77,79,85-90,92,99-113,116-123,127-204,206-212,216-224,226-231
+  s_bf36bc97c34a57::t_108ac87e150f76 63,65-69,71,73-75,124-126,225
+  s_bf36bc97c34a57::t_b9a1b60919b123 91,93-98,114-115
+hooks/lib/opencode.test.mjs
+  s_bf36bc97c34a57::t_0d5974a0ee5e4a 1-9,11-23,29-51,78-128,130-176,178-220
+  s_bf36bc97c34a57::t_c1c459f6421bcf 52-53,60-61
+  s_bf36bc97c34a57::t_df5090b576398b 10,24-28
+opencode/index.js
+  s_bf36bc97c34a57::t_572a8be6bfa190 1
+hooks/lib/omp.mjs
+  s_d986a4664bb636::t_a4b430e7cd57f7 1-89
+hooks/lib/omp.test.mjs
+  s_d986a4664bb636::t_9fc118464cf571 1-135
+omp/index.js
+  s_d986a4664bb636::t_816680081d6bc3 1
+package.json
+  s_d986a4664bb636::t_4b1d8ea6d44985 14-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b0fcef00b39eb038ad4debe089be321ce3b5afd9",
+  "prompts": {},
+  "sessions": {
+    "s_8e9423f0b37053": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e60bc06d-3d38-4a47-9699-e563f79a9364",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    },
+    "s_bf36bc97c34a57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98b74ba5-2c0e-4da3-8bba-e1f5a52d7f50",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    },
+    "s_d986a4664bb636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06afe50c-0020-49e5-900f-daf41bb312c1",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
