@@ -67,7 +67,7 @@ export function runHook(hook, payload) {
     const timer = setTimeout(
       () => {
         try {
-          process.kill(-(child.pid ?? 0), 'SIGKILL');
+          if (child.pid) process.kill(-child.pid, 'SIGKILL');
         } catch {}
         resolve('');
       },
@@ -75,7 +75,10 @@ export function runHook(hook, payload) {
     );
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d) => (out += d));
-    child.on('error', () => resolve(''));
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve('');
+    });
     child.on('close', (code) => {
       clearTimeout(timer);
       resolve(code === 0 ? out : '');

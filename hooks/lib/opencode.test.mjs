@@ -66,6 +66,12 @@ test('runHook hands the payload on stdin and the plugin root in the env', async 
   );
 });
 
+test('runHook survives a failed spawn without signalling its own process group', async () => {
+  const cwd = path.join(os.tmpdir(), 'oc-no-such-dir-x');
+  assert.strictEqual(await runHook({ command: 'true', timeout: 0.1 }, { cwd }), '');
+  await new Promise((r) => setTimeout(r, 300));
+});
+
 test('runHook keeps a UTF-8 character split across stdout chunks', async () => {
   const out = await runHook({ command: "printf '\\303'; sleep 0.1; printf '\\251'" }, {});
   assert.strictEqual(out, 'é');
