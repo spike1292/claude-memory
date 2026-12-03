@@ -132,6 +132,12 @@ is the pre-migration and non-git vault folder name. `claude_projects_key` is wha
 mirrored it, forking bash for `project_key`. Now `paths.mjs` owns every rule and the shell asks —
 [decision record](decisions/2026-08-18-single-resolver.md).
 
+**opencode v2 has no command hooks, so `opencode/index.js` is a plugin that plays the harness.**
+It re-exports `hooks/lib/opencode.mjs`, which reads `hooks/hooks.json` at call time and runs the
+same commands with a Claude-shaped payload (`harness: opencode`), so the manifest stays the one
+list of what runs on which event. Its transcript is not on disk in a readable form (SQLite), so the
+plugin writes one per session to `$CLAUDE_MEMORY_HOME/run/opencode/` before each distill event.
+
 `hooks/` and `scripts/` are **invocation channels, not layers** — see [B1](#b1--hooks-and-scripts-are-not-layers).
 
 ## Key flows

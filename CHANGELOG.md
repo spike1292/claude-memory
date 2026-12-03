@@ -23,6 +23,16 @@ what a user's setup depends on: config keys, command names, vault layout, and
   runs `codex exec --ephemeral --disable hooks` on the user's own model. Verified end to end with
   `codex exec` on codex-cli 0.171.0. Install steps and what Codex cannot do: README, "Other
   harnesses", and the harness table in `docs/usage.md`.
+- **opencode v2 support: session-start context, recall, note validation and distill.**
+  `opencode/index.js` is a v2 server plugin (`@opencode/plugin` 2.x API; v1 is not supported).
+  It runs the commands `hooks/hooks.json` names with a Claude-shaped payload tagged
+  `harness: opencode`. SessionStart output and the recall brief go into the `context` hook; the
+  `prompt` hook only reads the prompt, since edits there persist. `write`/`edit` results get the
+  `validate-note` warning appended. An idle session runs the Stop path and plugin unload runs
+  SessionEnd, each on a transcript written from `ctx.session.context()` to
+  `$CLAUDE_MEMORY_HOME/run/opencode/`, which the distiller now reads. Loaded live in opencode
+  2.4.4, where the context and recall hooks ran; the tool and idle paths are unit-tested only,
+  because the free models refused the run.
 - **A hook payload may name its harness in `harness`.** Only `opencode` is accepted, for an adapter
   that builds the payload itself.
 

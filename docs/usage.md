@@ -62,13 +62,13 @@ every log line names its `harness`. Install steps are in the [README](../README.
 
 | | Claude Code | Copilot CLI | Codex CLI | opencode v2 |
 | --- | --- | --- | --- | --- |
-| Session-start context | yes | yes | yes | not yet |
-| Per-prompt recall | yes | yes, on `userPromptTransformed` | yes | not yet |
-| Note validation after a write | yes | not verified | yes, on `apply_patch` | not yet |
-| Distill at session end | `claude -p` | `copilot -s` | `codex exec` | not yet |
-| Distill cost in `--hooks` | yes | no (AI credits) | no (no usage in stdout) | not yet |
-| `/memory:*` commands, `protocol` skill | yes | no | no | not yet |
-| Embedding runtime installed for you | yes, `/memory:install` | not verified | no, run `npm ci` once | not yet |
+| Session-start context | yes | yes | yes | yes, in the `context` hook |
+| Per-prompt recall | yes | yes, on `userPromptTransformed` | yes | yes, read in `prompt`, injected in `context` |
+| Note validation after a write | yes | not verified | yes, on `apply_patch` | yes, `write` and `edit` |
+| Distill at session end | `claude -p` | `copilot -s` | `codex exec` | `claude -p`, on idle and on unload |
+| Distill cost in `--hooks` | yes | no (AI credits) | no (no usage in stdout) | yes, through `claude -p` |
+| `/memory:*` commands, `protocol` skill | yes | no | no | no |
+| Embedding runtime installed for you | yes, `/memory:install` | not verified | no, run `npm ci` once | no, run `npm ci` once |
 
 What Codex CLI cannot do:
 
@@ -81,6 +81,18 @@ What Codex CLI cannot do:
 - **SessionEnd is capped at 3 s by Codex.** The distill gate decides in ~35 ms and detaches the
   worker, so this does not bite.
 - The graph refresh still shells out to `claude`; without it on `PATH` the L4 layer stays as is.
+
+What opencode v2 cannot do:
+
+- **No session-end event.** An idle turn runs the distiller's Stop path, which its own gate
+  debounces, and plugin unload (server stop) runs SessionEnd for each session it saw. A session
+  that never goes idle before a crash is not distilled.
+- **The distiller still needs `claude` on `PATH`.** opencode has no headless one-shot CLI a
+  detached worker can call without the server.
+- **Plugin options are not read.** The vault and recall come from `~/.claude-memory/config.json`,
+  as for every harness.
+- **Only the v2 plugin API** (`@opencode/cli` 2.x). opencode 1.x (`opencode-ai`) does not load it.
+- The project is the plugin instance's `ctx.location.directory`, not each session's own directory.
 
 ## Failure modes you will hit
 

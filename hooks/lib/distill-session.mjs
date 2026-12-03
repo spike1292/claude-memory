@@ -472,6 +472,31 @@ export function codexMessage(obj) {
 }
 
 /**
+ * An opencode v2 `SessionMessageInfo` line, as hooks/lib/opencode.mjs writes them, in the Claude
+ * message shape. User text is `text`; an assistant's parts are text, reasoning or tool.
+ *
+ * @param {any} obj
+ * @returns {{ role?: string, content?: unknown }}
+ */
+export function opencodeMessage(obj) {
+  if (obj?.type === 'user') return { role: 'user', content: String(obj.text ?? '') };
+  if (obj?.type !== 'assistant') return {};
+  return {
+    role: 'assistant',
+    content: (obj.content ?? []).flatMap((/** @type {any} */ c) =>
+      c?.type === 'text'
+        ? [{ type: 'text', text: c.text }]
+        : c?.type === 'tool'
+          ? [
+              { type: 'tool_use', name: c.name },
+              ...(c.state?.content ? [{ type: 'tool_result', content: c.state.content }] : []),
+            ]
+          : [],
+    ),
+  };
+}
+
+/**
  * Flatten a JSONL transcript to role-tagged text + tool names.
  *
  * @param {string} file
@@ -490,7 +515,12 @@ export function transcriptToText(file) {
       continue;
     }
     const msg =
-      obj.message || (obj.type === 'response_item' ? codexMessage(obj) : copilotMessage(obj));
+      obj.message ||
+      (obj.type === 'response_item'
+        ? codexMessage(obj)
+        : obj.type === 'user' || obj.type === 'assistant'
+          ? opencodeMessage(obj)
+          : copilotMessage(obj));
     const role = msg.role || obj.type || '';
     const content = msg.content;
     if (typeof content === 'string') {

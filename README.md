@@ -37,7 +37,7 @@ Without it, everything except semantic search still works.
 
 ### Other harnesses
 
-The same hooks run in GitHub Copilot CLI and OpenAI Codex CLI. What each one supports, and what it
+The same hooks run in GitHub Copilot CLI, OpenAI Codex CLI and opencode v2. What each one supports, and what it
 cannot do, is the table in [docs/usage.md](docs/usage.md#harnesses). The vault and
 `~/.claude-memory/config.json` are shared, so one config serves every harness.
 
@@ -51,6 +51,14 @@ cd ~/.codex/plugins/cache/claude-memory/memory/local && npm ci   # embedding run
 
 Then open `codex`, run `/hooks`, and trust the `memory` hooks. Codex runs a plugin hook only after
 you trust it. Hooks are on by default (`[features] hooks = true`).
+
+**opencode v2** (`@opencode/cli` 2.x; partly verified on 2.4.4, see the table): clone the repo, run
+`npm ci` in it, and list its `opencode/` directory in `plugins` in `~/.config/opencode/opencode.jsonc`
+or a project's `opencode.json`:
+
+```json
+{ "plugins": ["/path/to/claude-memory/opencode"] }
+```
 
 ### Requirements
 
