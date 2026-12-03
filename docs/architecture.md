@@ -138,6 +138,11 @@ same commands with a Claude-shaped payload (`harness: opencode`), so the manifes
 list of what runs on which event. Its transcript is not on disk in a readable form (SQLite), so the
 plugin writes one per session to `$CLAUDE_MEMORY_HOME/run/opencode/` before each distill event.
 
+**omp runs no `hooks.json` either, so `omp/index.js` is an omp extension that plays the harness.**
+It re-exports `hooks/lib/omp.mjs`, which uses the opencode adapter's `fire()` with
+`harness: omp`. omp's session file is JSONL on disk, so the distiller reads it directly
+(`ompMessage()`).
+
 `hooks/` and `scripts/` are **invocation channels, not layers** — see [B1](#b1--hooks-and-scripts-are-not-layers).
 
 ## Key flows

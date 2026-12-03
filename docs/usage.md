@@ -60,15 +60,15 @@ silent.
 The hooks are the same scripts in every harness; only the payload and output shape differ, and
 every log line names its `harness`. Install steps are in the [README](../README.md#other-harnesses).
 
-| | Claude Code | Copilot CLI | Codex CLI | opencode v2 |
-| --- | --- | --- | --- | --- |
-| Session-start context | yes | yes | yes | yes, in the `context` hook |
-| Per-prompt recall | yes | yes, on `userPromptTransformed` | yes | yes, read in `prompt`, injected in `context` |
-| Note validation after a write | yes | not verified | yes, on `apply_patch` | yes, `write` and `edit` |
-| Distill at session end | `claude -p` | `copilot -s` | `codex exec` | `claude -p`, on idle and on unload |
-| Distill cost in `--hooks` | yes | no (AI credits) | no (no usage in stdout) | yes, through `claude -p` |
-| `/memory:*` commands, `protocol` skill | yes | no | no | no |
-| Embedding runtime installed for you | yes, `/memory:install` | not verified | no, run `npm ci` once | no, run `npm ci` once |
+| | Claude Code | Copilot CLI | Codex CLI | opencode v2 | Oh My Pi (omp) |
+| --- | --- | --- | --- | --- | --- |
+| Session-start context | yes | yes | yes | yes, in the `context` hook | yes, with the first prompt's message |
+| Per-prompt recall | yes | yes, on `userPromptTransformed` | yes | yes, read in `prompt`, injected in `context` | yes, `before_agent_start` |
+| Note validation after a write | yes | not verified | yes, on `apply_patch` | yes, `write` and `edit` | yes, `write` and `edit` |
+| Distill at session end | `claude -p` | `copilot -s` | `codex exec` | `claude -p`, on idle and on unload | `claude -p`, on `session_stop` and `session_shutdown` |
+| Distill cost in `--hooks` | yes | no (AI credits) | no (no usage in stdout) | yes, through `claude -p` | yes, through `claude -p` |
+| `/memory:*` commands, `protocol` skill | yes | no | no | no | loaded by omp, not verified |
+| Embedding runtime installed for you | yes, `/memory:install` | not verified | no, run `npm ci` once | no, run `npm ci` once | no, run `npm ci` once |
 
 What Codex CLI cannot do:
 
@@ -93,6 +93,23 @@ What opencode v2 cannot do:
   as for every harness.
 - **Only the v2 plugin API** (`@opencode/cli` 2.x). opencode 1.x (`opencode-ai`) does not load it.
 - The project is the plugin instance's `ctx.location.directory`, not each session's own directory.
+
+What Oh My Pi (omp) cannot do:
+
+- **It does not run `hooks/hooks.json`.** omp loads only `hooks/pre|post/<tool>.sh` from a Claude
+  plugin, so the hooks run through the omp extension in `omp/index.js` (`package.json`
+  `omp.extensions`). Without it, omp loads the skills and commands but no hook.
+- **The distiller still needs `claude` on `PATH`.** It reads omp's own session file, but the
+  extraction call is `claude -p`.
+- **Subagents get nothing.** omp rebinds extensions to every subagent; the extension skips them, so
+  only the main session gets context and recall, and only it is distilled.
+- **Session-start context is part of the first prompt's message**, not a system prompt. It stays in
+  the session history, so it is sent once, not on every request.
+- **`session_shutdown` waits at most 2 s.** The distill gate detaches its worker in ~30 ms, so this
+  does not bite. A crash before shutdown skips SessionEnd; `session_stop` still runs the Stop path,
+  which only distils a long session.
+- **Do not turn on omp's own memory backend** (`memory.backend`, mnemopi or hindsight) to get this
+  plugin's memory. It is a separate store; the two do not share notes.
 
 ## Failure modes you will hit
 

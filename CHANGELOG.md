@@ -33,8 +33,17 @@ what a user's setup depends on: config keys, command names, vault layout, and
   `$CLAUDE_MEMORY_HOME/run/opencode/`, which the distiller now reads. Loaded live in opencode
   2.4.4, where the context and recall hooks ran; the tool and idle paths are unit-tested only,
   because the free models refused the run.
-- **A hook payload may name its harness in `harness`.** Only `opencode` is accepted, for an adapter
-  that builds the payload itself.
+- **Oh My Pi (omp) support: session-start context, recall, note validation and distill.**
+  `omp/index.js` is an omp extension, declared in `package.json` `omp.extensions`, because omp
+  does not run `hooks/hooks.json`. It runs the same commands with `harness: omp`:
+  `before_agent_start` returns one hidden message with the session-start context (first prompt
+  only) and the recall brief; `tool_result` on `write`/`edit` returns the `validate-note` warning
+  as `additionalContext`; `session_stop` and `session_shutdown` run Stop and SessionEnd on omp's
+  own session file, which the distiller now reads; `/new`, resume and fork send SessionEnd for the
+  session they leave. Subagents are skipped. Verified live with
+  `omp -p -e omp/index.js` on omp 19.0.1: all four parts ran.
+- **A hook payload may name its harness in `harness`.** `opencode` and `omp` are accepted, for an
+  adapter that builds the payload itself.
 
 ## [0.13.1] - 2026-12-02
 
