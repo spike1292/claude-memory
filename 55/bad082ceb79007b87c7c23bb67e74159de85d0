@@ -1,0 +1,49 @@
+CHANGELOG.md
+  s_d986a4664bb636::t_3a18e56087316b 15
+README.md
+  s_d986a4664bb636::t_a18c6f3b4a06fe 274-275,278-279,282-315
+docs/ci-and-releases.md
+  s_e3e3282ef0ff38::t_c8b13e8c0fad73 130-138
+package-lock.json
+  s_e3e3282ef0ff38::t_8b1bd9eece0746 2,8,15-17
+package.json
+  s_e3e3282ef0ff38::t_795eb58ae4eb07 2,4,7-24
+scripts/claude-memory.mjs
+  s_e3e3282ef0ff38::t_c31e05784667ed 1-28
+scripts/lib/claude-memory.mjs
+  s_e3e3282ef0ff38::t_f464184c93b236 1-149
+scripts/lib/claude-memory.test.mjs
+  s_e3e3282ef0ff38::t_33bf71c197a060 1-114
+scripts/release.sh
+  s_e3e3282ef0ff38::t_dad1e9e21fab65 179-180,184-185
+.github/workflows/release.yml
+  s_d986a4664bb636::t_a594711ebfba68 18,77-98
+scripts/lib/memory-semantic.mjs
+  s_e3e3282ef0ff38::t_ea84ce5f2b7764 549-570
+scripts/memory-semantic.mjs
+  s_e3e3282ef0ff38::t_987a9996432523 10,55,1106-1109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55bad082ceb79007b87c7c23bb67e74159de85d0",
+  "prompts": {},
+  "sessions": {
+    "s_d986a4664bb636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06afe50c-0020-49e5-900f-daf41bb312c1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    },
+    "s_e3e3282ef0ff38": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13d76106-aa6a-4587-b51c-c3fea6b7ea19",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
