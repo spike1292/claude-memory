@@ -7,6 +7,7 @@ import {
   commands,
   contextText,
   createPlugin,
+  fire,
   runHook,
   toolName,
   writeTranscript,
@@ -18,6 +19,11 @@ test('commands: the hooks.json entries for an event, matcher applied to the tool
   assert.ok(commands('PostToolUse', 'Write')[0].command.includes('validate-note.mjs'));
   assert.deepStrictEqual(commands('PostToolUse', 'Read'), []);
   assert.deepStrictEqual(commands('NoSuchEvent'), []);
+});
+
+test('fire degrades to no context when the manifest cannot be read', async (t) => {
+  t.mock.method(fs, 'readFileSync', () => '{broken');
+  assert.strictEqual(await fire('SessionStart', {}), '');
 });
 
 test('contextText reads both JSON output shapes and plain text', () => {

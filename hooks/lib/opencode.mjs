@@ -84,10 +84,14 @@ export function runHook(hook, payload) {
   });
 }
 
-/** @type {Fire} */
+/** Never rejects: a missing or broken manifest must not fail the model request. @type {Fire} */
 export async function fire(event, payload, tool) {
-  const outs = await Promise.all(commands(event, tool).map((h) => runHook(h, payload)));
-  return outs.map(contextText).filter(Boolean).join('\n\n');
+  try {
+    const outs = await Promise.all(commands(event, tool).map((h) => runHook(h, payload)));
+    return outs.map(contextText).filter(Boolean).join('\n\n');
+  } catch {
+    return '';
+  }
 }
 
 /** `write` and `opencode.tool.edit` alike become Claude's `Write` / `Edit`. @param {string} tool */
@@ -103,6 +107,8 @@ const asParts = (content) =>
 /**
  * The session's messages as JSONL, one `SessionMessageInfo` per line, which the distiller reads.
  * Rewritten on every call, so the newest copy is what a worker reads.
+ * ponytail: one file per session, never pruned; a detached worker may still read it after
+ * SessionEnd. Add it to retention if `run/opencode/` ever grows enough to notice.
  *
  * @param {string} sessionID
  * @param {readonly unknown[]} messages
