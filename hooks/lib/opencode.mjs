@@ -60,8 +60,19 @@ export function runHook(hook, payload) {
       cwd: String(payload.cwd ?? ROOT),
       env: { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT },
       stdio: ['pipe', 'pipe', 'ignore'],
+      detached: true,
     });
-    const timer = setTimeout(() => child.kill('SIGKILL'), (hook.timeout ?? 10) * 1000);
+    // A grandchild keeps stdout open after `sh` dies, so `close` may never come: kill the whole
+    // group and answer now.
+    const timer = setTimeout(
+      () => {
+        try {
+          process.kill(-(child.pid ?? 0), 'SIGKILL');
+        } catch {}
+        resolve(out);
+      },
+      (hook.timeout ?? 10) * 1000,
+    );
     child.stdout.on('data', (d) => (out += d));
     child.on('error', () => resolve(''));
     child.on('close', () => {
@@ -100,7 +111,9 @@ export function writeTranscript(sessionID, messages) {
   const dir = path.join(stateDir('run'), 'opencode');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${sessionID.replace(/[^\w-]/g, '_')}.jsonl`);
-  fs.writeFileSync(file, messages.map((m) => JSON.stringify(m)).join('\n') + '\n');
+  // A worker from the previous idle may still be reading the old copy.
+  fs.writeFileSync(`${file}.tmp`, messages.map((m) => JSON.stringify(m)).join('\n') + '\n');
+  fs.renameSync(`${file}.tmp`, file);
   return file;
 }
 
@@ -195,7 +208,7 @@ export function createPlugin({ fire: run = fire } = {}) {
 
       return async () => {
         ac.abort();
-        for (const sid of seen) await distill(sid, 'SessionEnd');
+        await Promise.all([...seen].map((sid) => distill(sid, 'SessionEnd')));
       };
     },
   };

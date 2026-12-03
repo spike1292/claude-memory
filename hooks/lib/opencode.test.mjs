@@ -43,6 +43,12 @@ test('runHook hands the payload on stdin and the plugin root in the env', async 
   assert.ok(fs.existsSync(path.join(root, 'hooks/hooks.json')));
   assert.deepStrictEqual(JSON.parse(payload), { cwd: os.tmpdir(), harness: 'opencode' });
   assert.strictEqual(await runHook({ command: 'sleep 5', timeout: 0.2 }, {}), '');
+  const t0 = Date.now();
+  assert.strictEqual(
+    await runHook({ command: 'echo partial; sleep 5 | cat', timeout: 0.3 }, {}),
+    'partial\n',
+  );
+  assert.ok(Date.now() - t0 < 2000, 'a grandchild holding stdout must not outlive the timeout');
 });
 
 /** A fake v2 plugin context: records hooks, replays events. */
