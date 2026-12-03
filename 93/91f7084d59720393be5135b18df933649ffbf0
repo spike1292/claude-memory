@@ -1,0 +1,33 @@
+docs/architecture.md
+  s_690faf9e60351f::t_381c019f5f7616 281-282,490
+docs/decisions/2026-12-03-memory-mcp.md
+  s_690faf9e60351f::t_ca434293db3deb 34-36
+scripts/lib/memory-mcp.mjs
+  s_690faf9e60351f::t_813bb0209c5fb5 46,52,64,68,74,84-90,106-109,111,130,132,134-136,138
+scripts/lib/memory-mcp.test.mjs
+  s_690faf9e60351f::t_d40beb24f80c6c 2,11,41-42,61-65,102-116,156-165
+scripts/lib/memory-semantic.mjs
+  s_690faf9e60351f::t_6286cd5bed4c96 242
+scripts/lib/vault-mcp.mjs
+  s_690faf9e60351f::t_90a4524ec26da4 12,130
+scripts/memory-mcp.mjs
+  s_690faf9e60351f::t_a4d16a6dc8dde7 5,8,12-25,32-33
+scripts/vault-mcp.mjs
+  s_690faf9e60351f::t_d7024909e4cebd 5-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9391f7084d59720393be5135b18df933649ffbf0",
+  "prompts": {},
+  "sessions": {
+    "s_690faf9e60351f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23d7b-237b-7532-a59d-f7e693a24dc2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
