@@ -48,7 +48,7 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ### Changed
 
-- BM25 computes its corpus statistics once per index instead of once per query. Recall over one project: ~86 ms → ~73 ms per prompt.
+- BM25 computes its corpus statistics once per index instead of once per query, so recall is faster for every project. The figures are in the README `crossProjectRecall` row.
 
 ## [0.13.1] - 2026-12-02
 
