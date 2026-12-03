@@ -127,8 +127,15 @@ scripts/release.sh 0.3.0    # or state it outright
 ```
 
 That opens a PR bumping every version field and closing `[Unreleased]`. **Merging it publishes the
-release** — `release.yml` sees a version on `main` with no release yet, creates the tag, and
-publishes the `[0.3.0]` changelog section as the notes. No manual tagging.
+release** — `release.yml` sees a version on `main` with no release yet, publishes
+`@spike1292/claude-memory` to npm, creates the tag, and publishes the `[0.3.0]` changelog section as
+the notes. No manual tagging.
+
+npm uses trusted publishing: GitHub Actions OIDC plus `--provenance`, and no npm token secret. It
+needs a trusted publisher on npmjs.com (package settings → repository `spike1292/claude-memory`,
+workflow `release.yml`). npm can only configure that for a package that exists, so the first
+version is published by hand. The npm step runs before `gh release create`, so a failed publish
+leaves no release and a re-run retries both; a version npm already has is skipped.
 
 ### How the version is chosen
 

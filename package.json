@@ -1,10 +1,27 @@
 {
-  "name": "claude-memory",
+  "name": "@spike1292/claude-memory",
   "version": "0.13.1",
-  "private": true,
-  "description": "Layered memory for Claude Code — local embedding runtime for scripts/memory-semantic.mjs",
+  "description": "Layered memory for Claude Code and any agent: hybrid semantic + keyword search over a Markdown vault, local embeddings. CLI: claude-memory",
   "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/spike1292/claude-memory.git"
+  },
+  "homepage": "https://github.com/spike1292/claude-memory#readme",
+  "bin": {
+    "claude-memory": "scripts/claude-memory.mjs"
+  },
+  "files": [
+    "hooks/",
+    "scripts/",
+    "stubs/",
+    "!**/*.test.mjs"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "engines": {
     "node": ">=22.5"
   },

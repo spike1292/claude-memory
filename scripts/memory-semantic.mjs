@@ -7,7 +7,7 @@
 //
 // Usage:
 //   node memory-semantic.mjs --index [dir] [--rebuild]
-//   node memory-semantic.mjs --query "question" [-k 5] [--json]
+//   node memory-semantic.mjs --query "question" [-k 5] [--json | --tsv]
 //   node memory-semantic.mjs --serve | --coverage | --dupes | --clusters | --check-embedding
 //   node memory-semantic.mjs --propose [--top 8]        # stage promotion candidates (#96)
 //   node memory-semantic.mjs --cross-dupes               # same lesson, different folder, within a cluster
@@ -52,6 +52,7 @@ import {
   vaultSources,
   indexInput,
   isIndexedSlug,
+  tsvLines,
 } from './lib/memory-semantic.mjs';
 import { proposeStagingNotes } from './lib/memory-promote.mjs';
 import { linkTargets } from '../hooks/lib/memory-link-lint.mjs';
@@ -1100,6 +1101,10 @@ if (flag('--serve')) {
           })),
         }),
       );
+      return;
+    }
+    if (flag('--tsv')) {
+      for (const line of tsvLines(VAULT, SLUG, top)) console.log(line);
       return;
     }
     console.log(`\n## ${q}`);

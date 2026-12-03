@@ -546,6 +546,28 @@ export function vaultSources(vault, slug) {
   return out;
 }
 
+/**
+ * One `score<TAB>layer<TAB>path<TAB>snippet` line per hit for `--tsv`; tabs and newlines in the
+ * snippet are flattened so a line is always exactly one hit with four fields.
+ *
+ * @param {string} vault
+ * @param {string} slug
+ * @param {Scored[]} hits
+ * @returns {string[]}
+ */
+export function tsvLines(vault, slug, hits) {
+  const sources = vaultSources(vault, slug);
+  return hits.map(({ r, s }) => {
+    const file =
+      sources
+        .filter((x) => x.layer === r.layer)
+        .map((x) => path.join(x.dir, r.note + '.md'))
+        .find((f) => fs.existsSync(f)) ?? r.note;
+    const snippet = r.text.replace(/\s+/g, ' ').trim().slice(0, 160);
+    return [s.toFixed(3), r.layer, file, snippet].join('\t');
+  });
+}
+
 // A slug or note name from a socket or HTTP client is a single path segment: no separator, no
 // leading dot (a slug of `..` would make vaultSources() the vault root).
 export const SAFE_NAME = /^[^./\\\0][^/\\\0]*$/;

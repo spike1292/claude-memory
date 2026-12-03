@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write # npm trusted publishing: OIDC, no token secret
 
 # Two merges landing seconds apart would otherwise race on `gh release create`. The idempotency
 # check below makes that unlikely rather than impossible; serialising makes it neither.
@@ -72,6 +73,28 @@ jobs:
           [ -s notes.md ] || {
             echo "::error::CHANGELOG.md has no section for $V"; exit 1; }
           cat notes.md
+
+      # Before the GitHub release on purpose: a failed npm publish then leaves no release behind, so
+      # a re-run retries both. `npm view` makes it a no-op for a version npm already has.
+      # Trusted publishing needs npm >= 11.5.1 (Node 24) and a trusted publisher configured on
+      # npmjs.com for this repo + release.yml; --provenance links the tarball to this run.
+      - uses: actions/setup-node@v7
+        if: steps.v.outputs.publish == 'true'
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Publish to npm
+        if: steps.v.outputs.publish == 'true'
+        env:
+          V: ${{ steps.v.outputs.value }}
+        run: |
+          name=$(jq -r .name package.json)
+          if npm view "$name@$V" version >/dev/null 2>&1; then
+            echo "::notice::$name@$V is already on npm"
+          else
+            npm publish --provenance --access public
+          fi
 
       # `gh release create` creates the tag itself when it does not exist, so the branch-push path
       # needs no separate git tag + push — and the tag-push path finds it already there.
