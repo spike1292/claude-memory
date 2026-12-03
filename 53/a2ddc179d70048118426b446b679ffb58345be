@@ -1,0 +1,37 @@
+CHANGELOG.md
+  s_d986a4664bb636::t_27ba666ccd42c5 34-43
+README.md
+  s_d986a4664bb636::t_c8410d170a1b6d 40,63-74
+docs/architecture.md
+  s_d986a4664bb636::t_b4604330afe7f5 141-145
+docs/usage.md
+  s_d986a4664bb636::t_c1fe41a6f0559c 63-71,97-113
+hooks/lib/distill-session.mjs
+  s_d986a4664bb636::t_ea91a59c9585a2 497-515,535
+hooks/lib/hook-io.mjs
+  s_d986a4664bb636::t_52ea9810bf00cc 61-62,71,76
+hooks/lib/omp.mjs
+  s_d986a4664bb636::t_a4b430e7cd57f7 1-89
+hooks/lib/omp.test.mjs
+  s_d986a4664bb636::t_9fc118464cf571 1-135
+omp/index.js
+  s_d986a4664bb636::t_816680081d6bc3 1
+package.json
+  s_d986a4664bb636::t_4b1d8ea6d44985 14-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "53a2ddc179d70048118426b446b679ffb58345be",
+  "prompts": {},
+  "sessions": {
+    "s_d986a4664bb636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06afe50c-0020-49e5-900f-daf41bb312c1",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
