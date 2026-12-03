@@ -9,6 +9,13 @@ Claude Code a layered memory backed by a plain-Markdown Obsidian vault. There is
 no application; the deliverables are the files themselves, loaded by Claude Code from a
 version-pinned cache dir.
 
+The same files ship a second way: the npm package `@spike1292/claude-memory`, whose `bin`
+(`claude-memory`, entry `scripts/claude-memory.mjs`) dispatches to the existing scripts for
+harnesses that do not load the plugin. `package.json`'s `files` decides what is in the tarball;
+check it with `npm pack --dry-run` after adding a runtime file outside `hooks/`, `scripts/` or
+`stubs/`. Command bodies keep calling `$MEM/scripts/...`: the CLI is not there when only the
+plugin is installed.
+
 **This repo is the engine. The vault is not in it and must never be** — notes and generated eval
 case sets contain private content. See the Sharing section of `README.md`.
 
@@ -505,7 +512,8 @@ Four of those matter while you are still editing:
   move to the PR body. `docs/decisions/2026-08-23-comment-reader-distance.md`'s "No CI guard"
   applies to code; nothing here proposes lint-checking prose length automatically.
 - **Never bump versions by hand.** `scripts/release.sh` writes all five; CI fails on drift.
-- **Merging the release PR publishes.** There is no manual tagging step.
+- **Merging the release PR publishes** — the GitHub release and the npm package (trusted
+  publishing, no token secret). There is no manual tagging or `npm publish` step.
 - **Put the changelog entry under `## [Unreleased]` in the same PR** — that section becomes the
   release notes verbatim.
 
