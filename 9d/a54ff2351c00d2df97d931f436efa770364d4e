@@ -1,0 +1,41 @@
+CHANGELOG.md
+  s_bf36bc97c34a57::t_4da3b5267fc375 24-33
+README.md
+  s_bf36bc97c34a57::t_1591dde13cb1ac 40,55-62
+docs/architecture.md
+  s_bf36bc97c34a57::t_1765976ad0f7f5 135-140
+docs/usage.md
+  s_bf36bc97c34a57::t_8485c03ae269b0 65-71,85-96
+hooks/lib/distill-session.mjs
+  s_8e9423f0b37053::t_b51b7888aff21d 472-496,516-521
+hooks/lib/opencode.mjs
+  s_8e9423f0b37053::t_7678db5824d6f7 1-204
+hooks/lib/opencode.test.mjs
+  s_bf36bc97c34a57::t_0d5974a0ee5e4a 1-187
+opencode/index.js
+  s_bf36bc97c34a57::t_572a8be6bfa190 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9da54ff2351c00d2df97d931f436efa770364d4e",
+  "prompts": {},
+  "sessions": {
+    "s_8e9423f0b37053": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e60bc06d-3d38-4a47-9699-e563f79a9364",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    },
+    "s_bf36bc97c34a57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98b74ba5-2c0e-4da3-8bba-e1f5a52d7f50",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
