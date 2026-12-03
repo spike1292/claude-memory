@@ -1,0 +1,47 @@
+.claude-plugin/plugin.json
+  s_8e9423f0b37053::t_1158d5f8ca6a79 20-26
+docs/README.md
+  s_8e9423f0b37053::t_06cbe0552266b4 35
+scripts/lib/memory-mcp.mjs
+  s_8e9423f0b37053::t_148ff6e64e13df 1-147
+scripts/lib/vault-mcp.mjs
+  s_8e9423f0b37053::t_4f9088bebe304c 10,13,128,153-166,174
+scripts/memory-mcp.mjs
+  s_bf36bc97c34a57::t_78e1cc4e2f5a8c 1-19
+scripts/vault-mcp.mjs
+  s_8e9423f0b37053::t_5e13296b1c443c 5
+CHANGELOG.md
+  s_8e9423f0b37053::t_34c516cb3eeb58 12-15
+README.md
+  s_8e9423f0b37053::t_65d398464250c0 263-282
+docs/architecture.md
+  s_8e9423f0b37053::t_353dc56efb36e7 280-284
+docs/decisions/2026-12-03-memory-mcp.md
+  s_8e9423f0b37053::t_97c6ceab58277e 1-40
+scripts/lib/memory-mcp.test.mjs
+  s_8e9423f0b37053::t_784edcb80468ef 1-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4e78219145cf5503d8045d096170d7a8394ac8c7",
+  "prompts": {},
+  "sessions": {
+    "s_8e9423f0b37053": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e60bc06d-3d38-4a47-9699-e563f79a9364",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    },
+    "s_bf36bc97c34a57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98b74ba5-2c0e-4da3-8bba-e1f5a52d7f50",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
