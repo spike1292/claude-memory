@@ -1,0 +1,144 @@
+// Tests for scripts/lib/memory-mcp.mjs. Synthetic vault, isolated HOME and CLAUDE_MEMORY_HOME, a
+// CARD-only index and a fake --serve socket: the embedding model is never loaded.
+import test from 'node:test';
+import { strict as assert } from 'node:assert';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import readline from 'node:readline';
+import { PassThrough } from 'node:stream';
+import { execFileSync, spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mmcp-'));
+const VAULT = path.join(root, 'vault');
+const HOME = path.join(root, 'home');
+const MEM = path.join(root, 'mem');
+fs.mkdirSync(HOME);
+process.env.HOME = HOME;
+process.env.CLAUDE_MEMORY_HOME = MEM;
+process.env.CLAUDE_VAULT = VAULT;
+delete process.env.MEMORY_SEMANTIC_MODEL;
+test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+execFileSync(process.execPath, [
+  path.join(here, '..', 'memory-synth-vault.mjs'),
+  ...['--out', VAULT, '--notes', '20', '--seed', '7'],
+]);
+
+const { MODEL_KEY } = await import('./memory-semantic.mjs');
+const { CARD } = await import('./lexical.mjs');
+const { readCards } = await import('./vault-mcp.mjs');
+const { serveStdio, TOOL } = await import('./memory-mcp.mjs');
+
+const DB_DIR = path.join(MEM, 'db');
+fs.mkdirSync(DB_DIR, { recursive: true });
+const memDir = path.join(VAULT, 'Memory', 'bench');
+const notes = fs
+  .readdirSync(memDir)
+  .filter((f) => f.endsWith('.md'))
+  .map((f) => ({ note: f.slice(0, -3), text: fs.readFileSync(path.join(memDir, f), 'utf8') }));
+const db = new DatabaseSync(path.join(DB_DIR, `semantic-bench-${MODEL_KEY}.db`));
+db.exec('CREATE TABLE chunks (note TEXT, layer TEXT, heading TEXT, text TEXT)');
+const ins = db.prepare('INSERT INTO chunks VALUES (?, ?, ?, ?)');
+for (const n of notes) ins.run(n.note, 'Memory', CARD, n.text);
+db.close();
+
+/** @param {NodeJS.ReadableStream} out */
+function reader(out) {
+  const lines = readline.createInterface({ input: out })[Symbol.asyncIterator]();
+  return async () => JSON.parse((await lines.next()).value ?? 'null');
+}
+
+const target = notes[0];
+const query = target.note.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-/g, ' ');
+
+test('cold start: lists one tool, spawns the server, answers from the keyword arm', async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let spawns = 0;
+  serveStdio(input, output, {
+    dbDir: DB_DIR,
+    sockPath: path.join(root, 'absent.sock'),
+    defaultSlug: () => 'bench',
+    readCards,
+    spawn: () => void spawns++,
+    warmMs: 0,
+  });
+  const next = reader(output);
+  const send = (/** @type {object} */ m) => input.write(JSON.stringify(m) + '\n');
+
+  send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+  assert.equal((await next()).result.protocolVersion, '2025-06-18');
+  send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  assert.deepEqual(
+    (await next()).result.tools.map((/** @type {any} */ t) => t.name),
+    ['memory_search'],
+  );
+
+  send({
+    jsonrpc: '2.0',
+    id: 3,
+    method: 'tools/call',
+    params: { name: TOOL.name, arguments: { query } },
+  });
+  const hit = await next();
+  assert.equal(hit.id, 3);
+  const text = hit.result.content[0].text;
+  assert.match(text, /^keyword only/);
+  assert.ok(text.includes(`[Memory] ${target.note} — `), text);
+  assert.ok(text.split('\n').length <= 6);
+  assert.equal(spawns, 1);
+
+  send({
+    jsonrpc: '2.0',
+    id: 4,
+    method: 'tools/call',
+    params: { name: TOOL.name, arguments: { query, slug: 'nope' } },
+  });
+  const miss = (await next()).result;
+  assert.equal(miss.isError, true);
+  assert.match(miss.content[0].text, /no index for nope\. Indexed: bench/);
+  input.end();
+});
+
+test('entry over real stdio answers from the --serve socket', async () => {
+  const runDir = path.join(MEM, 'run');
+  fs.mkdirSync(runDir, { recursive: true });
+  /** @type {any[]} */
+  const asked = [];
+  const sock = net.createServer((c) =>
+    c.once('data', (d) => {
+      asked.push(JSON.parse(String(d)));
+      c.end(
+        JSON.stringify({
+          results: [{ note: target.note, layer: 'Memory', text: 'fused\nhit', score: 0.0328 }],
+        }) + '\n',
+      );
+    }),
+  );
+  await new Promise((r) => sock.listen(path.join(runDir, `search-${MODEL_KEY}.sock`), () => r(0)));
+  const child = spawn(process.execPath, [path.join(here, '..', 'memory-mcp.mjs')], {
+    cwd: root,
+    env: process.env,
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const next = reader(child.stdout);
+  child.stdin.write(
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'memory_search', arguments: { query, k: 3, slug: 'bench' } },
+    }) + '\n',
+  );
+  const res = await next();
+  child.stdin.end();
+  sock.close();
+  assert.equal(res.result.content[0].text, `0.0328 [Memory] ${target.note} — fused hit`);
+  assert.deepEqual(asked, [{ q: query, k: 3, slug: 'bench' }]);
+});

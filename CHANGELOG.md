@@ -9,6 +9,10 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ## [Unreleased]
 
+### Added
+
+- **`memory_search` MCP tool.** `scripts/memory-mcp.mjs` is a read-only stdio MCP server with one tool that returns the hybrid `--query` ranking, one line per hit. The plugin registers it in Claude Code; Copilot CLI and Codex add it with one command (README, "From any MCP agent"). No more `$(cat ~/.claude-memory/plugin-root)` to search the vault.
+
 ## [0.13.1] - 2026-12-02
 
 ### Fixed

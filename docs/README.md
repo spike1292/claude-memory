@@ -32,6 +32,7 @@ Dated, and superseded rather than edited when the answer changes.
 | [No fact-drift CI check](decisions/2026-10-13-fact-drift-scanner.md) | A second scanner for one figure stated two ways: what it caught, what it flagged on HEAD, and why it did not ship. |
 | [The link lint caches wikilink targets](decisions/2026-10-13-link-lint-cache.md) | Per-note `mtimeMs:size:ino` stamp; bench before/after at 1,100 Insights notes, and the cold-cache case it could not measure. |
 | [`vault-mcp`, a read-only MCP server](decisions/2026-10-13-vault-mcp.md) | Bearer token from a file, `Origin` refused, MCP `2026-07-28` only, project required, keyword fallback without recall's gates. |
+| [`memory-mcp`, a stdio MCP search tool](decisions/2026-12-03-memory-mcp.md) | One tool over stdio for local agents, registered by the plugin; vault-mcp stays the HTTP connector. |
 
 ## Guides
 

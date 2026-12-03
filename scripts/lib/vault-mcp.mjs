@@ -7,9 +7,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import * as paths from '../../hooks/lib/paths.mjs';
 import { detach } from '../../hooks/lib/hook-io.mjs';
-import { bm25, lexTokens } from './lexical.mjs';
+import { CARD, bm25, lexTokens } from './lexical.mjs';
 import {
   MODEL_KEY,
   SAFE_NAME,
@@ -124,7 +125,7 @@ function readCapped(req) {
  * @param {number} timeoutMs
  * @returns {Promise<any>}
  */
-function askServe(sockPath, msg, timeoutMs) {
+export function askServe(sockPath, msg, timeoutMs) {
   return new Promise((resolve) => {
     const c = net.createConnection(sockPath);
     let buf = '';
@@ -149,6 +150,20 @@ function askServe(sockPath, msg, timeoutMs) {
 
 /** @typedef {{ note: string, layer: string, text: string | null }} Card */
 
+/** @param {string} dbFile */
+export function readCards(dbFile) {
+  const db = new DatabaseSync(dbFile, { readOnly: true });
+  try {
+    return /** @type {Card[]} */ (
+      /** @type {unknown} */ (
+        db.prepare('SELECT note, layer, text FROM chunks WHERE heading = ?').all(CARD)
+      )
+    );
+  } finally {
+    db.close();
+  }
+}
+
 // Same BM25 over the same CARD rows as recall's keywordArm(), without its prompt-injection gates:
 // a search tool returns a ranking and lets the caller judge it.
 /**
@@ -156,7 +171,7 @@ function askServe(sockPath, msg, timeoutMs) {
  * @param {string} query
  * @param {number} k
  */
-function keywordSearch(cards, query, k) {
+export function keywordSearch(cards, query, k) {
   const qt = [...new Set(lexTokens(query))];
   if (!qt.length) return [];
   const docs = cards.map((c) => ({ ...c, toks: lexTokens(c.text ?? '') }));

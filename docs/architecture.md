@@ -277,6 +277,11 @@ or an index. The slug guard it shares with `loadIndex()` is `isIndexedSlug()` in
 `scripts/lib/memory-semantic.mjs`. Rules and reasons:
 [decision record](decisions/2026-10-13-vault-mcp.md).
 
+**`scripts/memory-mcp.mjs` is the third client.** The same ask-spawn-fallback over stdio, one
+tool, for local agents; it reuses `askServe()`, `keywordSearch()` and `readCards()` from
+`scripts/lib/vault-mcp.mjs`. The plugin registers it in `.claude-plugin/plugin.json`.
+[Decision record](decisions/2026-12-03-memory-mcp.md).
+
 ### Flow 4 — session end (distillation)
 
 ```

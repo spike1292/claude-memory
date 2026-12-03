@@ -260,6 +260,26 @@ a self-test with real cases.
 `scripts/memory-semantic.mjs --query "..."` runs a vector arm and a keyword arm and rank-fuses
 them, which is why it answers both "how long was the site down" and `WAF`.
 
+### From any MCP agent
+
+`scripts/memory-mcp.mjs` is a read-only stdio MCP server with one tool,
+`memory_search(query, k?, slug?)`. It returns the same hybrid ranking, one line per hit:
+`score [layer] note — snippet`. `slug` defaults to the project of the directory the agent starts
+the server in. The server never loads the model itself: it asks the shared `--serve` process and
+starts it on the first call. Until that process is ready, a call answers from the keyword arm and
+says so.
+
+- **Claude Code:** automatic. The plugin registers it as `memory`; the tool shows up as
+  `mcp__plugin_memory_memory__memory_search`.
+- **Other agents:** point them at a checkout of this repo with `npm ci` done. Do not use the path
+  in `~/.claude-memory/plugin-root`: it changes on every plugin update.
+
+```bash
+MEM=~/Development/claude-memory          # your checkout
+copilot mcp add memory -- node "$MEM/scripts/memory-mcp.mjs"   # GitHub Copilot CLI
+codex mcp add memory -- node "$MEM/scripts/memory-mcp.mjs"     # Codex
+```
+
 Measured on a real 3,400-chunk vault with `bge-m3`, against author-written paraphrases that share
 no distinctive term with the target note:
 

@@ -17,5 +17,11 @@
     "embeddings",
     "rag",
     "session-continuity"
-  ]
+  ],
+  "mcpServers": {
+    "memory": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/memory-mcp.mjs"]
+    }
+  }
 }
