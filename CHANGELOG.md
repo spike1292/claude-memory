@@ -39,7 +39,8 @@ what a user's setup depends on: config keys, command names, vault layout, and
   `before_agent_start` returns one hidden message with the session-start context (first prompt
   only) and the recall brief; `tool_result` on `write`/`edit` returns the `validate-note` warning
   as `additionalContext`; `session_stop` and `session_shutdown` run Stop and SessionEnd on omp's
-  own session file, which the distiller now reads. Subagents are skipped. Verified live with
+  own session file, which the distiller now reads; `/new`, resume and fork send SessionEnd for the
+  session they leave. Subagents are skipped. Verified live with
   `omp -p -e omp/index.js` on omp 19.0.1: all four parts ran.
 - **A hook payload may name its harness in `harness`.** `opencode` and `omp` are accepted, for an
   adapter that builds the payload itself.

@@ -26,13 +26,27 @@ export function createExtension({ fire: run = fire } = {}) {
     /** @param {any} ctx */
     const sub = (ctx) => ctx.agent?.kind === 'sub';
 
-    /** @param {unknown} _e @param {any} ctx */
-    const start = (_e, ctx) => {
-      if (!sub(ctx))
-        started.set(
-          sid(ctx),
-          run('SessionStart', { ...base(ctx, 'SessionStart'), source: 'startup' }),
-        );
+    /** @type {{ session_id: string, cwd: string } | undefined} */
+    let current;
+    // `/new`, resume and fork name only the outgoing file, and shutdown ends only the incoming
+    // session, so the outgoing one gets its SessionEnd here.
+    /** @param {any} e @param {any} ctx */
+    const start = async (e, ctx) => {
+      if (sub(ctx)) return;
+      const prev = e?.previousSessionFile;
+      if (prev && current && current.session_id !== sid(ctx)) {
+        started.delete(current.session_id);
+        await run('SessionEnd', {
+          ...base(ctx, 'SessionEnd'),
+          ...current,
+          transcript_path: String(prev),
+        });
+      }
+      current = { session_id: sid(ctx), cwd: String(ctx.cwd) };
+      started.set(
+        sid(ctx),
+        run('SessionStart', { ...base(ctx, 'SessionStart'), source: 'startup' }),
+      );
     };
     pi.on('session_start', start);
     pi.on('session_switch', start);

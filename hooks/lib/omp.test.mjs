@@ -85,6 +85,43 @@ test('the extension maps omp events onto the hooks.json events, payload tagged o
   assert.strictEqual(by.SessionEnd.payload.transcript_path, '/omp/s1.jsonl');
 });
 
+test('a session switch ends the outgoing session before starting the incoming one', async () => {
+  /** @type {{ event: string, payload: any }[]} */
+  const calls = [];
+  const { on, pi } = fakePi();
+  createExtension({ fire: async (event, payload) => (calls.push({ event, payload }), '') })(pi);
+  /** @param {string} id @param {string} cwd */
+  const at = (id, cwd) => ({
+    cwd,
+    agent: { kind: 'main' },
+    sessionManager: { getSessionId: () => id, getSessionFile: () => `/omp/${id}.jsonl` },
+  });
+  await on.session_start({ type: 'session_start' }, at('s1', '/a'));
+  await on.session_switch({ reason: 'new', previousSessionFile: '/omp/s1.jsonl' }, at('s2', '/b'));
+  await on.session_shutdown({}, at('s2', '/b'));
+  const ends = calls.filter((c) => c.event === 'SessionEnd').map((c) => c.payload);
+  assert.deepStrictEqual(ends, [
+    {
+      harness: 'omp',
+      session_id: 's1',
+      cwd: '/a',
+      hook_event_name: 'SessionEnd',
+      transcript_path: '/omp/s1.jsonl',
+    },
+    {
+      harness: 'omp',
+      session_id: 's2',
+      cwd: '/b',
+      hook_event_name: 'SessionEnd',
+      transcript_path: '/omp/s2.jsonl',
+    },
+  ]);
+  assert.deepStrictEqual(
+    calls.map((c) => c.event),
+    ['SessionStart', 'SessionEnd', 'SessionStart', 'SessionEnd'],
+  );
+});
+
 test('a payload naming omp sets the harness', () => {
   const prev = process.env.MEMORY_HARNESS;
   setHarness({ harness: 'omp' });
