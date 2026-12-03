@@ -1,0 +1,19 @@
+package.json
+  s_e3e3282ef0ff38::t_430af23dd0c3ec 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cdffd712e3a67c18279ae3664225eb1d9e476d6e",
+  "prompts": {},
+  "sessions": {
+    "s_e3e3282ef0ff38": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13d76106-aa6a-4587-b51c-c3fea6b7ea19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
