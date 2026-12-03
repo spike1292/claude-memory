@@ -1,0 +1,21 @@
+hooks/lib/opencode.mjs
+  s_bf36bc97c34a57::t_b9a1b60919b123 87,89-94,110-111
+hooks/lib/opencode.test.mjs
+  s_bf36bc97c34a57::t_df5090b576398b 10,24-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba4ee59859bd6b6e39020118bae6987e58c9280a",
+  "prompts": {},
+  "sessions": {
+    "s_bf36bc97c34a57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98b74ba5-2c0e-4da3-8bba-e1f5a52d7f50",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
