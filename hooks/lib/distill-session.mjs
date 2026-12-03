@@ -442,8 +442,10 @@ function copilotMessage(obj) {
   return {};
 }
 
-// Codex injects these as user messages on every turn; they are configuration, not conversation.
-const CODEX_INJECTED = /^\s*(?:# AGENTS\.md instructions|<environment_context>)/;
+// Codex injects these as whole user messages; 0.171 writes no event that marks a real prompt, so
+// match the full envelope, never a prefix a person could type.
+const CODEX_INJECTED =
+  /^\s*(?:# AGENTS\.md instructions[^\n]*\n\s*<INSTRUCTIONS>[\s\S]*<\/INSTRUCTIONS>|<environment_context>[\s\S]*<\/environment_context>)\s*$/;
 
 /**
  * A Codex CLI rollout line (`~/.codex/sessions/…/rollout-*.jsonl`) in the Claude message shape.
@@ -459,7 +461,7 @@ export function codexMessage(obj) {
       role: d.role,
       content: (d.content ?? [])
         .map((/** @type {any} */ c) => String(c?.text ?? ''))
-        .filter((/** @type {string} */ t) => t && !CODEX_INJECTED.test(t))
+        .filter((/** @type {string} */ t) => t && !(d.role === 'user' && CODEX_INJECTED.test(t)))
         .map((/** @type {string} */ text) => ({ type: 'text', text })),
     };
   if (d.type === 'function_call' || d.type === 'custom_tool_call')

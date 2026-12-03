@@ -245,35 +245,41 @@ test('distill-session', async (t) => {
     );
   });
 
-  await t.test('transcriptToText reads a Codex CLI rollout and skips its injected context', () => {
-    const tr = path.join(tmpBase, 'rollout-2026-12-03T20-37-47-x.jsonl');
-    const item = (/** @type {object} */ payload) => ({ type: 'response_item', payload });
-    const msg = (/** @type {string} */ role, /** @type {string} */ text) =>
-      item({ type: 'message', role, content: [{ type: 'input_text', text }] });
-    fs.writeFileSync(
-      tr,
-      [
-        { type: 'session_meta', payload: { cwd: '/w' } },
-        msg('developer', 'system rules'),
-        msg('user', '# AGENTS.md instructions\n\nrules'),
-        msg('user', '<environment_context>\n  <cwd>/w</cwd>'),
-        msg('user', 'fix <private>secret</private> it'),
-        item({ type: 'function_call', name: 'shell', arguments: '{}', call_id: 'c1' }),
-        item({ type: 'function_call_output', call_id: 'c1', output: 'exit 0' }),
-        item({ type: 'custom_tool_call', name: 'apply_patch', input: '*** Begin Patch' }),
-        item({ type: 'custom_tool_call_output', output: [{ type: 'input_text', text: 'ok' }] }),
-        { type: 'event_msg', payload: { type: 'token_count' } },
-        msg('assistant', 'done'),
-      ]
-        .map((o) => JSON.stringify(o))
-        .join('\n'),
-    );
-    assert.strictEqual(
-      transcriptToText(tr),
-      '[user] fix [REDACTED] it\n[assistant:tool] shell\n[tool_result] exit 0\n' +
-        '[assistant:tool] apply_patch\n[tool_result] ok\n[assistant] done',
-    );
-  });
+  await t.test(
+    'transcriptToText reads a Codex CLI rollout and skips only its injected context',
+    () => {
+      const tr = path.join(tmpBase, 'rollout-2026-12-03T20-37-47-x.jsonl');
+      const item = (/** @type {object} */ payload) => ({ type: 'response_item', payload });
+      const msg = (/** @type {string} */ role, /** @type {string} */ text) =>
+        item({ type: 'message', role, content: [{ type: 'input_text', text }] });
+      fs.writeFileSync(
+        tr,
+        [
+          { type: 'session_meta', payload: { cwd: '/w' } },
+          msg('developer', 'system rules'),
+          msg('user', '# AGENTS.md instructions for /w\n\n<INSTRUCTIONS>\nrules\n</INSTRUCTIONS>'),
+          msg('user', '<environment_context>\n  <cwd>/w</cwd>\n</environment_context>'),
+          msg('user', '# AGENTS.md instructions\nreply ok'),
+          msg('user', 'fix <private>secret</private> it'),
+          item({ type: 'function_call', name: 'shell', arguments: '{}', call_id: 'c1' }),
+          item({ type: 'function_call_output', call_id: 'c1', output: 'exit 0' }),
+          item({ type: 'custom_tool_call', name: 'apply_patch', input: '*** Begin Patch' }),
+          item({ type: 'custom_tool_call_output', output: [{ type: 'input_text', text: 'ok' }] }),
+          { type: 'event_msg', payload: { type: 'token_count' } },
+          msg('assistant', 'done'),
+          msg('assistant', '<environment_context>\n</environment_context>'),
+        ]
+          .map((o) => JSON.stringify(o))
+          .join('\n'),
+      );
+      assert.strictEqual(
+        transcriptToText(tr),
+        '[user] # AGENTS.md instructions\nreply ok\n[user] fix [REDACTED] it\n[assistant:tool] shell\n[tool_result] exit 0\n' +
+          '[assistant:tool] apply_patch\n[tool_result] ok\n[assistant] done\n' +
+          '[assistant] <environment_context>\n</environment_context>',
+      );
+    },
+  );
 
   fs.rmSync(tmpBase, { recursive: true, force: true });
 });

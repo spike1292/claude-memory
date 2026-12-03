@@ -30,3 +30,22 @@ test('session-context drops the top-level field for Codex CLI, which rejects unk
     hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'rules' },
   });
 });
+
+test('session-context drops the top-level field for an ephemeral Codex session (null transcript)', () => {
+  const codex = JSON.stringify({
+    session_id: '01a23d9a-40af-7eb1-8b1d-80ff83758a1f',
+    transcript_path: null,
+    cwd: '/w',
+    hook_event_name: 'SessionStart',
+    model: 'gpt-6.2-sol',
+    permission_mode: 'bypassPermissions',
+    source: 'startup',
+  });
+  const out = execFileSync(process.execPath, [ENTRY, codex], {
+    input: 'rules\n',
+    encoding: 'utf8',
+  });
+  assert.deepStrictEqual(JSON.parse(out), {
+    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'rules' },
+  });
+});

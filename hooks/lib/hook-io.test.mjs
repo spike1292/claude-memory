@@ -62,6 +62,20 @@ test('the harness is read from the payload, never from an inherited env (#217)',
     assert.strictEqual(harness(), 'codex', 'Codex names its transcript rollout-*.jsonl');
     payload(JSON.stringify({ session_id: 's', transcript_path: null, turn_id: 't', prompt: 'p' }));
     assert.strictEqual(harness(), 'codex', 'turn_id is Codex-only');
+    const ephemeral = {
+      session_id: '01a23d9a-40af-7eb1-8b1d-80ff83758a1f',
+      transcript_path: null,
+      cwd: '/w',
+      hook_event_name: 'SessionStart',
+      model: 'gpt-6.2-sol',
+      permission_mode: 'bypassPermissions',
+      source: 'startup',
+    };
+    payload(JSON.stringify(ephemeral));
+    assert.strictEqual(harness(), 'codex', 'exec --ephemeral SessionStart: null path, no turn_id');
+    const t = '/h/.claude/projects/-w/53709d50-048e-431d-b018-1776ae610341.jsonl';
+    payload(JSON.stringify({ session_id: 's', transcript_path: t, source: 'startup' }));
+    assert.strictEqual(harness(), 'claude', '-p --no-session-persistence still sends a path');
     payload(
       JSON.stringify({ session_id: 's', transcript_path: '/h/.claude/rollout-x.jsonl/a.jsonl' }),
     );

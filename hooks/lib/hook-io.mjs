@@ -22,7 +22,7 @@ export function readStdin() {
  *   cwd?: string,
  *   prompt?: string,
  *   session_id?: string,
- *   transcript_path?: string,
+ *   transcript_path?: string | null,
  *   hook_event_name?: string,
  *   tool_name?: string,
  *   tool_input?: Record<string, unknown>,
@@ -50,7 +50,7 @@ export function payload(raw) {
 /**
  * Copilot CLI stamps `timestamp` on every payload and names fields in camelCase for its own event
  * names; Claude Code sends neither. Codex CLI sends Claude's shape, but its transcript is a
- * `rollout-*.jsonl` and its turn events carry `turn_id`. An adapter that builds the payload itself
+ * `rollout-*.jsonl` (null under `exec --ephemeral`) and its turn events carry `turn_id`. An adapter that builds the payload itself
  * names itself in `harness`. Read from the payload, not the env, because every CLI leaks its env
  * vars into anything started from its shell tool.
  *
@@ -63,6 +63,7 @@ export function setHarness(p) {
       : p.timestamp !== undefined || p.sessionId !== undefined
         ? 'copilot'
         : p.turn_id !== undefined ||
+            p.transcript_path === null ||
             /(^|\/)rollout-[^/]*\.jsonl$/.test(String(p.transcript_path ?? ''))
           ? 'codex'
           : 'claude';
