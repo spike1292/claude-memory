@@ -1,0 +1,31 @@
+CHANGELOG.md
+  s_d986a4664bb636::t_27ba666ccd42c5 42-43
+hooks/lib/omp.test.mjs
+  s_745e095f22190c::t_32345207201b66 88-124
+hooks/lib/omp.mjs
+  s_745e095f22190c::t_d4e6bbbcd34976 29-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a3d2b6360b79a0f5c05f9cdee28603a1ccc83d9",
+  "prompts": {},
+  "sessions": {
+    "s_745e095f22190c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4007564a-bda2-48eb-9f8a-28384312e155",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    },
+    "s_d986a4664bb636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06afe50c-0020-49e5-900f-daf41bb312c1",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
