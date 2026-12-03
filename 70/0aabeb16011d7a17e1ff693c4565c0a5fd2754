@@ -1,0 +1,21 @@
+hooks/lib/omp.mjs
+  s_745e095f22190c::t_d4e6bbbcd34976 29-48
+hooks/lib/omp.test.mjs
+  s_745e095f22190c::t_32345207201b66 88-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "700aabeb16011d7a17e1ff693c4565c0a5fd2754",
+  "prompts": {},
+  "sessions": {
+    "s_745e095f22190c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4007564a-bda2-48eb-9f8a-28384312e155",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
