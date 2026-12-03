@@ -239,7 +239,7 @@ export { MODELS };
 export const MODEL_KEY = activeModel();
 export const PROFILE = MODELS[MODEL_KEY];
 if (!PROFILE) {
-  console.log(`unknown MEMORY_SEMANTIC_MODEL — known: ${Object.keys(MODELS).join(', ')}`);
+  console.error(`unknown MEMORY_SEMANTIC_MODEL — known: ${Object.keys(MODELS).join(', ')}`);
   process.exit(1);
 }
 export const MODEL = PROFILE.id;

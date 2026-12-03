@@ -124,9 +124,10 @@ function readCapped(req) {
  * @param {number} timeoutMs
  * @returns {Promise<any>}
  */
-function askServe(sockPath, msg, timeoutMs) {
+export function askServe(sockPath, msg, timeoutMs) {
   return new Promise((resolve) => {
     const c = net.createConnection(sockPath);
+    c.setEncoding('utf8');
     let buf = '';
     const done = (/** @type {any} */ v) => {
       clearTimeout(timer);
@@ -156,7 +157,7 @@ function askServe(sockPath, msg, timeoutMs) {
  * @param {string} query
  * @param {number} k
  */
-function keywordSearch(cards, query, k) {
+export function keywordSearch(cards, query, k) {
   const qt = [...new Set(lexTokens(query))];
   if (!qt.length) return [];
   const docs = cards.map((c) => ({ ...c, toks: lexTokens(c.text ?? '') }));
