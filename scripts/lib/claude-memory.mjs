@@ -75,8 +75,7 @@ function searchArgs(rest) {
     else if (a === '-k' || a === '--slug' || a === '--vault') {
       if (i + 1 >= rest.length) throw new Error(`search: ${a} needs a value`);
       out.push(a, rest[++i]);
-    }
-    else words.push(a);
+    } else words.push(a);
   }
   if (!words.length) throw new Error('search needs a query');
   return ['--query', words.join(' '), ...out, json ? '--json' : '--tsv'];
