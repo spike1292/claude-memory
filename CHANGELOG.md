@@ -12,6 +12,19 @@ what a user's setup depends on: config keys, command names, vault layout, and
 ### Added
 
 - **`memory_search` MCP tool.** `scripts/memory-mcp.mjs` is a read-only stdio MCP server with one tool that returns the hybrid `--query` ranking, one line per hit. The plugin registers it in Claude Code; Copilot CLI and Codex add it with one command (README, "From any MCP agent"). No more `$(cat ~/.claude-memory/plugin-root)` to search the vault.
+- **OpenAI Codex CLI support: session-start context, recall, note validation and distill.** The
+  repo is now also a Codex plugin (`.codex-plugin/plugin.json`, `.agents/plugins/marketplace.json`)
+  over the same `hooks/hooks.json`. The harness is read from the payload: a `rollout-*.jsonl`
+  transcript, a null `transcript_path` (`exec --ephemeral`) or a `turn_id` means Codex. SessionStart JSON drops the top-level field Copilot needs,
+  because Codex rejects unknown fields; `validate-note` reads the files an `apply_patch` wrote and
+  answers in JSON, because Codex drops plain PostToolUse stdout. The distiller reads Codex's
+  rollout JSONL, skips the AGENTS.md and environment blocks Codex injects as whole user messages (a prompt that
+  only starts the same way is kept), and
+  runs `codex exec --ephemeral --disable hooks` on the user's own model. Verified end to end with
+  `codex exec` on codex-cli 0.171.0. Install steps and what Codex cannot do: README, "Other
+  harnesses", and the harness table in `docs/usage.md`.
+- **A hook payload may name its harness in `harness`.** Only `opencode` is accepted, for an adapter
+  that builds the payload itself.
 
 ## [0.13.1] - 2026-12-02
 

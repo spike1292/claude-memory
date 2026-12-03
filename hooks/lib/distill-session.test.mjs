@@ -29,6 +29,7 @@ import {
   recordRun,
   markSuperseded,
   copilotTranscript,
+  CODEX_ARGV,
   copilotAnswer,
   headlessCli,
   COPILOT_MODEL,
@@ -244,6 +245,42 @@ test('distill-session', async (t) => {
     );
   });
 
+  await t.test(
+    'transcriptToText reads a Codex CLI rollout and skips only its injected context',
+    () => {
+      const tr = path.join(tmpBase, 'rollout-2026-12-03T20-37-47-x.jsonl');
+      const item = (/** @type {object} */ payload) => ({ type: 'response_item', payload });
+      const msg = (/** @type {string} */ role, /** @type {string} */ text) =>
+        item({ type: 'message', role, content: [{ type: 'input_text', text }] });
+      fs.writeFileSync(
+        tr,
+        [
+          { type: 'session_meta', payload: { cwd: '/w' } },
+          msg('developer', 'system rules'),
+          msg('user', '# AGENTS.md instructions for /w\n\n<INSTRUCTIONS>\nrules\n</INSTRUCTIONS>'),
+          msg('user', '<environment_context>\n  <cwd>/w</cwd>\n</environment_context>'),
+          msg('user', '# AGENTS.md instructions\nreply ok'),
+          msg('user', 'fix <private>secret</private> it'),
+          item({ type: 'function_call', name: 'shell', arguments: '{}', call_id: 'c1' }),
+          item({ type: 'function_call_output', call_id: 'c1', output: 'exit 0' }),
+          item({ type: 'custom_tool_call', name: 'apply_patch', input: '*** Begin Patch' }),
+          item({ type: 'custom_tool_call_output', output: [{ type: 'input_text', text: 'ok' }] }),
+          { type: 'event_msg', payload: { type: 'token_count' } },
+          msg('assistant', 'done'),
+          msg('assistant', '<environment_context>\n</environment_context>'),
+        ]
+          .map((o) => JSON.stringify(o))
+          .join('\n'),
+      );
+      assert.strictEqual(
+        transcriptToText(tr),
+        '[user] # AGENTS.md instructions\nreply ok\n[user] fix [REDACTED] it\n[assistant:tool] shell\n[tool_result] exit 0\n' +
+          '[assistant:tool] apply_patch\n[tool_result] ok\n[assistant] done\n' +
+          '[assistant] <environment_context>\n</environment_context>',
+      );
+    },
+  );
+
   fs.rmSync(tmpBase, { recursive: true, force: true });
 });
 
@@ -357,6 +394,29 @@ test('under Copilot the headless CLI is copilot, one fresh session per call, del
     fs.mkdirSync(path.join(home, 'session-state', id(argv)), { recursive: true });
   cli.done();
   assert.deepStrictEqual(fs.readdirSync(path.join(home, 'session-state')), []);
+});
+
+test('under Codex the headless CLI is codex exec: stdin prompt, no rollout, no hooks', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-bin-'));
+  const bin = path.join(home, 'codex');
+  fs.writeFileSync(bin, '', { mode: 0o755 });
+  const prev = { ...process.env };
+  Object.assign(process.env, { MEMORY_HARNESS: 'codex', PATH: home });
+  t.after(() => {
+    for (const k of ['MEMORY_HARNESS', 'PATH'])
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const cli = /** @type {import('./distill-session.mjs').HeadlessCli} */ (headlessCli());
+  assert.strictEqual(cli.bin, bin);
+  const argv = cli.argv('--output-format', 'json');
+  assert.deepStrictEqual(argv, CODEX_ARGV, 'codex exec has no --output-format');
+  assert.strictEqual(argv[0], 'exec');
+  assert.strictEqual(argv.at(-1), '-', 'the prompt goes in on stdin');
+  assert.ok(argv.includes('--ephemeral'), 'no rollout file per distillation');
+  assert.strictEqual(argv[argv.indexOf('--disable') + 1], 'hooks', 'no hook fires in the child');
+  assert.strictEqual(argv[argv.indexOf('--sandbox') + 1], 'read-only');
 });
 
 test('a Copilot CLI SessionEnd finds its transcript from the session id (#217)', (t) => {

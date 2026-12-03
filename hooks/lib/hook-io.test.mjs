@@ -57,6 +57,33 @@ test('the harness is read from the payload, never from an inherited env (#217)',
     assert.strictEqual(harness(), 'copilot', 'Copilot stamps timestamp on every payload');
     payload(JSON.stringify({ sessionId: 's', cwd: '/x', prompt: 'p' }));
     assert.strictEqual(harness(), 'copilot', 'camelCase is Copilot-only');
+    const rollout = '/h/.codex/sessions/2026/12/03/rollout-2026-12-03T20-37-47-01a2.jsonl';
+    payload(JSON.stringify({ session_id: 's', transcript_path: rollout, source: 'startup' }));
+    assert.strictEqual(harness(), 'codex', 'Codex names its transcript rollout-*.jsonl');
+    payload(JSON.stringify({ session_id: 's', transcript_path: null, turn_id: 't', prompt: 'p' }));
+    assert.strictEqual(harness(), 'codex', 'turn_id is Codex-only');
+    const ephemeral = {
+      session_id: '01a23d9a-40af-7eb1-8b1d-80ff83758a1f',
+      transcript_path: null,
+      cwd: '/w',
+      hook_event_name: 'SessionStart',
+      model: 'gpt-6.2-sol',
+      permission_mode: 'bypassPermissions',
+      source: 'startup',
+    };
+    payload(JSON.stringify(ephemeral));
+    assert.strictEqual(harness(), 'codex', 'exec --ephemeral SessionStart: null path, no turn_id');
+    const t = '/h/.claude/projects/-w/53709d50-048e-431d-b018-1776ae610341.jsonl';
+    payload(JSON.stringify({ session_id: 's', transcript_path: t, source: 'startup' }));
+    assert.strictEqual(harness(), 'claude', '-p --no-session-persistence still sends a path');
+    payload(
+      JSON.stringify({ session_id: 's', transcript_path: '/h/.claude/rollout-x.jsonl/a.jsonl' }),
+    );
+    assert.strictEqual(harness(), 'claude', 'only the basename counts');
+    payload(JSON.stringify({ session_id: 's', harness: 'opencode', cwd: '/x' }));
+    assert.strictEqual(harness(), 'opencode', 'an adapter names itself');
+    payload(JSON.stringify({ session_id: 's', harness: 'other', cwd: '/x' }));
+    assert.strictEqual(harness(), 'claude', 'an unknown name is not trusted');
   } finally {
     if (prev === undefined) delete process.env.MEMORY_HARNESS;
     else process.env.MEMORY_HARNESS = prev;

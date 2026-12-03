@@ -3,8 +3,8 @@
 //
 // Thin on purpose: stdin, file path, stdout. Logic and tests live in lib/validate-note.mjs.
 // hooks.json points at this path, so it is a contract — keep it.
-import { readStdin, payload, hookCwd, logHook, standDown } from './lib/hook-io.mjs';
-import { report } from './lib/validate-note.mjs';
+import { readStdin, payload, hookCwd, logHook, standDown, harness } from './lib/hook-io.mjs';
+import { report, patchFiles } from './lib/validate-note.mjs';
 
 // readStdin() and not `new Response(process.stdin)`. This is the hottest hook in the system — it
 // runs on every Write/Edit — and the web-streams path cost it ~18 ms of runtime bootstrap before
@@ -12,17 +12,26 @@ import { report } from './lib/validate-note.mjs';
 // 2026-08-20, docs/decisions/2026-08-20-hook-startup-cost.md.
 const j = payload(readStdin());
 if (standDown('validate-note', j)) process.exit(0);
-const file = String(j?.tool_input?.file_path || j?.tool_input?.path || '');
+const direct = String(j?.tool_input?.file_path || j?.tool_input?.path || '');
+const files = direct ? [direct] : patchFiles(j?.tool_input?.command, hookCwd(j));
 
 // A hook must never fail a write.
 /** @type {import('./lib/hook-io.mjs').HookOutcome} */
 let outcome = 'ran';
 /** @type {string | undefined} */
-let reason = file ? undefined : 'no file path in payload';
-if (file) {
+let reason = files.length ? undefined : 'no file path in payload';
+if (files.length) {
   try {
-    const text = report(file);
-    if (text) console.log(text);
+    const text = files.map(report).filter(Boolean).join('\n');
+    // Codex CLI drops plain PostToolUse stdout; only this shape reaches the model.
+    if (text)
+      console.log(
+        harness() === 'codex'
+          ? JSON.stringify({
+              hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text },
+            })
+          : text,
+      );
     reason = text ? 'warned' : 'clean';
   } catch (e) {
     outcome = 'error';

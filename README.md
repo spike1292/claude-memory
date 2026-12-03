@@ -35,6 +35,23 @@ native runtime plus a browser WASM backend and an image pipeline that nothing he
 
 Without it, everything except semantic search still works.
 
+### Other harnesses
+
+The same hooks run in GitHub Copilot CLI and OpenAI Codex CLI. What each one supports, and what it
+cannot do, is the table in [docs/usage.md](docs/usage.md#harnesses). The vault and
+`~/.claude-memory/config.json` are shared, so one config serves every harness.
+
+**Codex CLI** (verified on 0.171.0):
+
+```sh
+codex plugin marketplace add https://github.com/spike1292/claude-memory.git
+codex plugin add memory@claude-memory
+cd ~/.codex/plugins/cache/claude-memory/memory/local && npm ci   # embedding runtime
+```
+
+Then open `codex`, run `/hooks`, and trust the `memory` hooks. Codex runs a plugin hook only after
+you trust it. Hooks are on by default (`[features] hooks = true`).
+
 ### Requirements
 
 | | |

@@ -4,7 +4,14 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { frontmatter, noteBody, isCheckable, warnings, report } from './validate-note.mjs';
+import {
+  frontmatter,
+  noteBody,
+  isCheckable,
+  warnings,
+  report,
+  patchFiles,
+} from './validate-note.mjs';
 
 const V = '/v';
 
@@ -153,4 +160,18 @@ test('an L1 note no sibling links to warns until one does (#144)', () => {
     else process.env.CLAUDE_VAULT = prev;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('patchFiles: the files a Codex apply_patch wrote, never the deleted ones', () => {
+  const patch = [
+    '*** Begin Patch',
+    '*** Add File: notes/a.md',
+    '+x',
+    '*** Update File: /abs/b.md',
+    '*** Move to: c.md',
+    '*** Delete File: gone.md',
+    '*** End Patch',
+  ].join('\n');
+  assert.deepStrictEqual(patchFiles(patch, '/w'), ['/w/notes/a.md', '/abs/b.md', '/w/c.md']);
+  assert.deepStrictEqual(patchFiles(undefined, '/w'), []);
 });

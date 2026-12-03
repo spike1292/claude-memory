@@ -1,0 +1,15 @@
+{
+  "name": "memory",
+  "description": "Layered memory backed by an Obsidian vault: session-start context, per-prompt recall, note validation and session distillation.",
+  "author": { "name": "spike1292", "url": "https://github.com/spike1292" },
+  "homepage": "https://github.com/spike1292/claude-memory",
+  "repository": "https://github.com/spike1292/claude-memory",
+  "license": "MIT",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Memory",
+    "shortDescription": "Obsidian-vault memory for coding sessions",
+    "category": "Productivity",
+    "capabilities": ["Lifecycle hooks"]
+  }
+}
