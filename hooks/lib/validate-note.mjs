@@ -201,3 +201,18 @@ export function report(file) {
   if (claims.length) out.push(claims.join('\n'));
   return out.join('\n');
 }
+
+/**
+ * The files a Codex CLI `apply_patch` wrote, resolved against the session cwd. Deleted files are
+ * skipped: there is nothing left to check.
+ *
+ * @param {unknown} patch
+ * @param {string} cwd
+ * @returns {string[]}
+ */
+export function patchFiles(patch, cwd) {
+  if (typeof patch !== 'string') return [];
+  return [...patch.matchAll(/^\*\*\* (?:Add File|Update File|Move to): (.+)$/gm)].map((m) =>
+    path.resolve(cwd, m[1].trim()),
+  );
+}

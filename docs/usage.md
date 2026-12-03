@@ -55,6 +55,33 @@ recall, notes reach Claude only through `MEMORY.md`, the session-start hooks, an
 chooses to run. `/memory:doctor --stats` shows how often recall answered and how often it stayed
 silent.
 
+## Harnesses
+
+The hooks are the same scripts in every harness; only the payload and output shape differ, and
+every log line names its `harness`. Install steps are in the [README](../README.md#other-harnesses).
+
+| | Claude Code | Copilot CLI | Codex CLI | opencode v2 |
+| --- | --- | --- | --- | --- |
+| Session-start context | yes | yes | yes | not yet |
+| Per-prompt recall | yes | yes, on `userPromptTransformed` | yes | not yet |
+| Note validation after a write | yes | not verified | yes, on `apply_patch` | not yet |
+| Distill at session end | `claude -p` | `copilot -s` | `codex exec` | not yet |
+| Distill cost in `--hooks` | yes | no (AI credits) | no (no usage in stdout) | not yet |
+| `/memory:*` commands, `protocol` skill | yes | no | no | not yet |
+| Embedding runtime installed for you | yes, `/memory:install` | not verified | no, run `npm ci` once | not yet |
+
+What Codex CLI cannot do:
+
+- **No slash commands or skills.** Run the scripts the commands wrap (`scripts/doctor.sh`,
+  `scripts/memory-semantic.mjs --query`) by hand.
+- **Plugin hooks run only after you trust them** with `/hooks` in the Codex TUI, and again after
+  each plugin update changes them. `codex exec` skips untrusted hooks without a word.
+- **No `npm ci` on install**, so without it recall falls back to keyword search and the distiller
+  cannot re-index. A plugin update replaces the folder; run it again.
+- **SessionEnd is capped at 3 s by Codex.** The distill gate decides in ~35 ms and detaches the
+  worker, so this does not bite.
+- The graph refresh still shells out to `claude`; without it on `PATH` the L4 layer stays as is.
+
 ## Failure modes you will hit
 
 - **Empty vault after a config change mid-session.** A setting added to `settings.json` does not

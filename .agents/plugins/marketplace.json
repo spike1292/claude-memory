@@ -1,0 +1,12 @@
+{
+  "name": "claude-memory",
+  "interface": { "displayName": "claude-memory" },
+  "plugins": [
+    {
+      "name": "memory",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

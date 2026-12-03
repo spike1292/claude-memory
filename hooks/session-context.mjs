@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Pipe filter after vault-memory-sync.sh: its plain stdout becomes SessionStart context JSON, so
-// Copilot CLI injects it too (#217). The script stays unported; see CLAUDE.md.
-import { readStdin, standDown, sessionContext } from './lib/hook-io.mjs';
+// Copilot CLI injects it too (#217). argv[2] is the hook payload, which the script consumed; it
+// names the harness. The script stays unported; see CLAUDE.md.
+import { readStdin, payload, standDown, sessionContext } from './lib/hook-io.mjs';
 
+const p = payload(process.argv[2]);
 const text = readStdin().trim();
-if (!standDown('session-context', {}) && text) console.log(sessionContext(text));
+if (!standDown('session-context', p) && text) console.log(sessionContext(text));
