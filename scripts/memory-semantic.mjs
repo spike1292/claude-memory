@@ -121,6 +121,10 @@ if (flag('--serve')) {
 // worse, the CREATE TABLE below would CREATE an empty index file for whichever project happened to
 // spawn the server, which doctor.sh then reports as "index is empty" for a project that simply has
 // none. The server has no special relationship with its spawning project; that is the whole point.
+if (flag('--all-projects') && !argv.some((a) => a === '--query' || a === '-q')) {
+  console.log('--all-projects works only with --query');
+  process.exit(1);
+}
 const readsNoDb = flag('--serve') || flag('--check-embedding') || flag('--all-projects');
 if (!readsNoDb && !flag('--index') && !fs.existsSync(DB_PATH)) {
   console.log(`no index for ${SLUG} — run --index first`);
@@ -856,7 +860,7 @@ function loadIndex(slug) {
     if (total && stored !== MODEL)
       throw new Error(`index for ${slug} was built with ${stored}, not ${MODEL} — run --index`);
     const rows = /** @type {ChunkRow[]} */ (
-      idb.prepare('SELECT note, layer, heading, text, vec FROM chunks').all()
+      idb.prepare('SELECT note, layer, heading, text, vec, mtime FROM chunks').all()
     );
     if (!rows.length) throw new Error('empty index — run --index first');
     return buildBundle(slug, dbPath, rows, {
@@ -873,6 +877,9 @@ function loadIndex(slug) {
   }
 }
 
+/** Each skip is logged once: `--serve` calls this on every `all` request. */
+const skipped = new Set();
+
 /**
  * Every real project's index as ONE bundle (mergeProjectRows). A stale or empty index is skipped,
  * not fatal: one bad project must not silence the others.
@@ -885,7 +892,9 @@ function allProjects(load) {
     try {
       parts.push(load(slug));
     } catch (e) {
-      console.log(`skipped ${slug}: ${/** @type {Error} */ (e).message}`);
+      const line = `skipped ${slug}: ${/** @type {Error} */ (e).message}`;
+      if (!skipped.has(line)) console.log(line);
+      skipped.add(line);
     }
   }
   const sig = parts.map((b) => `${b.slug}@${b.loadedAt}`).join();

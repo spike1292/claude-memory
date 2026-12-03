@@ -277,3 +277,26 @@ test('crossProjectRecall: a listed home slug recalls another project note, an un
     'only the listed slug asks for every project; writes and the slug itself are unchanged',
   );
 });
+
+test('crossProjectRecall: a listed home slug with no index of its own still asks the server', async () => {
+  const other = {
+    note: 'jira-403-open-browser-first',
+    layer: 'Memory',
+    project: 'gitlab.example-frontend',
+    score: 0.8,
+    text: 'jira-403-open-browser-first\nOn a Jira 403, open the browser first.',
+  };
+  const r = await indexed((/** @type {Record<string, any>} */ msg) => ({
+    results: msg.all ? [other] : [],
+  }));
+  for (const f of fs.readdirSync(path.join(r.home, 'db'))) fs.rmSync(path.join(r.home, 'db', f));
+  const cfg = (/** @type {string[]} */ list) =>
+    fs.writeFileSync(
+      path.join(r.home, 'config.json'),
+      JSON.stringify({ crossProjectRecall: list }),
+    );
+  cfg([r.slug]);
+  assert.match(await r.hook(PROMPT), /\[\[jira-403-open-browser-first\]\]/);
+  cfg([]);
+  assert.equal(await r.hook(PROMPT), '', 'an unlisted slug with no index stays silent');
+});

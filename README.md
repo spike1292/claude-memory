@@ -115,7 +115,7 @@ Settings live in **`~/.claude-memory/config.json`**:
 | --- | --- | --- |
 | `vault` | `~/Documents/ClaudeVault` | vault root |
 | `recall` | `false` | arm per-prompt recall |
-| `crossProjectRecall` | `[]` | project keys whose recall searches **every** project's `Memory/` and `Insights/` notes, e.g. `["github.com-you-home-repo"]` for a home repo you reach other repos from. Hits are labelled with their project. Reads only — notes are still written under the session's own project. Costs ~150 ms per prompt over 25 projects; other projects are unchanged. Env: `MEMORY_CROSS_PROJECT_RECALL` (comma-separated) |
+| `crossProjectRecall` | `[]` | project keys whose recall searches **every** project's `Memory/` and `Insights/` notes, e.g. `["github.com-you-home-repo"]` for a home repo you reach other repos from. Hits are labelled with their project. Reads only — notes are still written under the session's own project. Recall then takes ~222 ms per prompt over 25 projects against ~73 ms for one (p50, warm server, 2026-12-02); other projects are unchanged. Env: `MEMORY_CROSS_PROJECT_RECALL` (comma-separated) |
 | `model` | `bge-m3` | also `bge-small-en`, `e5-multi`. Changing it means a full re-index. |
 | `logRetentionDays` | `30` | days of `logs/{recall,hooks}-<date>.jsonl` kept; older ones are deleted on the first log line of a new day. Clamped to 36500 (a century) — set it high to keep everything |
 | `freshnessDays` | `90` | `/memory:health` warns on an `(as of YYYY-MM-DD)` stamp older than this. A number, or `{ "default": 90, "Memory/<project>": 30 }` — vault-relative folder prefixes, longest wins. Env: `MEMORY_FRESHNESS_DAYS`. [Why 90](docs/decisions/2026-10-12-freshness-window.md) |

@@ -162,14 +162,18 @@ try {
   // so "the index moved and I have been switched off for six hours" and "no relevant notes" looked
   // identical — which is exactly what happened on 2026-08-15 when the DB filename gained a model
   // suffix. Fail-open is right; fail-open AND silent is not.
-  if (!fs.existsSync(dbPath)) {
+  const all = crossProjectRecall(slug);
+  /** @returns {never} */
+  const noIndex = () => {
     log({ abstained: true, reason: 'no index at ' + path.basename(dbPath) });
     // NOT `ran`. This is the 2026-08-15 incident in the comment above — a model suffix appeared in
     // the DB filename and recall was silently off for six hours — and it is exactly what the
     // outcome set is for. As `ran` it would be a healthy column of thousands of invocations.
     outcome = 'noop-missing-dep';
     process.exit(0);
-  }
+  };
+  // A home repo with no notes of its own still reads every other project's through the server.
+  if (!all && !fs.existsSync(dbPath)) noIndex();
 
   // MRR 0.158 keyword-only vs 0.547 via the resident server — why this hook talks to the socket
   // instead of staying on its own BM25 fallback.
@@ -193,8 +197,9 @@ try {
       const timer = setTimeout(() => done(null), 700);
       let buf = '';
       // Reads only: the keyword fallback below stays on this project's own index.
-      const all = crossProjectRecall(slug) || undefined;
-      c.on('connect', () => c.write(JSON.stringify({ q, k: MAX_NOTES, slug, all }) + '\n'));
+      c.on('connect', () =>
+        c.write(JSON.stringify({ q, k: MAX_NOTES, slug, all: all || undefined }) + '\n'),
+      );
       c.on('data', (d) => {
         buf += d;
       });
@@ -224,6 +229,7 @@ try {
     log(fromServer.entry);
     if (fromServer.output) console.log(recallOutput(payload, fromServer.output));
   } else {
+    if (!fs.existsSync(dbPath)) noIndex();
     // Opened only once the server has failed to answer, and never closed — process exit collects it.
     const db = new DatabaseSync(dbPath);
     const cards = /** @type {import('./lib/memory-recall.mjs').Card[]} */ (
