@@ -53,6 +53,8 @@ import {
   indexInput,
   isIndexedSlug,
   tsvLines,
+  projectSlugs,
+  mergeProjectRows,
 } from './lib/memory-semantic.mjs';
 import { proposeStagingNotes } from './lib/memory-promote.mjs';
 import { linkTargets } from '../hooks/lib/memory-link-lint.mjs';
@@ -144,7 +146,11 @@ if (flag('--serve')) {
 // worse, the CREATE TABLE below would CREATE an empty index file for whichever project happened to
 // spawn the server, which doctor.sh then reports as "index is empty" for a project that simply has
 // none. The server has no special relationship with its spawning project; that is the whole point.
-const readsNoDb = flag('--serve') || flag('--check-embedding');
+if (flag('--all-projects') && !argv.some((a) => a === '--query' || a === '-q')) {
+  console.log('--all-projects works only with --query');
+  process.exit(1);
+}
+const readsNoDb = flag('--serve') || flag('--check-embedding') || flag('--all-projects');
 if (!readsNoDb && !flag('--index') && !fs.existsSync(DB_PATH)) {
   console.error(`no index for ${SLUG} — run --index first`);
   process.exit(1);
@@ -837,7 +843,7 @@ if (flag('--dupe-eval')) {
 
 if (!queries.length && !flag('--serve')) {
   console.log(
-    'usage: --index | --query "question" [--query "..."] [-k 5] | --serve | --coverage | --dupes | --clusters | --propose | --cross-dupes',
+    'usage: --index | --query "question" [--query "..."] [-k 5] [--all-projects] | --serve | --coverage | --dupes | --clusters | --propose | --cross-dupes',
   );
   process.exit(1);
 }
@@ -878,7 +884,7 @@ function loadIndex(slug) {
     if (total && stored !== MODEL)
       throw new Error(`index for ${slug} was built with ${stored}, not ${MODEL} — run --index`);
     const rows = /** @type {ChunkRow[]} */ (
-      idb.prepare('SELECT note, layer, heading, text, vec, file FROM chunks').all()
+      idb.prepare('SELECT note, layer, heading, text, vec, file, mtime FROM chunks').all()
     );
     if (!rows.length) throw new Error('empty index — run --index first');
     return buildBundle(slug, dbPath, rows, {
@@ -893,6 +899,35 @@ function loadIndex(slug) {
       /* already closed, or never opened cleanly — nothing left to release */
     }
   }
+}
+
+/** Each skip is logged once: `--serve` calls this on every `all` request. */
+const skipped = new Set();
+
+/**
+ * Every real project's index as ONE bundle (mergeProjectRows). A stale or empty index is skipped,
+ * not fatal: one bad project must not silence the others.
+ * @param {(slug: string) => import('./lib/memory-semantic.mjs').Bundle} load
+ */
+function allProjects(load) {
+  /** @type {import('./lib/memory-semantic.mjs').Bundle[]} */
+  const parts = [];
+  for (const slug of projectSlugs(DB_DIR, VAULT)) {
+    try {
+      parts.push(load(slug));
+    } catch (e) {
+      const line = `skipped ${slug}: ${/** @type {Error} */ (e).message}`;
+      if (!skipped.has(line)) console.log(line);
+      skipped.add(line);
+    }
+  }
+  const sig = parts.map((b) => `${b.slug}@${b.loadedAt}`).join();
+  const merged = () =>
+    buildBundle('*', DB_DIR, mergeProjectRows(parts.map((b) => [b.slug, b.rowsUsed])), {
+      lexMode: LEX_MODE,
+      dim: DIM,
+    });
+  return { sig, merged };
 }
 
 // ---------------------------------------------------------------- serve
@@ -959,6 +994,16 @@ if (flag('--serve')) {
     return indexCache.get(slug, mtime);
   }
 
+  // Rebuilt only when a part reloads, from the per-project cache above — not by re-reading every DB,
+  // which took 2.4 s and so missed the hook's 700 ms timeout after any index changed (2026-12-02).
+  /** @type {{ sig: string, bundle: import('./lib/memory-semantic.mjs').Bundle } | null} */
+  let allCache = null;
+  function allIndex() {
+    const { sig, merged } = allProjects(indexFor);
+    if (allCache?.sig !== sig) allCache = { sig, bundle: merged() };
+    return allCache.bundle;
+  }
+
   // Pay the model load now, not on the first real request. The hook only spawns this server because
   // it just had no answer, so the prompt after next is the one that benefits.
   await embed(['warm up so the first real request is not the one that pays for the model load']);
@@ -1013,15 +1058,17 @@ if (flag('--serve')) {
           );
           return;
         }
-        const { q, k = 5, slug = SLUG } = msg;
-        const index = indexFor(slug);
+        // `all` is the cross-project read; the hook decides it from config, the server just obeys.
+        const { q, k = 5, slug = SLUG, all = false } = msg;
+        const index = all ? allIndex() : indexFor(slug);
         const [qv] = await embed([QUERY_PREFIX + q]);
         const top = searchIn(index, q, qv, k);
         sock.end(
           JSON.stringify({
             slug,
             results: top.map(({ r, s }) => ({
-              note: r.note,
+              note: r.name ?? r.note,
+              project: r.project,
               layer: r.layer,
               heading: r.heading,
               text: index.cardByNote.get(r.note) ?? r.text,
@@ -1101,7 +1148,7 @@ if (flag('--serve')) {
   // fatal, unlike in the server, so the throw becomes the usage message it always was.
   let selfIndex;
   try {
-    selfIndex = loadIndex(SLUG);
+    selfIndex = flag('--all-projects') ? allProjects(loadIndex).merged() : loadIndex(SLUG);
   } catch (e) {
     console.error(/** @type {Error} */ (e).message);
     process.exit(1);
@@ -1117,7 +1164,8 @@ if (flag('--serve')) {
           q,
           // `text` as --serve sends it, so the eval's injectedNotes() meets the hook's char budget.
           results: top.map(({ r, s }) => ({
-            note: r.note,
+            note: r.name ?? r.note,
+            project: r.project,
             layer: r.layer,
             score: +s.toFixed(4),
             text: selfIndex.cardByNote.get(r.note) ?? r.text,
@@ -1133,7 +1181,7 @@ if (flag('--serve')) {
     console.log(`\n## ${q}`);
     for (const { r, s } of top)
       console.log(
-        `  ${s.toFixed(3)} [${r.layer}] ${r.note} — ${r.heading}\n      ${r.text.replace(/\s+/g, ' ').slice(0, 150)}…`,
+        `  ${s.toFixed(3)} [${r.layer}${r.project ? ` · ${r.project}` : ''}] ${r.name ?? r.note} — ${r.heading}\n      ${r.text.replace(/\s+/g, ' ').slice(0, 150)}…`,
       );
   });
 }

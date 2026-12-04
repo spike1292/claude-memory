@@ -44,6 +44,7 @@ import {
   harness,
   copilotHome,
   findCopilot,
+  findCodex,
 } from './hook-io.mjs';
 
 // DISTILL_VAULT stays supported for dry runs against a throwaway vault; otherwise this is
@@ -441,6 +442,79 @@ function copilotMessage(obj) {
   return {};
 }
 
+// Codex injects these as whole user messages; 0.171 writes no event that marks a real prompt, so
+// match the full envelope, never a prefix a person could type.
+const CODEX_INJECTED =
+  /^\s*(?:# AGENTS\.md instructions[^\n]*\n\s*<INSTRUCTIONS>[\s\S]*<\/INSTRUCTIONS>|<environment_context>[\s\S]*<\/environment_context>)\s*$/;
+
+/**
+ * A Codex CLI rollout line (`~/.codex/sessions/…/rollout-*.jsonl`) in the Claude message shape.
+ *
+ * @param {any} obj
+ * @returns {{ role?: string, content?: unknown }}
+ */
+export function codexMessage(obj) {
+  if (obj?.type !== 'response_item') return {};
+  const d = obj.payload ?? {};
+  if (d.type === 'message' && (d.role === 'user' || d.role === 'assistant'))
+    return {
+      role: d.role,
+      content: (d.content ?? [])
+        .map((/** @type {any} */ c) => String(c?.text ?? ''))
+        .filter((/** @type {string} */ t) => t && !(d.role === 'user' && CODEX_INJECTED.test(t)))
+        .map((/** @type {string} */ text) => ({ type: 'text', text })),
+    };
+  if (d.type === 'function_call' || d.type === 'custom_tool_call')
+    return { role: 'assistant', content: [{ type: 'tool_use', name: d.name }] };
+  if (d.type === 'function_call_output' || d.type === 'custom_tool_call_output')
+    return { content: [{ type: 'tool_result', content: d.output ?? '' }] };
+  return {};
+}
+
+/**
+ * An opencode v2 `SessionMessageInfo` line, as hooks/lib/opencode.mjs writes them, in the Claude
+ * message shape. User text is `text`; an assistant's parts are text, reasoning or tool.
+ *
+ * @param {any} obj
+ * @returns {{ role?: string, content?: unknown }}
+ */
+export function opencodeMessage(obj) {
+  if (obj?.type === 'user') return { role: 'user', content: String(obj.text ?? '') };
+  if (obj?.type !== 'assistant') return {};
+  return {
+    role: 'assistant',
+    content: (obj.content ?? []).flatMap((/** @type {any} */ c) =>
+      c?.type === 'text'
+        ? [{ type: 'text', text: c.text }]
+        : c?.type === 'tool'
+          ? [
+              { type: 'tool_use', name: c.name },
+              ...(c.state?.content ? [{ type: 'tool_result', content: c.state.content }] : []),
+            ]
+          : [],
+    ),
+  };
+}
+
+/**
+ * An omp session `message` entry's `message`, in the Claude message shape. Assistant tool calls
+ * are `toolCall` blocks; a tool's output is its own `toolResult`-role message.
+ *
+ * @param {any} m
+ * @returns {{ role?: string, content?: unknown }}
+ */
+export function ompMessage(m) {
+  if (m?.role === 'toolResult')
+    return { role: 'user', content: [{ type: 'tool_result', content: m.content }] };
+  if (!Array.isArray(m?.content)) return m ?? {};
+  return {
+    role: m.role,
+    content: m.content.map((/** @type {any} */ c) =>
+      c?.type === 'toolCall' ? { type: 'tool_use', name: c.name } : c,
+    ),
+  };
+}
+
 /**
  * Flatten a JSONL transcript to role-tagged text + tool names.
  *
@@ -459,7 +533,14 @@ export function transcriptToText(file) {
     } catch {
       continue;
     }
-    const msg = obj.message || copilotMessage(obj);
+    const msg =
+      (obj.type === 'message' && ompMessage(obj.message)) ||
+      obj.message ||
+      (obj.type === 'response_item'
+        ? codexMessage(obj)
+        : obj.type === 'user' || obj.type === 'assistant'
+          ? opencodeMessage(obj)
+          : copilotMessage(obj));
     const role = msg.role || obj.type || '';
     const content = msg.content;
     if (typeof content === 'string') {
@@ -658,7 +739,8 @@ function extractWith(cli, convo, cwd, slug, session) {
     // Rationale + stub reproductions: docs/architecture.md "Known hacks".
     const billed =
       envelope || /total_cost_usd/.test(out) || /total_cost_usd/.test(String(err.stderr ?? ''));
-    if (billed) return {};
+    // Codex takes no --output-format, so a retry would be the same billed call again.
+    if (billed || harness() === 'codex') return {};
     if (err.code === 'ETIMEDOUT' || err.signal) return {};
     try {
       console.error('distill: retrying without --output-format (no cost figure for this run)');
@@ -683,6 +765,26 @@ function extractWith(cli, convo, cwd, slug, session) {
 export const COPILOT_MODEL = 'claude-haiku-5.5';
 
 /** @typedef {{ bin: string, argv: (...rest: string[]) => string[], done: () => void }} HeadlessCli */
+
+/**
+ * `codex exec` on the user's own model, reading the prompt from stdin. `--ephemeral` writes no
+ * rollout, `--disable hooks` keeps every hook out of the child, and it has no `--output-format`:
+ * stdout is the answer alone and there is no cost figure.
+ */
+export const CODEX_ARGV = [
+  'exec',
+  '--ephemeral',
+  '--disable',
+  'hooks',
+  '--skip-git-repo-check',
+  '--sandbox',
+  'read-only',
+  '--color',
+  'never',
+  '-c',
+  'model_reasoning_effort=low',
+  '-',
+];
 
 /**
  * The headless CLI of the harness the session ran in. Copilot has no `--no-session-persistence`, so
@@ -724,6 +826,11 @@ export function headlessCli() {
           });
       },
     };
+  }
+  if (harness() === 'codex') {
+    const bin = findCodex();
+    if (!bin) return null;
+    return { bin, argv: () => CODEX_ARGV, done: () => {} };
   }
   const bin = findClaude();
   if (!bin) return null;

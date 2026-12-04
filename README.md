@@ -35,6 +35,43 @@ native runtime plus a browser WASM backend and an image pipeline that nothing he
 
 Without it, everything except semantic search still works.
 
+### Other harnesses
+
+The same hooks run in GitHub Copilot CLI, OpenAI Codex CLI, opencode v2 and Oh My Pi (omp). What each one supports, and what it
+cannot do, is the table in [docs/usage.md](docs/usage.md#harnesses). The vault and
+`~/.claude-memory/config.json` are shared, so one config serves every harness.
+
+**Codex CLI** (verified on 0.171.0):
+
+```sh
+codex plugin marketplace add https://github.com/spike1292/claude-memory.git
+codex plugin add memory@claude-memory
+cd ~/.codex/plugins/cache/claude-memory/memory/local && npm ci   # embedding runtime
+```
+
+Then open `codex`, run `/hooks`, and trust the `memory` hooks. Codex runs a plugin hook only after
+you trust it. Hooks are on by default (`[features] hooks = true`).
+
+**opencode v2** (`@opencode/cli` 2.x; partly verified on 2.4.4, see the table): clone the repo, run
+`npm ci` in it, and list its `opencode/` directory in `plugins` in `~/.config/opencode/opencode.jsonc`
+or a project's `opencode.json`:
+
+```json
+{ "plugins": ["/path/to/claude-memory/opencode"] }
+```
+
+**Oh My Pi (omp)** (verified on 19.0.1 with `-e`; the marketplace path is from omp's docs, not run):
+
+```sh
+omp plugin marketplace add spike1292/claude-memory
+omp plugin install memory@claude-memory
+cd ~/.omp/plugins/cache/plugins/claude-memory___memory___<version> && npm ci   # embedding runtime
+```
+
+omp loads the extension from `package.json` `omp.extensions` on the next start. To load it from a
+clone instead, add `/path/to/claude-memory/omp/index.js` to `extensions:` in
+`~/.omp/agent/config.yml`, or pass `omp -e /path/to/claude-memory/omp/index.js`.
+
 ### Requirements
 
 | | |
@@ -78,6 +115,7 @@ Settings live in **`~/.claude-memory/config.json`**:
 | --- | --- | --- |
 | `vault` | `~/Documents/ClaudeVault` | vault root |
 | `recall` | `false` | arm per-prompt recall |
+| `crossProjectRecall` | `[]` | project keys whose recall searches **every** project's `Memory/` and `Insights/` notes, e.g. `["github.com-you-home-repo"]` for a home repo you reach other repos from. Hits are labelled with their project. Reads only — notes are still written under the session's own project. Recall then takes ~222 ms per prompt over 25 projects against ~73 ms for one (p50, warm server, 2026-12-02); other projects are unchanged. Env: `MEMORY_CROSS_PROJECT_RECALL` (comma-separated) |
 | `model` | `bge-m3` | also `bge-small-en`, `e5-multi`. Changing it means a full re-index. |
 | `logRetentionDays` | `30` | days of `logs/{recall,hooks}-<date>.jsonl` kept; older ones are deleted on the first log line of a new day. Clamped to 36500 (a century) — set it high to keep everything |
 | `freshnessDays` | `90` | `/memory:health` warns on an `(as of YYYY-MM-DD)` stamp older than this. A number, or `{ "default": 90, "Memory/<project>": 30 }` — vault-relative folder prefixes, longest wins. Env: `MEMORY_FRESHNESS_DAYS`. [Why 90](docs/decisions/2026-10-12-freshness-window.md) |
@@ -94,7 +132,7 @@ hooks, and the SessionStart hook duly built an empty vault at the default path. 
 context-mode keep their settings in their own file for the same reason.
 
 Environment overrides are still honoured where they do reach the process:
-`CLAUDE_VAULT`, `MEMORY_RECALL_ENABLED=1`, `MEMORY_SEMANTIC_MODEL`, `MEMORY_LOG_RETENTION_DAYS`,
+`CLAUDE_VAULT`, `MEMORY_RECALL_ENABLED=1`, `MEMORY_CROSS_PROJECT_RECALL`, `MEMORY_SEMANTIC_MODEL`, `MEMORY_LOG_RETENTION_DAYS`,
 `MEMORY_GIT_AUTO_COMMIT=1`,
 and `CLAUDE_MEMORY_HOME`
 (which relocates the state directory itself, so it can only be an env var).
@@ -259,6 +297,7 @@ a self-test with real cases.
 
 `scripts/memory-semantic.mjs --query "..."` runs a vector arm and a keyword arm and rank-fuses
 them, which is why it answers both "how long was the site down" and `WAF`.
+Add `--all-projects` to search every project's notes at once, as `crossProjectRecall` does.
 
 ### From any MCP agent
 

@@ -43,6 +43,11 @@ export const lexTokens = (s) =>
 
 /** @typedef {{ toks: string[] }} Bm25Doc */
 
+// df and avgdl depend on the corpus, not the query: the server's bundles are immutable and asked
+// every prompt, and recomputing them cost ~250 ms per query over all projects (2026-12-02).
+/** @type {WeakMap<readonly Bm25Doc[], { df: Map<string, number>, avgdl: number }>} */
+const corpusStats = new WeakMap();
+
 /**
  * @param {readonly Bm25Doc[]} docs
  * @param {readonly string[]} qTokens
@@ -52,12 +57,20 @@ export const lexTokens = (s) =>
  */
 export function bm25(docs, qTokens, k1 = 1.2, b = 0.75) {
   const N = docs.length || 1;
-  const df = new Map();
-  for (const d of docs) for (const t of new Set(d.toks)) df.set(t, (df.get(t) || 0) + 1);
-  const avgdl = docs.reduce((a, d) => a + d.toks.length, 0) / N;
+  let stats = corpusStats.get(docs);
+  if (!stats) {
+    const df = new Map();
+    for (const d of docs) for (const t of new Set(d.toks)) df.set(t, (df.get(t) || 0) + 1);
+    stats = { df, avgdl: docs.reduce((a, d) => a + d.toks.length, 0) / N };
+    corpusStats.set(docs, stats);
+  }
+  const { df, avgdl } = stats;
+  const want = new Set(qTokens);
   return docs.map((d) => {
-    const tf = new Map();
-    for (const t of d.toks) tf.set(t, (tf.get(t) || 0) + 1);
+    /** @type {Map<string, number> | null} */
+    let tf = null;
+    for (const t of d.toks) if (want.has(t)) (tf ??= new Map()).set(t, (tf.get(t) || 0) + 1);
+    if (!tf) return 0;
     let s = 0;
     for (const t of qTokens) {
       const f = tf.get(t) || 0;

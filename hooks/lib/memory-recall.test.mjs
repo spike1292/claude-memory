@@ -382,6 +382,7 @@ test('both arms omit k and notes where there were no candidates', () => {
 
 test('recallOutput: stdout for Claude Code, a rewritten prompt for Copilot CLI (#217)', () => {
   assert.equal(recallOutput({ prompt: 'q' }, 'BRIEF'), 'BRIEF');
+  assert.equal(recallOutput({ prompt: 'q', turn_id: 't' }, 'BRIEF'), 'BRIEF', 'Codex reads stdout');
   assert.deepEqual(JSON.parse(recallOutput({ prompt: 'q', transformedPrompt: 'T' }, 'BRIEF')), {
     modifiedTransformedPrompt: 'BRIEF\n\nT',
   });

@@ -36,6 +36,7 @@ export function configFile() {
  * @property {number} [logRetentionDays]
  * @property {number|string|Record<string, number|string>} [freshnessDays]
  * @property {boolean} [gitAutoCommit]
+ * @property {string[]} [crossProjectRecall]
  */
 
 /** @type {MemoryConfig|undefined} */
@@ -118,6 +119,18 @@ export function requireProjectKey(key, vaultDir) {
 /** Per-prompt recall is off unless explicitly armed. */
 export function recallEnabled() {
   return process.env.MEMORY_RECALL_ENABLED === '1' || config().recall === true;
+}
+
+/**
+ * Does recall in this project read every project's notes? Opt-in per slug: a home repo that reaches
+ * other repos needs their lessons, every other project keeps its own.
+ * `MEMORY_CROSS_PROJECT_RECALL` is a comma-separated list and replaces the config list.
+ * @param {string} slug
+ */
+export function crossProjectRecall(slug) {
+  const env = process.env.MEMORY_CROSS_PROJECT_RECALL;
+  const list = env != null ? env.split(',').map((s) => s.trim()) : config().crossProjectRecall;
+  return Array.isArray(list) && list.includes(slug);
 }
 
 /** Auto-commit is off unless explicitly armed — a hook writing git history unattended must

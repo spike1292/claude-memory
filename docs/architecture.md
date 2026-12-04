@@ -132,6 +132,17 @@ is the pre-migration and non-git vault folder name. `claude_projects_key` is wha
 mirrored it, forking bash for `project_key`. Now `paths.mjs` owns every rule and the shell asks —
 [decision record](decisions/2026-08-18-single-resolver.md).
 
+**opencode v2 has no command hooks, so `opencode/index.js` is a plugin that plays the harness.**
+It re-exports `hooks/lib/opencode.mjs`, which reads `hooks/hooks.json` at call time and runs the
+same commands with a Claude-shaped payload (`harness: opencode`), so the manifest stays the one
+list of what runs on which event. Its transcript is not on disk in a readable form (SQLite), so the
+plugin writes one per session to `$CLAUDE_MEMORY_HOME/run/opencode/` before each distill event.
+
+**omp runs no `hooks.json` either, so `omp/index.js` is an omp extension that plays the harness.**
+It re-exports `hooks/lib/omp.mjs`, which uses the opencode adapter's `fire()` with
+`harness: omp`. omp's session file is JSONL on disk, so the distiller reads it directly
+(`ompMessage()`).
+
 `hooks/` and `scripts/` are **invocation channels, not layers** — see [B1](#b1--hooks-and-scripts-are-not-layers).
 
 ## Key flows
@@ -148,7 +159,9 @@ Claude Code fires SessionStart
    │                                             Memory/<key> the link names; #140),
    │                                             rewrite $STATE/plugin-root
    │      | hooks/session-context.mjs            stdout -> additionalContext JSON
-   │                                             (Copilot CLI drops plain stdout; #217)
+   │                                             (Copilot CLI drops plain stdout; #217;
+   │                                             argv[2] is the payload, since Codex CLI
+   │                                             rejects the top-level field Copilot needs)
    │
    ├─▶ hooks/insights-surface.mjs          10s   print <=15 newest L3 Mistakes
    │      -> lib/insights-surface.mjs            (Insights/<slug>/Mistakes/)
@@ -192,7 +205,8 @@ Why the two gates sit where they do: [retrieval.md](retrieval.md#gating-and-abst
 UserPromptSubmit  ──▶  hooks/memory-recall.mjs
 userPromptTransformed     (Copilot CLI only: it drops UserPromptSubmit output, so recall
                           skips that event there and prepends the brief to the
-                          transformed prompt instead; Claude Code ignores the event, #217)
+                          transformed prompt instead; Claude Code ignores the event, #217.
+                          Codex CLI ignores it too and reads UserPromptSubmit stdout)
                           │
                           ├─ recallEnabled()? ────────── no ──▶ exit 0   (SHIPS INERT)
                           ├─ prompt.length >= 25? ────── no ──▶ exit 0

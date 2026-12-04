@@ -16,6 +16,8 @@
     "hooks/**/*.mjs",
     "hooks/**/*.sh",
     "hooks/hooks.json",
+    "omp/index.js",
+    "opencode/index.js",
     "scripts/**/*.mjs",
     "scripts/**/*.sh",
     "stubs/*/index.mjs",
@@ -32,6 +34,11 @@
   },
   "dependencies": {
     "@huggingface/transformers": "4.2.0"
+  },
+  "omp": {
+    "extensions": [
+      "./omp/index.js"
+    ]
   },
   "allowScripts": {
     "onnxruntime-node@1.24.3": true

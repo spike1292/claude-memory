@@ -13,6 +13,43 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 - **`memory_search` MCP tool.** `scripts/memory-mcp.mjs` is a read-only stdio MCP server with one tool that returns the hybrid `--query` ranking, one line per hit. The plugin registers it in Claude Code; Copilot CLI and Codex add it with one command (README, "From any MCP agent"). No more `$(cat ~/.claude-memory/plugin-root)` to search the vault.
 - **`claude-memory` CLI, on npm as `@spike1292/claude-memory`.** One command for every harness, cron job and terminal: `search`, `index`, `semantic`, `doctor`, `eval`, `prune`, `mark`, `merge`, `adopt`, `audit` and `mcp` run the existing scripts against the same `~/.claude-memory` state as the plugin. `search` prints one hit per line, `score<TAB>layer<TAB>path<TAB>snippet` (`memory-semantic.mjs --tsv`), or `--json`. It warns once when its version differs from the installed plugin's. After the GitHub release, a separate job publishes to npm with trusted publishing and can be retried if it fails.
+- **OpenAI Codex CLI support: session-start context, recall, note validation and distill.** The
+  repo is now also a Codex plugin (`.codex-plugin/plugin.json`, `.agents/plugins/marketplace.json`)
+  over the same `hooks/hooks.json`. The harness is read from the payload: a `rollout-*.jsonl`
+  transcript, a null `transcript_path` (`exec --ephemeral`) or a `turn_id` means Codex. SessionStart JSON drops the top-level field Copilot needs,
+  because Codex rejects unknown fields; `validate-note` reads the files an `apply_patch` wrote and
+  answers in JSON, because Codex drops plain PostToolUse stdout. The distiller reads Codex's
+  rollout JSONL, skips the AGENTS.md and environment blocks Codex injects as whole user messages (a prompt that
+  only starts the same way is kept), and
+  runs `codex exec --ephemeral --disable hooks` on the user's own model. Verified end to end with
+  `codex exec` on codex-cli 0.171.0. Install steps and what Codex cannot do: README, "Other
+  harnesses", and the harness table in `docs/usage.md`.
+- **opencode v2 support: session-start context, recall, note validation and distill.**
+  `opencode/index.js` is a v2 server plugin (`@opencode/plugin` 2.x API; v1 is not supported).
+  It runs the commands `hooks/hooks.json` names with a Claude-shaped payload tagged
+  `harness: opencode`. SessionStart output and the recall brief go into the `context` hook; the
+  `prompt` hook only reads the prompt, since edits there persist. `write`/`edit` results get the
+  `validate-note` warning appended. An idle session runs the Stop path and plugin unload runs
+  SessionEnd, each on a transcript written from `ctx.session.context()` to
+  `$CLAUDE_MEMORY_HOME/run/opencode/`, which the distiller now reads. Loaded live in opencode
+  2.4.4, where the context and recall hooks ran; the tool and idle paths are unit-tested only,
+  because the free models refused the run.
+- **Oh My Pi (omp) support: session-start context, recall, note validation and distill.**
+  `omp/index.js` is an omp extension, declared in `package.json` `omp.extensions`, because omp
+  does not run `hooks/hooks.json`. It runs the same commands with `harness: omp`:
+  `before_agent_start` returns one hidden message with the session-start context (first prompt
+  only) and the recall brief; `tool_result` on `write`/`edit` returns the `validate-note` warning
+  as `additionalContext`; `session_stop` and `session_shutdown` run Stop and SessionEnd on omp's
+  own session file, which the distiller now reads; `/new`, resume and fork send SessionEnd for the
+  session they leave. Subagents are skipped. Verified live with
+  `omp -p -e omp/index.js` on omp 19.0.1: all four parts ran.
+- **A hook payload may name its harness in `harness`.** `opencode` and `omp` are accepted, for an
+  adapter that builds the payload itself.
+- `crossProjectRecall` in `config.json` (env `MEMORY_CROSS_PROJECT_RECALL`): recall in a listed project searches every project's `Memory/` and `Insights/` notes in one ranking, and labels each hit with its project. Unlisted projects are unchanged. `memory-semantic.mjs --query ... --all-projects` runs the same search by hand.
+
+### Changed
+
+- BM25 computes its corpus statistics once per index instead of once per query, so recall is faster for every project. The figures are in the README `crossProjectRecall` row.
 
 ## [0.13.1] - 2026-12-02
 

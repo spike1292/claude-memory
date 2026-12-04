@@ -33,7 +33,7 @@ import { MODELS } from './models.mjs';
 // second import path for one implementation is a second thing to keep in step.
 import { CARD, lexTokens, bm25, SUPERSEDED_BY, SUPERSEDED_MARKER } from './lexical.mjs';
 
-/** @typedef {{ note: string, layer: string, heading: string, text: string, file?: string }} ResultRow */
+/** @typedef {{ note: string, layer: string, heading: string, text: string, file?: string, name?: string, project?: string, mtime?: number }} ResultRow */
 /** @typedef {ResultRow & { vec: Uint8Array }} ChunkRow */
 /** @typedef {ResultRow & { toks: string[] }} LexDoc */
 /** @typedef {{ r: ResultRow, s: number }} Scored */
@@ -182,6 +182,8 @@ export function buildLexDocs(rowsUsed, mode) {
       heading: r.heading,
       text: r.text,
       file: r.file,
+      name: r.name,
+      project: r.project,
       toks: lexTokens(r.text),
     }));
   /** @type {Map<string, LexDoc>} */
@@ -193,6 +195,8 @@ export function buildLexDocs(rowsUsed, mode) {
       file: r.file,
       heading: '(note)',
       text: '',
+      name: r.name,
+      project: r.project,
       toks: [],
     };
     cur.text += ' ' + r.text;
@@ -591,6 +595,51 @@ export function indexedSlugs(dbDir) {
  */
 export function isIndexedSlug(dbDir, slug) {
   return typeof slug === 'string' && SAFE_NAME.test(slug) && indexedSlugs(dbDir).includes(slug);
+}
+
+/**
+ * Indexed slugs that are real projects in this vault. Drops the bench and synthetic indexes, which
+ * share DB_DIR but have no folder here.
+ * @param {string} dbDir
+ * @param {string} vault
+ */
+export function projectSlugs(dbDir, vault) {
+  return indexedSlugs(dbDir).filter((s) =>
+    ['Memory', 'Insights'].some((l) => fs.existsSync(path.join(vault, l, s))),
+  );
+}
+
+const SHARED_LAYERS = new Set(['permanent', 'Personal']);
+
+/**
+ * One corpus from several projects' rows, so a cross-project query is ONE ranking — one BM25 idf,
+ * one RRF — not N rankings whose first places look equal. Slug-scoped rows are re-keyed
+ * `slug/note`, because two projects can hold a note of the same name and searchIn() keys by note;
+ * `name` and `project` carry what the reader sees. Shared layers are in every index: kept once, from
+ * the index that holds the newest indexed `mtime`, because a stale index still has the old text.
+ *
+ * @template {ResultRow} T
+ * @param {readonly [string, readonly T[]][]} perSlug
+ * @returns {(T & { name?: string, project?: string })[]}
+ */
+export function mergeProjectRows(perSlug) {
+  /** @type {Map<string, { slug: string, mtime: number }>} */
+  const newest = new Map();
+  for (const [slug, rows] of perSlug)
+    for (const r of rows) {
+      if (!SHARED_LAYERS.has(r.layer)) continue;
+      const cur = newest.get(r.note);
+      if (!cur || (r.mtime ?? 0) > cur.mtime) newest.set(r.note, { slug, mtime: r.mtime ?? 0 });
+    }
+  /** @type {(T & { name?: string, project?: string })[]} */
+  const out = [];
+  for (const [slug, rows] of perSlug)
+    for (const r of rows) {
+      if (!SHARED_LAYERS.has(r.layer))
+        out.push({ ...r, note: `${slug}/${r.note}`, name: r.note, project: slug });
+      else if (newest.get(r.note)?.slug === slug) out.push(r);
+    }
+  return out;
 }
 
 /**
