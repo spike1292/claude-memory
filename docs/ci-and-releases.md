@@ -126,9 +126,13 @@ scripts/release.sh          # version derived from the commits since the last ta
 scripts/release.sh 0.3.0    # or state it outright
 ```
 
-That opens a PR bumping every version field and closing `[Unreleased]`. **Merging it publishes the
-release** — `release.yml` sees a version on `main` with no release yet, creates the tag, and
-publishes the `[0.3.0]` changelog section as the notes. No manual tagging.
+Merging the PR creates the version tag and publishes its changelog section on GitHub. The npm
+job runs after the GitHub release and skips versions already on npm.
+
+The npm job uses GitHub Actions OIDC and `--provenance`. After the package owner publishes the
+initial version, configure the trusted publisher in the package settings for
+`spike1292/claude-memory` and `release.yml`. Allow direct publishing. If npm fails, fix the
+configuration and rerun the failed job from the original workflow run to publish the same version.
 
 ### How the version is chosen
 

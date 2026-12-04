@@ -7,7 +7,7 @@
 //
 // Usage:
 //   node memory-semantic.mjs --index [dir] [--rebuild]
-//   node memory-semantic.mjs --query "question" [-k 5] [--json]
+//   node memory-semantic.mjs --query "question" [-k 5] [--json | --tsv]
 //   node memory-semantic.mjs --serve | --coverage | --dupes | --clusters | --check-embedding
 //   node memory-semantic.mjs --propose [--top 8]        # stage promotion candidates (#96)
 //   node memory-semantic.mjs --cross-dupes               # same lesson, different folder, within a cluster
@@ -52,6 +52,8 @@ import {
   vaultSources,
   indexInput,
   isIndexedSlug,
+  tsvLines,
+  parseArgs,
   projectSlugs,
   mergeProjectRows,
 } from './lib/memory-semantic.mjs';
@@ -67,20 +69,19 @@ import { isManual } from './lib/memory-mark.mjs';
 // ---------------------------------------------------------------- setup
 
 const argv = process.argv.slice(2);
-const flag = (/** @type {string} */ n) => argv.includes(n);
-const val = (/** @type {string} */ n) => {
-  const i = argv.indexOf(n);
-  return i >= 0 ? argv[i + 1] : null;
-};
-const repo =
-  argv
-    .filter((a) => !a.startsWith('-'))
-    .find((a) => fs.existsSync(a) && fs.statSync(a).isDirectory()) || process.cwd();
+const parsed = parseArgs(argv, (a) => fs.existsSync(a) && fs.statSync(a).isDirectory());
+if ('error' in parsed) {
+  console.error(parsed.error);
+  process.exit(1);
+}
+const { flags, values, queries, repo } = parsed;
+const flag = (/** @type {string} */ n) => flags.has(n);
+const val = (/** @type {string} */ n) => values.get(n);
 // --vault/--slug point this at a generated benchmark vault instead of the real one, which is how
 // a retrieval change gets scored against a FIXED note set. Explicit flags, not CLAUDE_VAULT: an
 // env override once sent a relocating hook at a throwaway path and cost 24 notes.
 const VAULT = val('--vault') || paths.vault();
-const SLUG = val('--slug') || paths.projectKey(repo);
+const SLUG = val('--slug') || paths.projectKey(repo || process.cwd());
 const DB_DIR = paths.stateDir('db');
 const DB_PATH = path.join(DB_DIR, `semantic-${SLUG}-${MODEL_KEY}.db`);
 
@@ -127,7 +128,7 @@ if (flag('--all-projects') && !argv.some((a) => a === '--query' || a === '-q')) 
 }
 const readsNoDb = flag('--serve') || flag('--check-embedding') || flag('--all-projects');
 if (!readsNoDb && !flag('--index') && !fs.existsSync(DB_PATH)) {
-  console.log(`no index for ${SLUG} — run --index first`);
+  console.error(`no index for ${SLUG} — run --index first`);
   process.exit(1);
 }
 const db = readsNoDb ? null : new DatabaseSync(DB_PATH);
@@ -269,7 +270,7 @@ async function embed(texts) {
 // loadIndex() applies the same check per slug at request time and throws, keeping one stale index
 // to one failed request.
 if (modelChanged && !flag('--index') && !flag('--serve')) {
-  console.log(
+  console.error(
     `index was built with ${storedModel}, but ${MODEL} is configured — run --index to rebuild.`,
   );
   process.exit(1);
@@ -816,7 +817,6 @@ if (flag('--dupe-eval')) {
 
 // ---------------------------------------------------------------- query
 
-const queries = argv.filter((_a, i) => argv[i - 1] === '--query' || argv[i - 1] === '-q');
 if (!queries.length && !flag('--serve')) {
   console.log(
     'usage: --index | --query "question" [--query "..."] [-k 5] [--all-projects] | --serve | --coverage | --dupes | --clusters | --propose | --cross-dupes',
@@ -860,7 +860,7 @@ function loadIndex(slug) {
     if (total && stored !== MODEL)
       throw new Error(`index for ${slug} was built with ${stored}, not ${MODEL} — run --index`);
     const rows = /** @type {ChunkRow[]} */ (
-      idb.prepare('SELECT note, layer, heading, text, vec, mtime FROM chunks').all()
+      idb.prepare('SELECT note, layer, heading, text, vec, file, mtime FROM chunks').all()
     );
     if (!rows.length) throw new Error('empty index — run --index first');
     return buildBundle(slug, dbPath, rows, {
@@ -1126,7 +1126,7 @@ if (flag('--serve')) {
   try {
     selfIndex = flag('--all-projects') ? allProjects(loadIndex).merged() : loadIndex(SLUG);
   } catch (e) {
-    console.log(/** @type {Error} */ (e).message);
+    console.error(/** @type {Error} */ (e).message);
     process.exit(1);
   }
   const qvecs = await embed(queries.map((q) => QUERY_PREFIX + q));
@@ -1148,6 +1148,10 @@ if (flag('--serve')) {
           })),
         }),
       );
+      return;
+    }
+    if (flag('--tsv')) {
+      for (const line of tsvLines(top)) console.log(line);
       return;
     }
     console.log(`\n## ${q}`);

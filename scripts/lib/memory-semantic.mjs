@@ -33,7 +33,7 @@ import { MODELS } from './models.mjs';
 // second import path for one implementation is a second thing to keep in step.
 import { CARD, lexTokens, bm25, SUPERSEDED_BY, SUPERSEDED_MARKER } from './lexical.mjs';
 
-/** @typedef {{ note: string, layer: string, heading: string, text: string, name?: string, project?: string, mtime?: number }} ResultRow */
+/** @typedef {{ note: string, layer: string, heading: string, text: string, file?: string, name?: string, project?: string, mtime?: number }} ResultRow */
 /** @typedef {ResultRow & { vec: Uint8Array }} ChunkRow */
 /** @typedef {ResultRow & { toks: string[] }} LexDoc */
 /** @typedef {{ r: ResultRow, s: number }} Scored */
@@ -181,6 +181,7 @@ export function buildLexDocs(rowsUsed, mode) {
       layer: r.layer,
       heading: r.heading,
       text: r.text,
+      file: r.file,
       name: r.name,
       project: r.project,
       toks: lexTokens(r.text),
@@ -191,6 +192,7 @@ export function buildLexDocs(rowsUsed, mode) {
     const cur = byNote.get(r.note) ?? {
       note: r.note,
       layer: r.layer,
+      file: r.file,
       heading: '(note)',
       text: '',
       name: r.name,
@@ -548,6 +550,60 @@ export function vaultSources(vault, slug) {
   for (const sub of ['Research', 'Wiki'])
     out.push({ dir: path.join(vault, 'Personal', sub), layer: 'Personal' });
   return out;
+}
+
+export const VALUE_FLAGS = new Set([
+  '--query',
+  '-q',
+  '--vault',
+  '--slug',
+  '-k',
+  '--min',
+  '--size',
+  '--top',
+  '--dupe-min',
+  '--truth',
+  '--bars',
+]);
+
+/**
+ * A value flag takes the next arg verbatim, so a query may start with `-`. Every name the entry
+ * reads with val() must be in VALUE_FLAGS, or its value is dropped; a test scans the entry for that.
+ *
+ * @param {readonly string[]} argv
+ * @param {(arg: string) => boolean} isDir
+ */
+export function parseArgs(argv, isDir) {
+  const flags = new Set();
+  /** @type {Map<string, string>} */
+  const values = new Map();
+  /** @type {string[]} */
+  const queries = [];
+  let repo = '';
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (VALUE_FLAGS.has(arg)) {
+      const value = argv[++i];
+      if (value === undefined) return { error: `${arg} needs a value` };
+      if (arg === '--query' || arg === '-q') queries.push(value);
+      if (!values.has(arg)) values.set(arg, value);
+    } else if (arg.startsWith('-')) flags.add(arg);
+    else if (!repo && isDir(arg)) repo = arg;
+  }
+  return { flags, values, queries, repo };
+}
+
+/** @param {Scored[]} hits */
+export function tsvLines(hits) {
+  return hits.map(({ r, s }) => {
+    const file = (r.file ?? r.note)
+      .replace(/\\/g, '\\\\')
+      .replace(/\t/g, '\\t')
+      .replace(/\r/g, '\\r')
+      .replace(/\n/g, '\\n');
+    const snippet = r.text.replace(/\s+/g, ' ').trim().slice(0, 160);
+    return [s.toFixed(3), r.layer, file, snippet].join('\t');
+  });
 }
 
 // A slug or note name from a socket or HTTP client is a single path segment: no separator, no

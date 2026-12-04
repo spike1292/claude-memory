@@ -283,7 +283,10 @@ test('pathFates names the commit that renamed or deleted a dead path (#151)', ()
       {
         cwd: repo,
         encoding: 'utf8',
-        env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))),
+        env: {
+          ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))),
+          GIT_CONFIG_GLOBAL: '/dev/null',
+        },
       },
     ).trim();
   try {

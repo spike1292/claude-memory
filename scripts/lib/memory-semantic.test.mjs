@@ -47,6 +47,8 @@ import {
   crossFolderPairs,
   vaultSources,
   indexInput,
+  parseArgs,
+  VALUE_FLAGS,
 } from './memory-semantic.mjs';
 import { CARD, bm25, lexTokens } from './lexical.mjs';
 
@@ -1331,7 +1333,8 @@ test('a query for a slug with no index says so and creates no db file', () => {
         encoding: 'utf8',
       });
       assert.equal(r.status, 1, r.stdout + r.stderr);
-      assert.match(r.stdout, /no index for ghost-slug — run --index first/);
+      assert.equal(r.stdout, '');
+      assert.match(r.stderr, /no index for ghost-slug — run --index first/);
     }
     const ce = spawnSync(
       'node',
@@ -1342,7 +1345,7 @@ test('a query for a slug with no index says so and creates no db file', () => {
         timeout: 120000,
       },
     );
-    assert.doesNotMatch(ce.stdout, /no index for/);
+    assert.doesNotMatch(ce.stdout + ce.stderr, /no index for/);
     const dbDir = path.join(state, 'db');
     const left = fs.existsSync(dbDir) ? fs.readdirSync(dbDir) : [];
     assert.deepEqual(
@@ -1409,5 +1412,39 @@ test('mergeProjectRows keeps a shared note from the index with the newest versio
   assert.deepEqual(
     merged.map((r) => r.text),
     ['wiki-page\nnew text', 'new section'],
+  );
+});
+
+test('parseArgs: a value flag takes the next arg, even one starting with -', () => {
+  const p = parseArgs(
+    ['-q', '-k is a flag?', '--vault', '/v', '-k', '3', '--tsv', 'repo'],
+    (a) => a === 'repo',
+  );
+  assert.ok(!('error' in p));
+  assert.deepEqual(p.queries, ['-k is a flag?']);
+  assert.equal(p.values.get('--vault'), '/v');
+  assert.equal(p.values.get('-k'), '3');
+  assert.deepEqual([...p.flags], ['--tsv']);
+  assert.equal(p.repo, 'repo');
+});
+
+test('parseArgs: a trailing value flag with no value is an error, not a boolean', () => {
+  for (const f of ['-q', '--slug', '-k'])
+    assert.deepEqual(
+      parseArgs(['--json', f], () => false),
+      { error: `${f} needs a value` },
+    );
+});
+
+test('every val() name in the entry is a VALUE_FLAG, or its value would be dropped', () => {
+  const src = fs.readFileSync(
+    fileURLToPath(new URL('../memory-semantic.mjs', import.meta.url)),
+    'utf8',
+  );
+  const names = [...src.matchAll(/\bval\('([^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(names.length >= 5, `found only ${names.length} val() calls — the scan broke`);
+  assert.deepEqual(
+    names.filter((n) => !VALUE_FLAGS.has(n)),
+    [],
   );
 });

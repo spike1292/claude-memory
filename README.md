@@ -310,14 +310,47 @@ says so.
 
 - **Claude Code:** automatic. The plugin registers it as `memory`; the tool shows up as
   `mcp__plugin_memory_memory__memory_search`.
-- **Other agents:** point them at a checkout of this repo with `npm ci` done. Do not use the path
-  in `~/.claude-memory/plugin-root`: it changes on every plugin update.
+- **Other agents:** install the CLI (next section) and register `claude-memory mcp`. Do not use
+  the path in `~/.claude-memory/plugin-root`: it changes on every plugin update.
 
 ```bash
-MEM=~/Development/claude-memory          # your checkout
-copilot mcp add memory -- node "$MEM/scripts/memory-mcp.mjs"   # GitHub Copilot CLI
-codex mcp add memory -- node "$MEM/scripts/memory-mcp.mjs"     # Codex
+copilot mcp add memory -- claude-memory mcp   # GitHub Copilot CLI
+codex mcp add memory -- claude-memory mcp     # Codex
 ```
+
+### From the command line: `claude-memory`
+
+```bash
+npm i -g @spike1292/claude-memory
+claude-memory --help                  # every command; claude-memory <command> --help for its flags
+claude-memory search "why is batch size one" -k 5
+```
+
+It uses the same state as the plugin — `$CLAUDE_MEMORY_HOME` (default `~/.claude-memory`), its
+`config.json`, the indexes and the model — so it searches the index the plugin built. It warns on
+stderr, once, when its version differs from the installed plugin's.
+
+`search` prints one hit per line, `score<TAB>layer<TAB>note path<TAB>snippet`, with no banner, so
+it is cheap in tokens and works with `cut`, `grep` and `awk`. `--json` gives one JSON object per
+query instead. TSV paths escape backslashes, tabs, carriage returns and line feeds as
+`\\`, `\t`, `\r` and `\n`. The slug comes from the current directory's git remote; `--slug` overrides it.
+
+| command | runs |
+| --- | --- |
+| `search <query...>` | hybrid search (`memory-semantic.mjs --query`) |
+| `index [dir] [--rebuild]` | build or refresh this project's index |
+| `semantic <flags>` | `memory-semantic.mjs` as is: `--coverage`, `--dupes`, `--clusters`, … |
+| `doctor` | Run the same checks as `/memory:doctor` against the CLI install. `--hooks` reads shared plugin logs. |
+| `eval`, `prune`, `mark`, `merge`, `adopt`, `audit` | the scripts behind the matching `/memory:` commands |
+| `mcp` | the stdio MCP server above |
+
+**Any agent without MCP** (OMP, a cron job, a shell script, another user's harness) needs one line
+in its instructions: *"To recall project knowledge, run `claude-memory search "<terms>"` and read
+the files in the third column."* Write the query in the words the answer would use; the keyword
+arm does not know synonyms.
+
+The package's `postinstall` prunes unused binaries from its global install. If npm enforces an
+install-script allowlist, use the package names listed in its diagnostic to allow the scripts.
 
 Measured on a real 3,400-chunk vault with `bge-m3`, against author-written paraphrases that share
 no distinctive term with the target note:
