@@ -1,0 +1,23 @@
+scripts/lib/memory-semantic.test.mjs
+  s_29d465a3614d03::t_6f899009ff2285 50-51,1417-1450
+scripts/lib/memory-semantic.mjs
+  s_29d465a3614d03::t_573f86786df2e4 555-595
+scripts/memory-semantic.mjs
+  s_29d465a3614d03::t_c8dd98bfa8a952 56,72-75,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5b8be82e549e0044fbf299f10e52f5abd7102451",
+  "prompts": {},
+  "sessions": {
+    "s_29d465a3614d03": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5053277d-cb04-40f3-8020-e5e6f5e12cf0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
