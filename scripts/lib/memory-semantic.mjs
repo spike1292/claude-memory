@@ -552,6 +552,47 @@ export function vaultSources(vault, slug) {
   return out;
 }
 
+export const VALUE_FLAGS = new Set([
+  '--query',
+  '-q',
+  '--vault',
+  '--slug',
+  '-k',
+  '--min',
+  '--size',
+  '--top',
+  '--dupe-min',
+  '--truth',
+  '--bars',
+]);
+
+/**
+ * A value flag takes the next arg verbatim, so a query may start with `-`. Every name the entry
+ * reads with val() must be in VALUE_FLAGS, or its value is dropped; a test scans the entry for that.
+ *
+ * @param {readonly string[]} argv
+ * @param {(arg: string) => boolean} isDir
+ */
+export function parseArgs(argv, isDir) {
+  const flags = new Set();
+  /** @type {Map<string, string>} */
+  const values = new Map();
+  /** @type {string[]} */
+  const queries = [];
+  let repo = '';
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (VALUE_FLAGS.has(arg)) {
+      const value = argv[++i];
+      if (value === undefined) return { error: `${arg} needs a value` };
+      if (arg === '--query' || arg === '-q') queries.push(value);
+      if (!values.has(arg)) values.set(arg, value);
+    } else if (arg.startsWith('-')) flags.add(arg);
+    else if (!repo && isDir(arg)) repo = arg;
+  }
+  return { flags, values, queries, repo };
+}
+
 /** @param {Scored[]} hits */
 export function tsvLines(hits) {
   return hits.map(({ r, s }) => {

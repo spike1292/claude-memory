@@ -53,6 +53,7 @@ import {
   indexInput,
   isIndexedSlug,
   tsvLines,
+  parseArgs,
   projectSlugs,
   mergeProjectRows,
 } from './lib/memory-semantic.mjs';
@@ -68,37 +69,12 @@ import { isManual } from './lib/memory-mark.mjs';
 // ---------------------------------------------------------------- setup
 
 const argv = process.argv.slice(2);
-const valueFlags = new Set([
-  '--query',
-  '-q',
-  '--vault',
-  '--slug',
-  '-k',
-  '--min',
-  '--size',
-  '--top',
-  '--dupe-min',
-  '--truth',
-  '--bars',
-]);
-const flags = new Set();
-/** @type {Map<string, string>} */
-const values = new Map();
-const queries = [];
-let repo = '';
-for (let i = 0; i < argv.length; i++) {
-  const arg = argv[i];
-  if (valueFlags.has(arg)) {
-    const value = argv[++i];
-    if (value === undefined) {
-      console.error(`${arg} needs a value`);
-      process.exit(1);
-    }
-    if (arg === '--query' || arg === '-q') queries.push(value);
-    if (!values.has(arg)) values.set(arg, value);
-  } else if (arg.startsWith('-')) flags.add(arg);
-  else if (!repo && fs.existsSync(arg) && fs.statSync(arg).isDirectory()) repo = arg;
+const parsed = parseArgs(argv, (a) => fs.existsSync(a) && fs.statSync(a).isDirectory());
+if ('error' in parsed) {
+  console.error(parsed.error);
+  process.exit(1);
 }
+const { flags, values, queries, repo } = parsed;
 const flag = (/** @type {string} */ n) => flags.has(n);
 const val = (/** @type {string} */ n) => values.get(n);
 // --vault/--slug point this at a generated benchmark vault instead of the real one, which is how
