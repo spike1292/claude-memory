@@ -69,10 +69,10 @@ export function cutoffDate(now, days) {
  * Returns { moved, skipped, collisions }: `skipped` are names with no parseable date,
  * `collisions` are files whose archive destination already exists.
  * @param {string} dir
- * @param {{ days?: number, now?: Date }} [options]
+ * @param {{ days?: number, now?: Date, dryRun?: boolean }} [options]
  * @returns {PruneResult}
  */
-export function pruneLogs(dir, { days = 90, now = new Date() } = {}) {
+export function pruneLogs(dir, { days = 90, now = new Date(), dryRun = false } = {}) {
   const cutoff = cutoffDate(now, days);
   const archive = path.join(dir, 'Archive');
   /** @type {PruneResult} */
@@ -87,6 +87,9 @@ export function pruneLogs(dir, { days = 90, now = new Date() } = {}) {
     .sort();
 
   try {
+    const archiveStat = fs.lstatSync(archive, { throwIfNoEntry: false });
+    if (archiveStat && !archiveStat.isDirectory())
+      throw new Error(`${archive} is not a real directory`);
     for (const name of entries) {
       const date = logDate(name);
       if (!date) {
@@ -101,9 +104,21 @@ export function pruneLogs(dir, { days = 90, now = new Date() } = {}) {
         result.collisions.push(name);
         continue;
       }
-      // Created lazily: a prune that moves nothing leaves no empty Archive/ behind.
-      fs.mkdirSync(archive, { recursive: true });
-      fs.renameSync(path.join(dir, name), dest);
+      if (!dryRun) {
+        // Created lazily: a prune that moves nothing leaves no empty Archive/ behind.
+        fs.mkdirSync(archive, { recursive: true });
+        const src = path.join(dir, name);
+        try {
+          const stat = fs.lstatSync(src);
+          if (stat.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(src), dest);
+          else fs.linkSync(src, dest);
+        } catch (e) {
+          if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EEXIST') throw e;
+          result.collisions.push(name);
+          continue;
+        }
+        fs.unlinkSync(src);
+      }
       result.moved.push(name);
     }
   } catch (err) {

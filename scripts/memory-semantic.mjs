@@ -82,15 +82,18 @@ const val = (/** @type {string} */ n) => values.get(n);
 // env override once sent a relocating hook at a throwaway path and cost 24 notes.
 const VAULT = val('--vault') || paths.vault();
 const SLUG = val('--slug') || paths.projectKey(repo || process.cwd());
-const DB_DIR = paths.stateDir('db');
+const tsvDupes = flag('--tsv') && (flag('--dupes') || flag('--cross-dupes'));
+const readOnly = tsvDupes && !flag('--index');
+const DB_DIR = readOnly ? path.join(paths.memoryHome(), 'db') : paths.stateDir('db');
 const DB_PATH = path.join(DB_DIR, `semantic-${SLUG}-${MODEL_KEY}.db`);
 
 // Keyed by MODEL, not by slug+model: one server answers for every project, because the model is
 // what is expensive to hold and it is identical across them. Refuse to become a second one — see
 // socketIsLive(). This sits above the DB open on purpose: everything below it (index rows, then the
 // model) is what a duplicate must not pay for.
-const SERVE_SOCK = path.join(paths.stateDir('run'), `search-${MODEL_KEY}.sock`);
+const SERVE_SOCK = path.join(paths.memoryHome(), 'run', `search-${MODEL_KEY}.sock`);
 if (flag('--serve')) {
+  paths.stateDir('run');
   // --serve opens no project DB (see below), so every other mode would dereference a null handle
   // and crash where it used to print usage. Unreachable from any hook — nothing passes both — but a
   // crash is the wrong answer to a typo.
@@ -131,7 +134,21 @@ if (!readsNoDb && !flag('--index') && !fs.existsSync(DB_PATH)) {
   console.error(`no index for ${SLUG} — run --index first`);
   process.exit(1);
 }
-const db = readsNoDb ? null : new DatabaseSync(DB_PATH);
+if (readOnly) {
+  // SQLite can create WAL sidecars even on a read-only connection.
+  const header = Buffer.alloc(20);
+  const fd = fs.openSync(DB_PATH, 'r');
+  try {
+    fs.readSync(fd, header, 0, header.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (header[18] === 2 || header[19] === 2) {
+    console.error('cannot scan a WAL-mode index without creating sidecars');
+    process.exit(1);
+  }
+}
+const db = readsNoDb ? null : new DatabaseSync(DB_PATH, { readOnly });
 // `hash` repeats the SAME value on every row of a file. The staleness decision is per file, so a
 // files table would be the normalised home for it — and would be a second write path that can
 // disagree with the first. Here the hash is written and deleted by the statements that already
@@ -144,7 +161,7 @@ const db = readsNoDb ? null : new DatabaseSync(DB_PATH);
 // `$CLAUDE_MEMORY_HOME/db`. `--index` fills those in without embedding anything; see the backfill.
 // Costs 64 bytes per chunk against ~4 KB of vector — 0.2 MB on a 3400-chunk index.
 let schemaStale = false;
-if (db) {
+if (db && !readOnly) {
   db.exec(`CREATE TABLE IF NOT EXISTS chunks (
   id INTEGER PRIMARY KEY, note TEXT, layer TEXT, file TEXT, mtime INTEGER,
   heading TEXT, text TEXT, vec BLOB, hash TEXT)`);
@@ -164,13 +181,15 @@ if (db) {
 // Vectors from two different models are not comparable — cosine between them is noise that looks
 // like a score. Record which model built the index; --index rebuilds on a change, everything else
 // refuses to run against a stale one rather than returning quiet nonsense.
-const storedModel = db?.prepare("SELECT value FROM meta WHERE key = 'model'").get()?.value;
 const hasChunks = db
   ? /** @type {{ c: number }} */ (db.prepare('SELECT COUNT(*) c FROM chunks').get()).c > 0
   : false;
 // An index written before this table existed records no model. Treat unknown as MISMATCHED, not as
 // "probably fine" — the first version of this guard did the latter and quietly kept serving stale
 // vectors from the previous model while reporting the index as current.
+const storedModel = hasChunks
+  ? db?.prepare("SELECT value FROM meta WHERE key = 'model'").get()?.value
+  : undefined;
 const modelChanged = hasChunks && storedModel !== MODEL;
 // An index that predates the `hash` column is NOT treated like a model change, and that asymmetry
 // is the whole migration. Its vectors were built by THIS model and answer exactly as well as they
@@ -670,9 +689,14 @@ if (flag('--cross-dupes')) {
     const pairs = crossFolderPairs(g, dupeMin);
     for (const p of pairs) {
       found++;
-      console.log(`${p.s.toFixed(3)} — [${p.a.layer}] ${p.a.note}  ⟷  [${p.b.layer}] ${p.b.note}`);
+      console.log(
+        flag('--tsv')
+          ? ['cross-dupe', p.s.toFixed(3), p.a.layer, p.a.note, p.b.layer, p.b.note].join('\t')
+          : `${p.s.toFixed(3)} — [${p.a.layer}] ${p.a.note}  ⟷  [${p.b.layer}] ${p.b.note}`,
+      );
     }
   }
+  if (flag('--tsv')) process.exit(0);
   console.log(
     found
       ? `\n${found} cross-folder pair(s) at ≥${dupeMin} within a topic cluster — same lesson, different folder. Not auto-merged: judge each, then mark kept pairs with memory-mark.mjs.`
@@ -700,12 +724,17 @@ if (flag('--dupes')) {
     text: r.text,
     vec: new Float32Array(r.vec.buffer, r.vec.byteOffset, DIM),
   }));
-  if (!cards.length) {
+  if (!cards.length && !tsvDupes) {
     console.log('empty index — run --index first');
     process.exit(1);
   }
   const fileOf = new Map(rawCards.map((r) => [r.note, r.file]));
   const pairs = reportPairs(cards, min, (n) => isManual(fileOf.get(n) ?? ''));
+  if (flag('--tsv')) {
+    for (const p of pairs)
+      console.log(['dupe', p.s.toFixed(3), p.layer, p.a, p.layer, p.b].join('\t'));
+    process.exit(0);
+  }
   const byNote = new Map(cards.map((c) => [c.note, c]));
   console.log(`${cards.length} notes · same-folder pairs ≥ ${min}: ${pairs.length}`);
   console.log('(pairs with either note marked reconcile: manual are not reported)');

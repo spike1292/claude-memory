@@ -10,7 +10,8 @@ import { resolve, versionWarning } from './lib/claude-memory.mjs';
 const version = JSON.parse(
   fs.readFileSync(path.join(paths.pluginRoot, 'package.json'), 'utf8'),
 ).version;
-const r = resolve(process.argv.slice(2), {
+const argv = process.argv.slice(2);
+const r = resolve(argv, {
   scriptsDir: paths.scriptsDir,
   node: process.execPath,
   version,
@@ -19,7 +20,8 @@ if ('print' in r) {
   (r.code ? process.stderr : process.stdout).write(r.print + '\n');
   process.exitCode = r.code;
 } else {
-  const warn = versionWarning(paths.memoryHome(), version);
+  const dryPrune = argv[0] === 'prune' && argv.includes('--dry-run');
+  const warn = dryPrune ? null : versionWarning(paths.memoryHome(), version);
   if (warn) process.stderr.write(warn + '\n');
   const child = spawnSync(r.cmd, r.args, { stdio: 'inherit' });
   if (child.error) {
