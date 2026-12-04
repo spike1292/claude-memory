@@ -1,0 +1,19 @@
+.claude-plugin/plugin.json
+  s_63503355347362::t_f3e2961fa67f37 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "065f3e7f6b82be047f508e29861edad4e5dd3e49",
+  "prompts": {},
+  "sessions": {
+    "s_63503355347362": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb42fdcf-d242-4949-9411-fee3974747d3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
