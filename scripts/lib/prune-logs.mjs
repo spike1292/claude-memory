@@ -69,10 +69,10 @@ export function cutoffDate(now, days) {
  * Returns { moved, skipped, collisions }: `skipped` are names with no parseable date,
  * `collisions` are files whose archive destination already exists.
  * @param {string} dir
- * @param {{ days?: number, now?: Date }} [options]
+ * @param {{ days?: number, now?: Date, dryRun?: boolean }} [options]
  * @returns {PruneResult}
  */
-export function pruneLogs(dir, { days = 90, now = new Date() } = {}) {
+export function pruneLogs(dir, { days = 90, now = new Date(), dryRun = false } = {}) {
   const cutoff = cutoffDate(now, days);
   const archive = path.join(dir, 'Archive');
   /** @type {PruneResult} */
@@ -101,9 +101,11 @@ export function pruneLogs(dir, { days = 90, now = new Date() } = {}) {
         result.collisions.push(name);
         continue;
       }
-      // Created lazily: a prune that moves nothing leaves no empty Archive/ behind.
-      fs.mkdirSync(archive, { recursive: true });
-      fs.renameSync(path.join(dir, name), dest);
+      if (!dryRun) {
+        // Created lazily: a prune that moves nothing leaves no empty Archive/ behind.
+        fs.mkdirSync(archive, { recursive: true });
+        fs.renameSync(path.join(dir, name), dest);
+      }
       result.moved.push(name);
     }
   } catch (err) {

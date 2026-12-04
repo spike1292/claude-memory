@@ -670,9 +670,14 @@ if (flag('--cross-dupes')) {
     const pairs = crossFolderPairs(g, dupeMin);
     for (const p of pairs) {
       found++;
-      console.log(`${p.s.toFixed(3)} — [${p.a.layer}] ${p.a.note}  ⟷  [${p.b.layer}] ${p.b.note}`);
+      console.log(
+        flag('--tsv')
+          ? ['cross-dupe', p.s.toFixed(3), p.a.layer, p.a.note, p.b.layer, p.b.note].join('\t')
+          : `${p.s.toFixed(3)} — [${p.a.layer}] ${p.a.note}  ⟷  [${p.b.layer}] ${p.b.note}`,
+      );
     }
   }
+  if (flag('--tsv')) process.exit(0);
   console.log(
     found
       ? `\n${found} cross-folder pair(s) at ≥${dupeMin} within a topic cluster — same lesson, different folder. Not auto-merged: judge each, then mark kept pairs with memory-mark.mjs.`
@@ -706,6 +711,11 @@ if (flag('--dupes')) {
   }
   const fileOf = new Map(rawCards.map((r) => [r.note, r.file]));
   const pairs = reportPairs(cards, min, (n) => isManual(fileOf.get(n) ?? ''));
+  if (flag('--tsv')) {
+    for (const p of pairs)
+      console.log(['dupe', p.s.toFixed(3), p.layer, p.a, p.layer, p.b].join('\t'));
+    process.exit(0);
+  }
   const byNote = new Map(cards.map((c) => [c.note, c]));
   console.log(`${cards.length} notes · same-folder pairs ≥ ${min}: ${pairs.length}`);
   console.log('(pairs with either note marked reconcile: manual are not reported)');
@@ -793,6 +803,11 @@ if (flag('--dupe-eval')) {
     );
     if (bar === bars[0]) {
       const fired = new Set(pairs.map((p) => pairKey(p.a, p.b)));
+      if (flag('--tsv')) {
+        for (const p of pairs)
+          console.log(['dupe', p.s.toFixed(3), p.layer, p.a, p.layer, p.b].join('\t'));
+        process.exit(0);
+      }
       const byNote = new Map(cards.map((c) => [c.note, c]));
       missedAt = truth
         .filter((x) => x.verdict !== 'keep' && !fired.has(pairKey(x.a, x.b)))

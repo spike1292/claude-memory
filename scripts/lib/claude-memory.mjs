@@ -32,10 +32,15 @@ export const COMMANDS = {
     usage: 'eval --run [--cases <path>] [--json] | --generate <n> | --author',
     about: 'score retrieval against a fixed case set',
   },
+  setup: {
+    script: 'memory-setup.mjs',
+    usage: 'setup [--vault <path>] [--model <name>] [--force]',
+    about: 'write config.json, state dirs, download and check the model, build the index',
+  },
   prune: {
-    script: 'prune-logs.mjs',
-    usage: 'prune <logs-dir>',
-    about: 'archive session logs older than 90 days (moves, never deletes)',
+    script: 'memory-prune.mjs',
+    usage: 'prune [--slug <key>] [--dry-run]',
+    about: 'archive logs older than 90 days, refresh the index, list candidate duplicates',
   },
   mark: {
     script: 'memory-mark.mjs',

@@ -23,11 +23,19 @@ Keep the vault signal-dense. `<slug>` = the project key: normalised git remote o
 
    Run the full `memory-audit-checks.mjs` (no flag) if you want its same-folder Jaccard pairs as a starting point for step 2 — it clusters same-folder first, which is what step 2 requires anyway.
 
-1. **Archive old logs** (mechanical, safe): run
-   `node "$MEM/scripts/prune-logs.mjs" "<vault>/Logs/<slug>"`
-   (override the window with `PRUNE_DAYS=N`). This moves logs >90 days into `Logs/<slug>/Archive/` — no deletion.
+1. **Run the mechanical pass** (safe — it never merges, marks or deletes a note):
 
-2. **Dedup insights** (needs judgment). **Start from the semantic scan, not from titles:**
+   ```
+   node "$MEM/scripts/memory-prune.mjs" [--slug <slug>] [--dry-run]
+   ```
+
+   The same script is `claude-memory prune` in the npm CLI. It moves logs older than 90 days
+   (`PRUNE_DAYS=N`) into `Logs/<slug>/Archive/`, refreshes the index, then prints one candidate pair
+   per line, tab-separated: `dupe|cross-dupe  score  layer  note  layer  note`. `--dry-run` moves
+   nothing and skips the index. Steps 2 and 3c start from those lines.
+
+2. **Dedup insights** (needs judgment). **Start from the `dupe` lines, not from titles.** For the
+   card text beside each pair, or another threshold, run the scan itself:
 
    ```
    node "$MEM/scripts/memory-semantic.mjs" --dupes [--min 0.75] [--top 30]
@@ -79,7 +87,7 @@ Keep the vault signal-dense. `<slug>` = the project key: normalised git remote o
    starts. Note the tail — 2 real duplicates fell below 0.70 and no threshold would have surfaced
    them, so the sweep bounds the scan's reach, it does not eliminate reading.
 
-3. **Refresh the index** so retrieval reflects the pruned state: `node "$MEM/scripts/memory-semantic.mjs" --index` (incremental: re-embeds only notes whose CONTENT changed — a moved mtime costs one read and a hash — and drops rows for deleted notes, so it is seconds after a prune). **Run it here even though a SessionStart hook also refreshes it** — that hook fires at the *start* of the next session, and until then retrieval would keep answering with notes this prune just deleted. (Routine freshness after *new* notes is automatic — the distiller re-indexes at SessionEnd; this step matters mainly for **deletions**.)
+3. **Refresh the index again after any merge** so retrieval reflects the pruned state — step 1's refresh ran before the merges: `node "$MEM/scripts/memory-semantic.mjs" --index` (incremental: re-embeds only notes whose CONTENT changed — a moved mtime costs one read and a hash — and drops rows for deleted notes, so it is seconds after a prune). **Run it here even though a SessionStart hook also refreshes it** — that hook fires at the *start* of the next session, and until then retrieval would keep answering with notes this prune just deleted. (Routine freshness after *new* notes is automatic — the distiller re-indexes at SessionEnd; this step matters mainly for **deletions**.)
    - Verify: query a deleted note's title — it should no longer surface.
 
 3b. **Check for consolidation gaps** (occasionally — not every prune):
@@ -92,11 +100,7 @@ Keep the vault signal-dense. `<slug>` = the project key: normalised git remote o
 
    **It finds where a note is missing; it does not write one.** Writing a synthesis note asserts a claim no single note makes, which is exactly where the distiller has confabulated before. Run `/memory:synthesize` to draft it — it writes into `Staging/<slug>/`, never into `permanent/` — then `/memory:adopt` to promote the draft past a held-out eval gate (#87/#96). `--propose --top 8` does the same cluster-finding as `--clusters` but writes the staged skeletons directly, if you would rather queue candidates than draft them here.
 
-3c. **Cross-folder duplicates** (the case same-folder dedup is built to miss, on purpose — #96):
-
-   ```
-   node "$MEM/scripts/memory-semantic.mjs" --cross-dupes
-   ```
+3c. **Cross-folder duplicates** (the case same-folder dedup is built to miss, on purpose — #96): the `cross-dupe` lines from step 1, or `node "$MEM/scripts/memory-semantic.mjs" --cross-dupes`.
 
    Within each topic cluster from 3b, this looks for members in DIFFERENT folders that are near-duplicates rather than complementary — the same lesson restated as a Pattern in one place and a Mistake in another, which same-folder-first dedup (step 2) is built to never compare against each other. It reuses raw cosine within the cluster, not `dupeScore()` — `dupeScore()` scoring 0 across folders is correct for step 2's merge predicate, and this is a different question asked only inside a cluster that already looks like one topic.
 
