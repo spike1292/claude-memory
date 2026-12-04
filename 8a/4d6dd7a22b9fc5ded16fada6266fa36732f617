@@ -1,0 +1,45 @@
+README.md
+  s_9ab2cf4b3e73c5::t_514228a44f6d2a 341-342
+commands/install.md
+  s_9ab2cf4b3e73c5::t_b18253f811bf8c 18-21,43,46,51,53,57,60,71-82,84-85,90,93
+commands/prune.md
+  s_9ab2cf4b3e73c5::t_5db16711cbea30 35,103
+hooks/lib/paths.mjs
+  s_9ab2cf4b3e73c5::t_d451cbadb55e7e 18,39-49,54,62-63,66
+scripts/claude-memory.mjs
+  s_9ab2cf4b3e73c5::t_109482d529132a 13-14,23-24
+scripts/lib/memory-setup.mjs
+  s_9ab2cf4b3e73c5::t_ca0860ee2db77b 3,63-64,93,95,98,104,107-113,122-123,125,129-132,135-168
+scripts/lib/prune-logs.mjs
+  s_9ab2cf4b3e73c5::t_c36e306e1fddb8 90-92,110-120
+scripts/memory-prune.test.mjs
+  s_9ab2cf4b3e73c5::t_5a688dd1a6231d 1-67
+scripts/memory-semantic.mjs
+  s_9ab2cf4b3e73c5::t_feed2be04322ab 85-87,94,96,137-151,164,190-192,727
+scripts/memory-setup.mjs
+  s_9ab2cf4b3e73c5::t_0418441ce88dd7 23-24,26
+scripts/lib/memory-prune.mjs
+  s_9ab2cf4b3e73c5::t_fad7758a7249d2 1,39-51
+scripts/lib/memory-prune.test.mjs
+  s_9ab2cf4b3e73c5::t_54a371e0fdc9ae 88-97
+scripts/lib/memory-setup.test.mjs
+  s_9ab2cf4b3e73c5::t_d2baab5f5e8d36 10,23-24,28,54,94-95,97-98,110-127
+scripts/memory-prune.mjs
+  s_9ab2cf4b3e73c5::t_4bccb4a0ec11ee 26,35-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a4d6dd7a22b9fc5ded16fada6266fa36732f617",
+  "prompts": {},
+  "sessions": {
+    "s_9ab2cf4b3e73c5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a240b2-a26c-7210-8bb1-db604907671f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
