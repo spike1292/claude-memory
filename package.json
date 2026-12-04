@@ -1,6 +1,6 @@
 {
   "name": "@spike1292/claude-memory",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "description": "Layered memory for Claude Code and any agent: hybrid semantic + keyword search over a Markdown vault, local embeddings. CLI: claude-memory",
   "license": "MIT",
   "type": "module",

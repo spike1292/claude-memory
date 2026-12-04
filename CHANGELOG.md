@@ -9,6 +9,8 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-04
+
 ### Added
 
 - **`claude-memory setup` and `claude-memory prune`.** A CLI-only install can now set itself up and keep the vault tidy. `setup` writes `config.json` (never replacing a key without `--force`), creates the state dirs, shares and slims `node_modules` where that applies, downloads and checks the model, and builds the index. `prune` archives old logs, refreshes the index and prints candidate duplicates one per line (`memory-semantic.mjs --dupes --tsv`, `--cross-dupes --tsv`). Both are scripts (`memory-setup.mjs`, `memory-prune.mjs`) that `/memory:install` and `/memory:prune` now call too. `claude-memory prune <logs-dir>` is gone.
@@ -1756,7 +1758,8 @@ what a user's setup depends on: config keys, command names, vault layout, and
 - Hybrid retrieval — a local ONNX vector arm and a keyword arm, rank-fused, with per-model indexes.
 - Session distillation into `Insights/`, deduped on write.
 
-[Unreleased]: https://github.com/spike1292/claude-memory/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/spike1292/claude-memory/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/spike1292/claude-memory/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/spike1292/claude-memory/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/spike1292/claude-memory/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/spike1292/claude-memory/compare/v0.11.0...v0.12.0

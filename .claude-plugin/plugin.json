@@ -1,6 +1,6 @@
 {
   "name": "memory",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "description": "Extends Claude Code's own memory with a plain-Markdown Obsidian vault: per-project facts, session logs, auto-distilled lessons, a codebase graph, and hybrid semantic + lexical recall that runs entirely on your machine.",
   "author": {
     "name": "Henk Bakker",
@@ -21,7 +21,9 @@
   "mcpServers": {
     "memory": {
       "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/memory-mcp.mjs"]
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/memory-mcp.mjs"
+      ]
     }
   }
 }
