@@ -20,9 +20,10 @@ process.exitCode = setup(opts, {
   home: paths.memoryHome(),
   nodeVersion: process.versions.node,
   pluginInstall: isPluginInstall(paths.pluginRoot),
-  resolveVault: () => ({ vault: paths.vault(), source: paths.vaultSource() }),
-  run: (script, args) => {
+  resolveVault: paths.vault,
+  run: (script, args, model) => {
     const r = spawnSync(process.execPath, [path.join(paths.scriptsDir, script), ...args], {
+      env: { ...process.env, MEMORY_SEMANTIC_MODEL: process.env.MEMORY_SEMANTIC_MODEL || model },
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'inherit'],
     });

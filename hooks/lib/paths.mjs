@@ -15,13 +15,7 @@ export const hooksDir = path.dirname(libDir);
 export const pluginRoot = path.dirname(hooksDir);
 export const scriptsDir = path.join(pluginRoot, 'scripts');
 
-/**
- * User settings: $CLAUDE_MEMORY_HOME/config.json — the same convention ponytail and
- * context-mode use. Env vars override it. Returns {} when absent or unparseable;
- * a broken config must degrade to defaults, never throw inside a hook.
- *
- *   { "vault": "/path/to/vault", "recall": true, "model": "bge-m3" }
- */
+/** User settings file. Environment variables override its values. */
 export function configFile() {
   return path.join(memoryHome(), 'config.json');
 }
@@ -42,11 +36,22 @@ export function configFile() {
 /** @type {MemoryConfig|undefined} */
 let _config;
 
+/**
+ * @param {string} [file]
+ * @returns {MemoryConfig & Record<string, unknown>}
+ */
+export function readConfig(file = configFile()) {
+  const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('config must be a JSON object');
+  return value;
+}
+
 /** @returns {MemoryConfig} */
 export function config() {
   if (_config) return _config;
   try {
-    _config = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    _config = readConfig();
   } catch {
     _config = {};
   }
@@ -54,10 +59,11 @@ export function config() {
 }
 
 /** Vault root. Mirrors resolve_vault(): env var, then config.json, then the default. */
-export function vault() {
+/** @param {MemoryConfig} [settings] */
+export function vault(settings) {
   return (
     process.env.CLAUDE_VAULT ||
-    config().vault ||
+    (settings ?? config()).vault ||
     path.join(os.homedir(), 'Documents', 'ClaudeVault')
   );
 }

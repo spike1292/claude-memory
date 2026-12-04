@@ -26,7 +26,6 @@ function deps(vault) {
     deps: {
       vault,
       days: 90,
-      exists: (/** @type {string} */ d) => fs.existsSync(d),
       run: (/** @type {string[]} */ args) => {
         runs.push(args);
         if (args[0] === '--index') return { code: 0, out: 'indexed 3 notes\n' };
@@ -85,4 +84,14 @@ test('parsePruneArgs', () => {
   assert.deepEqual(parsePruneArgs(['--slug', 'k', '--dry-run']), { slug: 'k', dryRun: true });
   assert.ok('error' in parsePruneArgs(['--slug']));
   assert.ok('error' in parsePruneArgs(['/some/logs']));
+});
+
+test('prune rejects traversal and symlinked log destinations', () => {
+  const { vault, logs } = fixture();
+  const d = deps(vault);
+  assert.equal(prune({ slug: '../Insights', dryRun: false }, d.deps), 1);
+  fs.symlinkSync(vault, path.join(logs, 'Archive'));
+  assert.equal(prune({ slug: 'proj', dryRun: false }, d.deps), 1);
+  assert.ok(fs.existsSync(path.join(logs, '2020-01-01-old.md')));
+  assert.deepEqual(d.runs, []);
 });

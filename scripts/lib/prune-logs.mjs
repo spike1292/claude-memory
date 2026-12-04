@@ -87,6 +87,9 @@ export function pruneLogs(dir, { days = 90, now = new Date(), dryRun = false } =
     .sort();
 
   try {
+    const archiveStat = fs.lstatSync(archive, { throwIfNoEntry: false });
+    if (archiveStat && !archiveStat.isDirectory())
+      throw new Error(`${archive} is not a real directory`);
     for (const name of entries) {
       const date = logDate(name);
       if (!date) {
@@ -104,7 +107,17 @@ export function pruneLogs(dir, { days = 90, now = new Date(), dryRun = false } =
       if (!dryRun) {
         // Created lazily: a prune that moves nothing leaves no empty Archive/ behind.
         fs.mkdirSync(archive, { recursive: true });
-        fs.renameSync(path.join(dir, name), dest);
+        const src = path.join(dir, name);
+        try {
+          const stat = fs.lstatSync(src);
+          if (stat.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(src), dest);
+          else fs.linkSync(src, dest);
+        } catch (e) {
+          if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EEXIST') throw e;
+          result.collisions.push(name);
+          continue;
+        }
+        fs.unlinkSync(src);
       }
       result.moved.push(name);
     }

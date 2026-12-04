@@ -32,7 +32,7 @@ Keep the vault signal-dense. `<slug>` = the project key: normalised git remote o
    The same script is `claude-memory prune` in the npm CLI. It moves logs older than 90 days
    (`PRUNE_DAYS=N`) into `Logs/<slug>/Archive/`, refreshes the index, then prints one candidate pair
    per line, tab-separated: `dupe|cross-dupe  score  layer  note  layer  note`. `--dry-run` moves
-   nothing and skips the index. Steps 2 and 3c start from those lines.
+   nothing and skips the index. Step 2 starts from the `dupe` lines.
 
 2. **Dedup insights** (needs judgment). **Start from the `dupe` lines, not from titles.** For the
    card text beside each pair, or another threshold, run the scan itself:
@@ -100,7 +100,7 @@ Keep the vault signal-dense. `<slug>` = the project key: normalised git remote o
 
    **It finds where a note is missing; it does not write one.** Writing a synthesis note asserts a claim no single note makes, which is exactly where the distiller has confabulated before. Run `/memory:synthesize` to draft it — it writes into `Staging/<slug>/`, never into `permanent/` — then `/memory:adopt` to promote the draft past a held-out eval gate (#87/#96). `--propose --top 8` does the same cluster-finding as `--clusters` but writes the staged skeletons directly, if you would rather queue candidates than draft them here.
 
-3c. **Cross-folder duplicates** (the case same-folder dedup is built to miss, on purpose — #96): the `cross-dupe` lines from step 1, or `node "$MEM/scripts/memory-semantic.mjs" --cross-dupes`.
+3c. **Cross-folder duplicates** (the case same-folder dedup is built to miss, on purpose — #96): run `node "$MEM/scripts/memory-semantic.mjs" --cross-dupes` after the index refresh.
 
    Within each topic cluster from 3b, this looks for members in DIFFERENT folders that are near-duplicates rather than complementary — the same lesson restated as a Pattern in one place and a Mistake in another, which same-folder-first dedup (step 2) is built to never compare against each other. It reuses raw cosine within the cluster, not `dupeScore()` — `dupeScore()` scoring 0 across folders is correct for step 2's merge predicate, and this is a different question asked only inside a cluster that already looks like one topic.
 

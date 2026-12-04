@@ -338,8 +338,8 @@ query instead. TSV paths escape backslashes, tabs, carriage returns and line fee
 
 | command | runs |
 | --- | --- |
-| `setup [--vault <path>] [--model <name>] [--force]` | the mechanical steps of `/memory:install`; idempotent, one line per step. An existing `config.json` key is kept unless `--force` |
-| `prune [--slug <key>] [--dry-run]` | archive logs older than 90 days, refresh the index, print candidate duplicates as `dupe\|cross-dupe<TAB>score<TAB>layer<TAB>note<TAB>layer<TAB>note`. It never merges or marks: that needs judgment, so it stays in `/memory:prune` |
+| `setup [--vault <path>] [--model <name>] [--force]` | the mechanical steps of `/memory:install`; idempotent, one line per step. Writes config after setup succeeds. An existing key is kept unless `--force` |
+| `prune [--slug <key>] [--dry-run]` | archive logs older than 90 days, refresh the index, print candidate duplicates as `dupe\|cross-dupe<TAB>score<TAB>layer<TAB>note<TAB>layer<TAB>note`. Dry run previews log moves and scans an existing index read-only. Merge and mark decisions stay in `/memory:prune` |
 | `search <query...>` | hybrid search (`memory-semantic.mjs --query`) |
 | `index [dir] [--rebuild]` | build or refresh this project's index |
 | `semantic <flags>` | `memory-semantic.mjs` as is: `--coverage`, `--dupes`, `--clusters`, … |

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { pruneLogs } from './prune-logs.mjs';
 
@@ -30,15 +31,24 @@ export function parsePruneArgs(argv) {
  * @param {{
  *   vault: string,
  *   days: number,
- *   exists: (dir: string) => boolean,
  *   run: (args: string[]) => { code: number, out: string },
  *   print: (line: string) => void,
  * }} deps
  * @returns {number} exit code
  */
-export function prune({ slug, dryRun }, { vault, days, exists, run, print }) {
-  const logs = path.join(vault, 'Logs', slug);
-  if (!exists(logs)) print(`logs\tskip\tno logs dir ${logs}`);
+export function prune({ slug, dryRun }, { vault, days, run, print }) {
+  if (!slug || slug === '.' || slug === '..' || /[/\\\x00]/.test(slug))
+    return (print('logs\tFAIL\tinvalid project key'), 1);
+  if (!dryRun && !fs.statSync(vault, { throwIfNoEntry: false })?.isDirectory())
+    return (print(`logs\tFAIL\tvault is not a directory: ${vault}`), 1);
+  const root = path.join(vault, 'Logs');
+  const logs = path.join(root, slug);
+  const rootStat = fs.lstatSync(root, { throwIfNoEntry: false });
+  if (rootStat && !rootStat.isDirectory())
+    return (print(`logs\tFAIL\tnot a real directory: ${root}`), 1);
+  const stat = fs.lstatSync(logs, { throwIfNoEntry: false });
+  if (stat && !stat.isDirectory()) return (print(`logs\tFAIL\tnot a real directory: ${logs}`), 1);
+  if (!stat) print(`logs\tskip\tno logs dir ${logs}`);
   else {
     const verb = dryRun ? 'would archive' : 'archived';
     /** @param {import('./prune-logs.mjs').PruneResult} r */

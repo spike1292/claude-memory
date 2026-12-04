@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // Archive old logs, refresh the index, list candidate duplicates. Usage: memory-prune.mjs --help
-import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import * as paths from '../hooks/lib/paths.mjs';
@@ -24,17 +23,21 @@ if (!Number.isInteger(days)) {
 }
 const semantic = path.join(paths.scriptsDir, 'memory-semantic.mjs');
 process.exitCode = prune(
-  { slug: opts.slug || paths.projectKey(process.cwd()), dryRun: opts.dryRun },
+  { slug: opts.slug || paths.computeProjectKey(process.cwd()), dryRun: opts.dryRun },
   {
     vault: paths.vault(),
     days,
-    exists: (d) => fs.existsSync(d) && fs.statSync(d).isDirectory(),
     run: (args) => {
       const r = spawnSync(process.execPath, [semantic, ...args], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
       });
-      return { code: r.status ?? 1, out: (r.stdout ?? '') + (r.status ? (r.stderr ?? '') : '') };
+      return {
+        code: r.status ?? 1,
+        out:
+          (r.stdout ?? '') +
+          (r.status === 0 ? '' : r.stderr || r.error?.message || 'semantic scan failed'),
+      };
     },
     print: (l) => console.log(l),
   },

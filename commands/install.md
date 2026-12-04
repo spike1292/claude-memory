@@ -15,7 +15,10 @@ STATE="${CLAUDE_MEMORY_HOME:-$HOME/.claude-memory}"
 MEM="${CLAUDE_PLUGIN_ROOT:-}"; [ -f "$MEM/scripts/memory-semantic.mjs" ] || MEM="$(cat "$STATE/plugin-root")"
 ```
 
-1. **Migrate state from the pre-plugin layout**, if this machine ran the `~/.claude` version.
+1. **Check Node.** Run `node --version`. Stop before migration or install if Node is missing or
+   older than 22.5. The engine needs the built-in `node:sqlite`.
+
+2. **Migrate state from the pre-plugin layout**, if this machine ran the `~/.claude` version.
    Move, do not copy — two copies of an index drift apart silently. Skip any that are absent.
    ```bash
    mkdir -p "$STATE"/{db,models,logs,run,eval}
@@ -37,24 +40,24 @@ MEM="${CLAUDE_PLUGIN_ROOT:-}"; [ -f "$MEM/scripts/memory-semantic.mjs" ] || MEM=
    done; du -sh "$STATE/models" 2>/dev/null
    ```
 
-2. **Install dependencies.** On a re-run `node_modules` is the symlink step 4 made. Unlink it
+3. **Install dependencies.** On a re-run `node_modules` is the symlink step 5 made. Unlink it
    first: npm removes it by recursing through the link, which empties the shared copy.
    ```bash
-   cd "$MEM" && { [ -L node_modules ] && rm node_modules; npm ci --no-audit --no-fund; }
+   (cd "$MEM" && { [ -L node_modules ] && rm node_modules; npm ci --no-audit --no-fund; })
    ```
    If `npm ci` fails because the lockfile is out of sync, use `npm install` and report that the
    lockfile needs regenerating.
 
-3. **Force the skipped postinstall.** This is the step the auto-install misses.
+4. **Force the skipped postinstall.** This is the step the auto-install misses.
    ```bash
-   cd "$MEM" && npm rebuild onnxruntime-node
+   (cd "$MEM" && npm rebuild onnxruntime-node)
    ```
    Then prove the native binding actually loads — a present directory is not evidence:
    ```bash
-   cd "$MEM" && node -e "await import('onnxruntime-node'); console.log('onnxruntime ok')" --input-type=module
+   (cd "$MEM" && node -e "await import('onnxruntime-node'); console.log('onnxruntime ok')" --input-type=module)
    ```
 
-4. **Run setup.** Ask the user for the vault path — it is theirs, not a guess to make. Omit
+5. **Run setup.** Ask the user for the vault path — it is theirs, not a guess to make. Omit
    `--vault` only if `config.json` already names it or it really is `~/Documents/ClaudeVault`.
    ```bash
    node "$MEM/scripts/memory-setup.mjs" --vault /absolute/path/to/vault
@@ -65,26 +68,26 @@ MEM="${CLAUDE_PLUGIN_ROOT:-}"; [ -f "$MEM/scripts/memory-semantic.mjs" ] || MEM=
    - **node** — must be ≥ 22.5 for the built-in `node:sqlite`.
    - **state** — `$STATE/{db,models,logs,run,eval}`. Nothing mutable lives in the plugin, whose
      version-pinned cache dir is replaced on update.
-   - **config** — adds `vault` (and `model` with `--model`) to `$STATE/config.json`, keeping every
-     other key. A key already set to another value fails unless `--force`. Configuration belongs
-     here rather than in `settings.json`'s `env` block: a value written there mid-session does not
-     reach that session's hooks.
-   - **vault** — the resolved vault (env → config → default) must exist; a `--vault` path is created.
-   - **share** — inside a plugin cache, `share-modules.mjs` points every installed version at one
-     `node_modules` in `$STATE` (six versions measured 2.2 GB on 2026-08-18). Skipped elsewhere.
-   - **slim** — `slim-install.mjs` drops ~320 MB this plugin never executes. It fails safe: a
-     failure only means a 380 MB install.
-   - **model** — `memory-semantic.mjs --check-embedding`, the one step that fetches the weights
-     (~560 MB for `Xenova/bge-m3`, into `$STATE/models`) and proves the vector is stable.
-   - **index** — `memory-semantic.mjs --index` for this project.
+   - **share** — inside a plugin cache, `share-modules.mjs` points installed versions at one
+     `node_modules` in `$STATE`. Report reclaimed space from its output. Skipped elsewhere.
+   - **slim** — `slim-install.mjs` removes unused dependencies and binaries. Run
+     `du -sh "$MEM/node_modules"` to verify the result against the size in `CLAUDE.md`.
+   - **model** — `memory-semantic.mjs --check-embedding` fetches the weights into `$STATE/models`
+     and checks that repeated embeddings, alone and in a batch, give the same vector.
+   - **vault** — the resolved vault (env → config → default) must exist. Setup can create an
+     explicit `--vault` path.
+   - **index** — refreshes the index for this project. Run setup from the project directory.
+   - **config** — after success, saves `vault` and `--model` in `$STATE/config.json` and preserves
+     other keys. A different existing value requires `--force`. Hooks read this file when they
+     run. Changing `settings.json`'s environment block has no effect on a running session.
 
-   Report the `du -sh "$STATE/models"` size. If it is empty but the model step passed, the cache
-   redirect is broken — say so loudly.
+   Run `du -sh "$STATE/models"` and report the size. If the cache is empty after a successful
+   model check, report the cache redirect failure.
 
    > Do **not** warm the model with `node --test scripts/lib/memory-semantic.test.mjs`: it covers
    > the scoring maths only, downloads nothing, and passes while `$STATE/models` stays empty.
 
-5. **Optionally arm per-prompt recall** by setting `"recall": true`. It ships inert, because
+6. **Optionally arm per-prompt recall** by setting `"recall": true`. It ships inert, because
    injecting into every prompt changes how every session reads. Mention it; do not enable it unasked.
 
-6. **Finish with `/memory:doctor`** and report its output verbatim.
+7. **Finish with `/memory:doctor`** and report its output verbatim.

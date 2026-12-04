@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { readConfig } from '../../hooks/lib/paths.mjs';
 import { MODELS } from './models.mjs';
 
 export const USAGE = 'memory-setup.mjs [--vault <path>] [--model <name>] [--force]';
@@ -59,8 +60,8 @@ export function mergeConfig(existing, wanted, force) {
  *   home: string,
  *   nodeVersion: string,
  *   pluginInstall: boolean,
- *   resolveVault: () => { vault: string, source: string },
- *   run: (script: string, args: string[]) => RunResult,
+ *   resolveVault: (settings: import('../../hooks/lib/paths.mjs').MemoryConfig) => string,
+ *   run: (script: string, args: string[], model?: string) => RunResult,
  *   print: (line: string) => void,
  * }} SetupDeps
  */
@@ -89,30 +90,27 @@ export function setup(opts, { home, nodeVersion, pluginInstall, resolveVault, ru
   line('ok', 'state', `${home}/{${STATE_DIRS.join(',')}}`);
 
   const file = path.join(home, 'config.json');
-  let existing = {};
+  let existing;
   try {
-    existing = JSON.parse(fs.readFileSync(file, 'utf8'));
+    existing = readConfig(file);
   } catch (e) {
     if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT')
-      return fail('config', `${file} is not valid JSON — fix it by hand`);
+      return fail('config', `${file}: ${/** @type {Error} */ (e).message}`);
   }
   /** @type {Record<string, string>} */
   const wanted = {};
   if (opts.vault) wanted.vault = opts.vault;
   if (opts.model) wanted.model = opts.model;
-  const { config, changed, conflicts } = mergeConfig(existing, wanted, opts.force);
+  const { config, changed, conflicts } = mergeConfig(existing ?? {}, wanted, opts.force);
   if (conflicts.length)
     return fail('config', `${file} already has ${conflicts.join(', ')} — pass --force to replace`);
-  if (changed.length) fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n');
-  line('ok', 'config', changed.length ? `wrote ${changed.join(', ')}` : 'unchanged');
-
-  const { vault: resolved, source } = resolveVault();
-  if (!fs.existsSync(resolved)) {
-    if (resolved !== opts.vault)
-      return fail('vault', `${resolved} (${source}) does not exist — pass --vault <path>`);
-    fs.mkdirSync(resolved, { recursive: true });
-    line('ok', 'vault', `${resolved} (created)`);
-  } else line('ok', 'vault', `${resolved} (${source})`);
+  const resolved = resolveVault(config);
+  const target = fs.statSync(resolved, { throwIfNoEntry: false });
+  if (target && !target.isDirectory()) return fail('vault', `${resolved} is not a directory`);
+  if (!target && resolved !== opts.vault)
+    return fail('vault', `${resolved} does not exist — pass --vault <path>`);
+  if (changed.length && fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink())
+    return fail('config', `${file} is a symlink — edit its target directly`);
 
   if (pluginInstall) {
     const r = run('share-modules.mjs', []);
@@ -121,14 +119,52 @@ export function setup(opts, { home, nodeVersion, pluginInstall, resolveVault, ru
   } else line('skip', 'share', 'not a plugin cache, node_modules stays in place');
 
   const slim = run('slim-install.mjs', []);
-  line('ok', 'slim', last(slim.out) || 'already slim');
+  if (slim.code) return fail('slim', last(slim.out) || `slim-install.mjs exited ${slim.code}`);
+  line('ok', 'slim', last(slim.out) || 'complete');
 
-  const check = run('memory-semantic.mjs', ['--check-embedding']);
+  const check = run('memory-semantic.mjs', ['--check-embedding'], opts.model);
   if (check.code) return fail('model', last(check.out) || `--check-embedding exited ${check.code}`);
   line('ok', 'model', check.out.trim().split('\n')[0] ?? '');
 
-  const index = run('memory-semantic.mjs', ['--index']);
+  if (!target) fs.mkdirSync(resolved, { recursive: true });
+  line('ok', 'vault', resolved);
+
+  const index = run('memory-semantic.mjs', ['--index', '--vault', resolved], opts.model);
   if (index.code) return fail('index', last(index.out) || `--index exited ${index.code}`);
   line('ok', 'index', last(index.out));
+  if (changed.length) {
+    // Publish only after setup succeeds. The lock serializes config updates from concurrent setups.
+    const lock = `${file}.lock`;
+    let fd;
+    try {
+      fd = fs.openSync(lock, 'wx', 0o600);
+      const current = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (
+        current?.isSymbolicLink() ||
+        Boolean(current) !== (existing !== undefined) ||
+        (current && JSON.stringify(readConfig(file)) !== JSON.stringify(existing))
+      )
+        return fail('config', `${file} changed during setup — retry`);
+      const temp = fs.mkdtempSync(path.join(home, '.config-'));
+      try {
+        const next = path.join(temp, 'config.json');
+        fs.writeFileSync(next, JSON.stringify(config, null, 2) + '\n', {
+          mode: current?.mode ?? 0o600,
+        });
+        if (current) fs.renameSync(next, file);
+        else fs.linkSync(next, file);
+      } finally {
+        fs.rmSync(temp, { recursive: true });
+      }
+    } catch (e) {
+      return fail('config', /** @type {Error} */ (e).message);
+    } finally {
+      if (fd !== undefined) {
+        fs.closeSync(fd);
+        fs.unlinkSync(lock);
+      }
+    }
+  }
+  line('ok', 'config', changed.length ? `wrote ${changed.join(', ')}` : 'unchanged');
   return 0;
 }

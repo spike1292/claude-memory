@@ -7,7 +7,7 @@ import { mergeConfig, parseSetupArgs, setup } from './memory-setup.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mem-setup-'));
 
-/** @param {string} home @param {{ code?: number, failOn?: string }} [o] */
+/** @param {string} home @param {{ failOn?: string }} [o] */
 function deps(home, { failOn } = {}) {
   /** @type {string[]} */
   const lines = [];
@@ -20,14 +20,12 @@ function deps(home, { failOn } = {}) {
       home,
       nodeVersion: '22.12.0',
       pluginInstall: false,
-      resolveVault: () => {
-        const c = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
-        return { vault: c.vault ?? path.join(home, 'no-default'), source: 'config' };
-      },
+      resolveVault: (/** @type {{ vault?: string }} */ c) =>
+        c.vault ?? path.join(home, 'no-default'),
       /** @param {string} script @param {string[]} args */
       run: (script, args) => {
         runs.push([script, ...args]);
-        if (failOn && args.includes(failOn)) return { code: 1, out: 'boom\n' };
+        if (failOn && [script, ...args].includes(failOn)) return { code: 1, out: 'boom\n' };
         if (args[0] === '--check-embedding')
           return { code: 0, out: 'model bge-m3  batch=1\n  OK\n' };
         if (args[0] === '--index') return { code: 0, out: 'indexed 2 notes\n' };
@@ -53,7 +51,7 @@ test('setup twice: same config, every step ok, second run writes nothing', () =>
   assert.deepEqual(a.runs, [
     ['slim-install.mjs'],
     ['memory-semantic.mjs', '--check-embedding'],
-    ['memory-semantic.mjs', '--index'],
+    ['memory-semantic.mjs', '--index', '--vault', vault],
   ]);
 
   const b = deps(home);
@@ -93,8 +91,11 @@ test('a missing vault that was not named on the command line fails', () => {
 
 test('a failed model check stops before the index', () => {
   const home = tmp();
+  const file = path.join(home, 'config.json');
+  fs.writeFileSync(file, '{"model":"bge-m3","recall":true}');
   const d = deps(home, { failOn: '--check-embedding' });
-  assert.equal(setup({ vault: path.join(home, 'v'), force: false }, d.deps), 1);
+  assert.equal(setup({ vault: path.join(home, 'v'), model: 'e5-multi', force: true }, d.deps), 1);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"model":"bge-m3","recall":true}');
   assert.match(d.lines.at(-1) ?? '', /^FAIL\s+model\s+boom/);
   assert.ok(!d.runs.some((r) => r.includes('--index')));
 });
@@ -104,6 +105,24 @@ test('unparseable config.json is never overwritten', () => {
   fs.writeFileSync(path.join(home, 'config.json'), '{ nope');
   assert.equal(setup({ vault: home, force: true }, deps(home).deps), 1);
   assert.equal(fs.readFileSync(path.join(home, 'config.json'), 'utf8'), '{ nope');
+});
+
+test('valid JSON that is not an object is preserved', () => {
+  const home = tmp();
+  const file = path.join(home, 'config.json');
+  for (const text of ['17', 'null', '[]']) {
+    fs.writeFileSync(file, text);
+    assert.equal(setup({ vault: home, force: false }, deps(home).deps), 1);
+    assert.equal(fs.readFileSync(file, 'utf8'), text);
+  }
+});
+
+test('a failed slim process stops before embedding', () => {
+  const home = tmp();
+  const d = deps(home, { failOn: 'slim-install.mjs' });
+  assert.equal(setup({ vault: home, force: false }, d.deps), 1);
+  assert.match(d.lines.at(-1) ?? '', /^FAIL\s+slim\s+boom/);
+  assert.deepEqual(d.runs, [['slim-install.mjs']]);
 });
 
 test('old node fails first', () => {
