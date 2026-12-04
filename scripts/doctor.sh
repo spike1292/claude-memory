@@ -62,7 +62,7 @@ ok()   { printf '  ok   %s\n' "$1"; }
 warn() { printf '  WARN %s\n     → %s\n' "$1" "$2"; warns=$((warns+1)); }
 fail() { printf '  FAIL %s\n     → %s\n' "$1" "$2"; fails=$((fails+1)); }
 
-echo "memory plugin: $ROOT"
+echo "memory install: $ROOT"
 echo "state:         $STATE"
 echo "vault:         $VAULT"
 echo
@@ -296,8 +296,10 @@ if [ ! -f "$(config_file)" ]; then
   warn "no config file at $(config_file)" \
        "running on defaults and env vars. Run /memory:install to write one."
 fi
-[ -f "$STATE/plugin-root" ] && ok "plugin-root breadcrumb written" \
-  || warn "no $STATE/plugin-root" "written by the SessionStart hook; /memory:* commands fall back to it when CLAUDE_PLUGIN_ROOT is unset or not this plugin. Start a new session."
+if [ -f "$ROOT/.claude-plugin/plugin.json" ]; then
+  [ -f "$STATE/plugin-root" ] && ok "plugin-root breadcrumb written" \
+    || warn "no $STATE/plugin-root" "written by the SessionStart hook; /memory:* commands fall back to it when CLAUDE_PLUGIN_ROOT is unset or not this plugin. Start a new session."
+fi
 
 # Claude Code's own auto memory loads MEMORY.md — the file this plugin's L1 index IS, via the
 # symlink — and keeps only what fits AUTO_MEMORY_CAP (no digits here: the cap lives in

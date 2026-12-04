@@ -2,6 +2,7 @@
 // The `claude-memory` command (npm bin). Usage: claude-memory --help
 import fs from 'node:fs';
 import path from 'node:path';
+import { constants } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import * as paths from '../hooks/lib/paths.mjs';
 import { resolve, versionWarning } from './lib/claude-memory.mjs';
@@ -16,13 +17,13 @@ const r = resolve(process.argv.slice(2), {
 });
 if ('print' in r) {
   (r.code ? process.stderr : process.stdout).write(r.print + '\n');
-  process.exit(r.code);
+  process.exitCode = r.code;
+} else {
+  const warn = versionWarning(paths.memoryHome(), version);
+  if (warn) process.stderr.write(warn + '\n');
+  const child = spawnSync(r.cmd, r.args, { stdio: 'inherit' });
+  if (child.error) {
+    process.stderr.write(`claude-memory: ${child.error.message}\n`);
+  }
+  process.exitCode = child.signal ? 128 + constants.signals[child.signal] : (child.status ?? 1);
 }
-const warn = versionWarning(paths.memoryHome(), version);
-if (warn) process.stderr.write(warn + '\n');
-const child = spawnSync(r.cmd, r.args, { stdio: 'inherit' });
-if (child.error) {
-  process.stderr.write(`claude-memory: ${child.error.message}\n`);
-  process.exit(1);
-}
-process.exit(child.status ?? 1);

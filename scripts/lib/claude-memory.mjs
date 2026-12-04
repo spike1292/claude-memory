@@ -71,14 +71,20 @@ function searchArgs(rest) {
   let json = false;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
+    if (a === '--') {
+      words.push(...rest.slice(i + 1));
+      break;
+    }
     if (a === '--json') json = true;
     else if (a === '-k' || a === '--slug' || a === '--vault') {
-      if (i + 1 >= rest.length) throw new Error(`search: ${a} needs a value`);
+      if (!rest[i + 1] || rest[i + 1].startsWith('-'))
+        throw new Error(`search: ${a} needs a value`);
       out.push(a, rest[++i]);
     } else words.push(a);
   }
-  if (!words.length) throw new Error('search needs a query');
-  return ['--query', words.join(' '), ...out, json ? '--json' : '--tsv'];
+  const query = words.join(' ');
+  if (!query.trim()) throw new Error('search needs a query');
+  return ['--query', query, ...out, json ? '--json' : '--tsv'];
 }
 
 /** @param {string} version */
@@ -105,9 +111,10 @@ export function resolve(argv, { scriptsDir, node, version }) {
   if (!name || name === '--help' || name === '-h' || name === 'help')
     return { print: help(version), code: 0 };
   if (name === '--version' || name === '-v') return { print: version, code: 0 };
+  if (!Object.hasOwn(COMMANDS, name))
+    return { print: `unknown command: ${name}\n\n${help(version)}`, code: 1 };
   const c = COMMANDS[name];
-  if (!c) return { print: `unknown command: ${name}\n\n${help(version)}`, code: 1 };
-  if (rest.includes('--help') || rest.includes('-h'))
+  if (rest.length === 1 && (rest[0] === '--help' || rest[0] === '-h'))
     return { print: `usage: claude-memory ${c.usage}\n\n${c.about}`, code: 0 };
   let args;
   try {
@@ -140,7 +147,12 @@ export function versionWarning(home, version) {
   } catch {
     return null;
   }
-  if (!plugin || plugin === version) return null;
+  if (
+    typeof plugin !== 'string' ||
+    !/^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(plugin) ||
+    plugin === version
+  )
+    return null;
   try {
     fs.mkdirSync(path.join(home, 'run'), { recursive: true });
     fs.closeSync(fs.openSync(path.join(home, 'run', `version-warned-${version}-${plugin}`), 'wx'));

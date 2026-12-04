@@ -12,7 +12,7 @@ what a user's setup depends on: config keys, command names, vault layout, and
 ### Added
 
 - **`memory_search` MCP tool.** `scripts/memory-mcp.mjs` is a read-only stdio MCP server with one tool that returns the hybrid `--query` ranking, one line per hit. The plugin registers it in Claude Code; Copilot CLI and Codex add it with one command (README, "From any MCP agent"). No more `$(cat ~/.claude-memory/plugin-root)` to search the vault.
-- **`claude-memory` CLI, on npm as `@spike1292/claude-memory`.** One command for every harness, cron job and terminal: `search`, `index`, `semantic`, `doctor`, `eval`, `prune`, `mark`, `merge`, `adopt`, `audit` and `mcp` run the existing scripts against the same `~/.claude-memory` state as the plugin. `search` prints one hit per line, `score<TAB>layer<TAB>path<TAB>snippet` (`memory-semantic.mjs --tsv`), or `--json`. It warns once when its version differs from the installed plugin's. Releases now publish to npm with trusted publishing (README, "From the command line").
+- **`claude-memory` CLI, on npm as `@spike1292/claude-memory`.** One command for every harness, cron job and terminal: `search`, `index`, `semantic`, `doctor`, `eval`, `prune`, `mark`, `merge`, `adopt`, `audit` and `mcp` run the existing scripts against the same `~/.claude-memory` state as the plugin. `search` prints one hit per line, `score<TAB>layer<TAB>path<TAB>snippet` (`memory-semantic.mjs --tsv`), or `--json`. It warns once when its version differs from the installed plugin's. After the GitHub release, a separate job publishes to npm with trusted publishing and can be retried if it fails.
 
 ## [0.13.1] - 2026-12-02
 

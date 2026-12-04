@@ -66,20 +66,44 @@ import { isManual } from './lib/memory-mark.mjs';
 // ---------------------------------------------------------------- setup
 
 const argv = process.argv.slice(2);
-const flag = (/** @type {string} */ n) => argv.includes(n);
-const val = (/** @type {string} */ n) => {
-  const i = argv.indexOf(n);
-  return i >= 0 ? argv[i + 1] : null;
-};
-const repo =
-  argv
-    .filter((a) => !a.startsWith('-'))
-    .find((a) => fs.existsSync(a) && fs.statSync(a).isDirectory()) || process.cwd();
+const valueFlags = new Set([
+  '--query',
+  '-q',
+  '--vault',
+  '--slug',
+  '-k',
+  '--min',
+  '--size',
+  '--top',
+  '--dupe-min',
+  '--truth',
+  '--bars',
+]);
+const flags = new Set();
+/** @type {Map<string, string>} */
+const values = new Map();
+const queries = [];
+let repo = '';
+for (let i = 0; i < argv.length; i++) {
+  const arg = argv[i];
+  if (valueFlags.has(arg)) {
+    const value = argv[++i];
+    if (value === undefined) {
+      console.error(`${arg} needs a value`);
+      process.exit(1);
+    }
+    if (arg === '--query' || arg === '-q') queries.push(value);
+    if (!values.has(arg)) values.set(arg, value);
+  } else if (arg.startsWith('-')) flags.add(arg);
+  else if (!repo && fs.existsSync(arg) && fs.statSync(arg).isDirectory()) repo = arg;
+}
+const flag = (/** @type {string} */ n) => flags.has(n);
+const val = (/** @type {string} */ n) => values.get(n);
 // --vault/--slug point this at a generated benchmark vault instead of the real one, which is how
 // a retrieval change gets scored against a FIXED note set. Explicit flags, not CLAUDE_VAULT: an
 // env override once sent a relocating hook at a throwaway path and cost 24 notes.
 const VAULT = val('--vault') || paths.vault();
-const SLUG = val('--slug') || paths.projectKey(repo);
+const SLUG = val('--slug') || paths.projectKey(repo || process.cwd());
 const DB_DIR = paths.stateDir('db');
 const DB_PATH = path.join(DB_DIR, `semantic-${SLUG}-${MODEL_KEY}.db`);
 
@@ -122,7 +146,7 @@ if (flag('--serve')) {
 // none. The server has no special relationship with its spawning project; that is the whole point.
 const readsNoDb = flag('--serve') || flag('--check-embedding');
 if (!readsNoDb && !flag('--index') && !fs.existsSync(DB_PATH)) {
-  console.log(`no index for ${SLUG} — run --index first`);
+  console.error(`no index for ${SLUG} — run --index first`);
   process.exit(1);
 }
 const db = readsNoDb ? null : new DatabaseSync(DB_PATH);
@@ -264,7 +288,7 @@ async function embed(texts) {
 // loadIndex() applies the same check per slug at request time and throws, keeping one stale index
 // to one failed request.
 if (modelChanged && !flag('--index') && !flag('--serve')) {
-  console.log(
+  console.error(
     `index was built with ${storedModel}, but ${MODEL} is configured — run --index to rebuild.`,
   );
   process.exit(1);
@@ -811,7 +835,6 @@ if (flag('--dupe-eval')) {
 
 // ---------------------------------------------------------------- query
 
-const queries = argv.filter((_a, i) => argv[i - 1] === '--query' || argv[i - 1] === '-q');
 if (!queries.length && !flag('--serve')) {
   console.log(
     'usage: --index | --query "question" [--query "..."] [-k 5] | --serve | --coverage | --dupes | --clusters | --propose | --cross-dupes',
@@ -855,7 +878,7 @@ function loadIndex(slug) {
     if (total && stored !== MODEL)
       throw new Error(`index for ${slug} was built with ${stored}, not ${MODEL} — run --index`);
     const rows = /** @type {ChunkRow[]} */ (
-      idb.prepare('SELECT note, layer, heading, text, vec FROM chunks').all()
+      idb.prepare('SELECT note, layer, heading, text, vec, file FROM chunks').all()
     );
     if (!rows.length) throw new Error('empty index — run --index first');
     return buildBundle(slug, dbPath, rows, {
@@ -1080,7 +1103,7 @@ if (flag('--serve')) {
   try {
     selfIndex = loadIndex(SLUG);
   } catch (e) {
-    console.log(/** @type {Error} */ (e).message);
+    console.error(/** @type {Error} */ (e).message);
     process.exit(1);
   }
   const qvecs = await embed(queries.map((q) => QUERY_PREFIX + q));
@@ -1104,7 +1127,7 @@ if (flag('--serve')) {
       return;
     }
     if (flag('--tsv')) {
-      for (const line of tsvLines(VAULT, SLUG, top)) console.log(line);
+      for (const line of tsvLines(top)) console.log(line);
       return;
     }
     console.log(`\n## ${q}`);

@@ -33,7 +33,7 @@ import { MODELS } from './models.mjs';
 // second import path for one implementation is a second thing to keep in step.
 import { CARD, lexTokens, bm25, SUPERSEDED_BY, SUPERSEDED_MARKER } from './lexical.mjs';
 
-/** @typedef {{ note: string, layer: string, heading: string, text: string }} ResultRow */
+/** @typedef {{ note: string, layer: string, heading: string, text: string, file?: string }} ResultRow */
 /** @typedef {ResultRow & { vec: Uint8Array }} ChunkRow */
 /** @typedef {ResultRow & { toks: string[] }} LexDoc */
 /** @typedef {{ r: ResultRow, s: number }} Scored */
@@ -181,6 +181,7 @@ export function buildLexDocs(rowsUsed, mode) {
       layer: r.layer,
       heading: r.heading,
       text: r.text,
+      file: r.file,
       toks: lexTokens(r.text),
     }));
   /** @type {Map<string, LexDoc>} */
@@ -189,6 +190,7 @@ export function buildLexDocs(rowsUsed, mode) {
     const cur = byNote.get(r.note) ?? {
       note: r.note,
       layer: r.layer,
+      file: r.file,
       heading: '(note)',
       text: '',
       toks: [],
@@ -546,23 +548,14 @@ export function vaultSources(vault, slug) {
   return out;
 }
 
-/**
- * One `score<TAB>layer<TAB>path<TAB>snippet` line per hit for `--tsv`; tabs and newlines in the
- * snippet are flattened so a line is always exactly one hit with four fields.
- *
- * @param {string} vault
- * @param {string} slug
- * @param {Scored[]} hits
- * @returns {string[]}
- */
-export function tsvLines(vault, slug, hits) {
-  const sources = vaultSources(vault, slug);
+/** @param {Scored[]} hits */
+export function tsvLines(hits) {
   return hits.map(({ r, s }) => {
-    const file =
-      sources
-        .filter((x) => x.layer === r.layer)
-        .map((x) => path.join(x.dir, r.note + '.md'))
-        .find((f) => fs.existsSync(f)) ?? r.note;
+    const file = (r.file ?? r.note)
+      .replace(/\\/g, '\\\\')
+      .replace(/\t/g, '\\t')
+      .replace(/\r/g, '\\r')
+      .replace(/\n/g, '\\n');
     const snippet = r.text.replace(/\s+/g, ' ').trim().slice(0, 160);
     return [s.toFixed(3), r.layer, file, snippet].join('\t');
   });

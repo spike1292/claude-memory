@@ -176,13 +176,13 @@ gh pr create --base main --head "$BRANCH" --title "chore(release): $V" \
   --body "Version bump to \`$V\` and changelog.
 
 **Merging this publishes the release.** \`.github/workflows/release.yml\` sees a version on
-\`main\` with no release yet, publishes \`@spike1292/claude-memory@$V\` to npm, creates the \`v$V\` tag
-and publishes the \`[$V]\` section of CHANGELOG.md as the notes. Nothing to tag by hand."
+\`main\` with no release yet, creates the \`v$V\` tag
+and publishes the \`[$V]\` section of CHANGELOG.md as the notes. The npm job then checks and publishes \`@spike1292/claude-memory@$V\` independently."
 
 cat <<EOF
 
-Prepared $V. Merging the PR publishes it — release.yml publishes the npm package,
-creates the v$V tag and publishes the [$V] section of CHANGELOG.md as the release notes.
+Prepared $V. Merging the PR creates the v$V tag and publishes the [$V] changelog section.
+The npm job runs after the GitHub release and can be retried on its own.
 
 Nothing else to run.
 EOF

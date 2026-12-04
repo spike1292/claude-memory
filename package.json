@@ -13,10 +13,16 @@
     "claude-memory": "scripts/claude-memory.mjs"
   },
   "files": [
-    "hooks/",
-    "scripts/",
-    "stubs/",
-    "!**/*.test.mjs"
+    "hooks/**/*.mjs",
+    "hooks/**/*.sh",
+    "hooks/hooks.json",
+    "scripts/**/*.mjs",
+    "scripts/**/*.sh",
+    "stubs/*/index.mjs",
+    "stubs/*/package.json",
+    "!**/*.test.mjs",
+    "!scripts/{,lib/}{bench-hooks,prose-guard,review-prompt}.mjs",
+    "!scripts/release.sh"
   ],
   "publishConfig": {
     "access": "public"

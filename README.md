@@ -293,14 +293,15 @@ stderr, once, when its version differs from the installed plugin's.
 
 `search` prints one hit per line, `score<TAB>layer<TAB>note path<TAB>snippet`, with no banner, so
 it is cheap in tokens and works with `cut`, `grep` and `awk`. `--json` gives one JSON object per
-query instead. The slug comes from the current directory's git remote; `--slug` overrides it.
+query instead. TSV paths escape backslashes, tabs, carriage returns and line feeds as
+`\\`, `\t`, `\r` and `\n`. The slug comes from the current directory's git remote; `--slug` overrides it.
 
 | command | runs |
 | --- | --- |
 | `search <query...>` | hybrid search (`memory-semantic.mjs --query`) |
 | `index [dir] [--rebuild]` | build or refresh this project's index |
 | `semantic <flags>` | `memory-semantic.mjs` as is: `--coverage`, `--dupes`, `--clusters`, … |
-| `doctor` | `/memory:doctor` |
+| `doctor` | Run the same checks as `/memory:doctor` against the CLI install. `--hooks` reads shared plugin logs. |
 | `eval`, `prune`, `mark`, `merge`, `adopt`, `audit` | the scripts behind the matching `/memory:` commands |
 | `mcp` | the stdio MCP server above |
 
@@ -309,9 +310,8 @@ in its instructions: *"To recall project knowledge, run `claude-memory search "<
 the files in the third column."* Write the query in the words the answer would use; the keyword
 arm does not know synonyms.
 
-npm 11 asks before it runs install scripts. Allow this package's `postinstall`
-(`npm i -g --allow-scripts=@spike1292/claude-memory,onnxruntime-node …`): it removes ~320 MB of
-binaries for other platforms. Without it everything still works, only larger.
+The package's `postinstall` prunes unused binaries from its global install. If npm enforces an
+install-script allowlist, use the package names listed in its diagnostic to allow the scripts.
 
 Measured on a real 3,400-chunk vault with `bge-m3`, against author-written paraphrases that share
 no distinctive term with the target note:

@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { COMMANDS, resolve, versionWarning } from './claude-memory.mjs';
 import { tsvLines } from './memory-semantic.mjs';
@@ -45,8 +45,10 @@ test('search with no query is a usage error, not a spawn', () => {
 
 test('search with a trailing flag and no value is a usage error', () => {
   for (const f of ['-k', '--slug', '--vault']) {
-    const r = resolve(['search', 'q', f], env);
-    assert.ok('print' in r && r.code === 1 && r.print.includes(`${f} needs a value`), f);
+    for (const tail of [[], ['--json']]) {
+      const r = resolve(['search', 'q', f, ...tail], env);
+      assert.ok('print' in r && r.code === 1 && r.print.includes(`${f} needs a value`), f);
+    }
   }
 });
 
@@ -66,8 +68,10 @@ test('--help lists every command; <cmd> --help prints its usage; unknown fails',
   for (const k of Object.keys(COMMANDS)) assert.match(top.print, new RegExp(`^  ${k} `, 'm'));
   const sub = resolve(['merge', '--help'], env);
   assert.ok('print' in sub && sub.code === 0 && sub.print.startsWith('usage: claude-memory merge'));
-  const bad = resolve(['nope'], env);
-  assert.ok('print' in bad && bad.code === 1 && /unknown command: nope/.test(bad.print));
+  for (const name of ['nope', 'constructor', '__proto__']) {
+    const bad = resolve([name], env);
+    assert.ok('print' in bad && bad.code === 1 && bad.print.includes(`unknown command: ${name}`));
+  }
 });
 
 test('the entry prints help without touching state', () => {
@@ -96,26 +100,53 @@ test('versionWarning fires once per version pair and never when they match', () 
       /CLI is 1\.1\.0, installed plugin is 1\.0\.0/,
     );
     assert.equal(versionWarning(home, '1.1.0'), null, 'second call is silent');
+    fs.writeFileSync(path.join(root, 'package.json'), '{"version":{"toString":null}}');
+    assert.equal(versionWarning(home, '1.2.0'), null, 'invalid version is ignored');
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
 
-test('tsvLines: four tab-separated fields per hit, path resolved, snippet flattened', () => {
-  const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-tsv-'));
+test('search treats a mode flag as query text and passes through the child failure', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-search-'));
   try {
-    const dir = path.join(vault, 'Insights', 's', 'Mistakes');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'a.md'), '');
-    const lines = tsvLines(vault, 's', [
-      { r: { note: 'a', layer: 'Mistakes', heading: 'h', text: 'one\ttwo\nthree  ' }, s: 0.51234 },
-      { r: { note: 'gone', layer: 'Memory', heading: 'h', text: 'x' }, s: 0.1 },
-    ]);
-    assert.deepEqual(lines, [
-      ['0.512', 'Mistakes', path.join(dir, 'a.md'), 'one two three'].join('\t'),
-      ['0.100', 'Memory', 'gone', 'x'].join('\t'),
-    ]);
+    const child = spawnSync(
+      process.execPath,
+      [
+        path.join(scriptsDir, 'claude-memory.mjs'),
+        'search',
+        '--slug',
+        'synthetic',
+        '--',
+        '--index',
+      ],
+      { encoding: 'utf8', env: { ...process.env, CLAUDE_MEMORY_HOME: home, CLAUDE_VAULT: home } },
+    );
+    assert.equal(child.status, 1, child.stderr);
+    assert.equal(child.stdout, '');
+    assert.match(child.stderr, /no index for synthetic/);
+    assert.deepEqual(fs.readdirSync(path.join(home, 'db')), []);
   } finally {
-    fs.rmSync(vault, { recursive: true, force: true });
+    fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('tsvLines uses the indexed path and escapes field and row delimiters', () => {
+  const lines = tsvLines([
+    {
+      r: {
+        note: 'a',
+        layer: 'Mistakes',
+        heading: 'h',
+        text: 'one\ttwo\r\nthree  ',
+        file: '/custom/a\tb\r\nc\\d.md',
+      },
+      s: 0.51234,
+    },
+    { r: { note: 'gone', layer: 'Memory', heading: 'h', text: 'x' }, s: 0.1 },
+  ]);
+  assert.deepEqual(lines, [
+    ['0.512', 'Mistakes', '/custom/a\\tb\\r\\nc\\\\d.md', 'one two three'].join('\t'),
+    ['0.100', 'Memory', 'gone', 'x'].join('\t'),
+  ]);
 });
