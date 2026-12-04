@@ -1,0 +1,83 @@
+.agents/plugins/marketplace.json
+  s_29d465a3614d03::t_c31f1e7255334d 1-12
+.codex-plugin/plugin.json
+  s_29d465a3614d03::t_66799e73720fdc 1-15
+CHANGELOG.md
+  s_29d465a3614d03::t_3de3c37bf0dbdc 16-52
+CLAUDE.md
+  s_29d465a3614d03::t_eddd9482bfd089 267-268,271-272
+README.md
+  s_29d465a3614d03::t_3bce006313b726 38-74,118,135,300
+docs/architecture.md
+  s_29d465a3614d03::t_1e3e2b47209fe7 135-145,162-164,208-209
+docs/usage.md
+  s_29d465a3614d03::t_996a9a1a48917e 58-113
+hooks/hooks.json
+  s_29d465a3614d03::t_1741520dcecba4 8
+hooks/lib/distill-session.mjs
+  s_29d465a3614d03::t_011d25c97a7d3a 47,445-517,536-543,742-743,769-788,830-834
+hooks/lib/distill-session.test.mjs
+  s_29d465a3614d03::t_7d9a57761841f1 32,248-283,399-421
+hooks/lib/hook-io.mjs
+  s_29d465a3614d03::t_ef9f8294cf768c 25,52-55,61-69,72-78,83-90,703-705,712
+hooks/lib/hook-io.test.mjs
+  s_29d465a3614d03::t_61b8c577417b32 60-86
+hooks/lib/memory-recall.mjs
+  s_29d465a3614d03::t_584aea97dd7bcf 36-37,105-106
+hooks/lib/memory-recall.test.mjs
+  s_29d465a3614d03::t_f02f646d507dde 385
+hooks/lib/omp.mjs
+  s_29d465a3614d03::t_89b3fa1332a248 1-103
+hooks/lib/omp.test.mjs
+  s_29d465a3614d03::t_224bc6ca395b2d 1-172
+hooks/lib/opencode.mjs
+  s_29d465a3614d03::t_42cec4a5191266 1-231
+hooks/lib/opencode.test.mjs
+  s_29d465a3614d03::t_b7f56de4ee92fe 1-232
+hooks/lib/paths.mjs
+  s_29d465a3614d03::t_55bc800bc89bef 39,124-135
+hooks/lib/validate-note.mjs
+  s_29d465a3614d03::t_3b6b156725ecdd 204-218
+hooks/lib/validate-note.test.mjs
+  s_29d465a3614d03::t_a1377c1e7f3742 7-14,164-177
+hooks/memory-recall.mjs
+  s_29d465a3614d03::t_e6d257f73a1ba4 45-52,165-167,174-176,199-202,232
+hooks/memory-recall.test.mjs
+  s_29d465a3614d03::t_bdb8f4a8c536c3 130-131,161-165,192-193,242-302
+hooks/session-context.mjs
+  s_29d465a3614d03::t_3bd6f8d9c0e01f 3-5,7,9
+hooks/session-context.test.mjs
+  s_29d465a3614d03::t_96c33869a17f06 22-51
+hooks/validate-note.mjs
+  s_29d465a3614d03::t_d2f0b856532b26 6-7,15-16,22-23,25-34
+omp/index.js
+  s_29d465a3614d03::t_9312d2db752c05 1
+opencode/index.js
+  s_29d465a3614d03::t_a30074737e4d32 1
+package.json
+  s_29d465a3614d03::t_240ddebf55e460 19-20,38-42
+scripts/lib/lexical.mjs
+  s_29d465a3614d03::t_c96b172bfacc1b 46-50,60-68,70-73
+scripts/lib/memory-semantic.mjs
+  s_29d465a3614d03::t_0e7887eed8b977 36,185-186,198-199,600-644
+scripts/lib/memory-semantic.test.mjs
+  s_29d465a3614d03::t_9eea08cb624421 31,1304-1318,1357-1414
+scripts/memory-semantic.mjs
+  s_29d465a3614d03::t_f0bf7163ac0d1a 56-57,149-153,846,887,904-932,997-1006,1061-1063,1070-1071,1151,1167-1168,1184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3743fdaad7c7d274063c65a63b6bd98047fae12e",
+  "prompts": {},
+  "sessions": {
+    "s_29d465a3614d03": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5053277d-cb04-40f3-8020-e5e6f5e12cf0",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
