@@ -1,0 +1,19 @@
+commands/install.md
+  s_9ab2cf4b3e73c5::t_673a6b4a7c8280 74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "41df69920473eea4d880268c3e25d3b1aca2c65b",
+  "prompts": {},
+  "sessions": {
+    "s_9ab2cf4b3e73c5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a240b2-a26c-7210-8bb1-db604907671f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
