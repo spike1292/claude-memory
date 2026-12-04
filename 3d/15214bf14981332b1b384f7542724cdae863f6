@@ -1,0 +1,45 @@
+.github/workflows/release.yml
+  s_32bd380e445a2a::t_d556bac55a629d 22-25,75-77,79-95,102,104
+CHANGELOG.md
+  s_32bd380e445a2a::t_5a17225bfbc3f1 15
+README.md
+  s_32bd380e445a2a::t_ea9243656339f8 296-297,304,313-314
+docs/ci-and-releases.md
+  s_32bd380e445a2a::t_fbd545b77569ad 129-135
+package.json
+  s_32bd380e445a2a::t_94efb4a56c178d 16-25
+scripts/claude-memory.mjs
+  s_32bd380e445a2a::t_ea7ee315841721 5,20-28
+scripts/doctor.sh
+  s_32bd380e445a2a::t_58b3cc38e6115f 65,299-302
+scripts/lib/claude-memory.mjs
+  s_32bd380e445a2a::t_db5ad76f87bc80 74-77,80-81,85-87,114-115,117,150-155
+scripts/lib/claude-memory.test.mjs
+  s_32bd380e445a2a::t_f0c42aa4fcfe16 6,48-51,71-74,103-104,110-111,113-128,130,133-152
+scripts/lib/memory-audit-checks.test.mjs
+  s_32bd380e445a2a::t_92f6b03dff1955 286-289
+scripts/lib/memory-semantic.mjs
+  s_32bd380e445a2a::t_b0e22b1f8665ff 36,184,193,551-552,554-558
+scripts/lib/memory-semantic.test.mjs
+  s_32bd380e445a2a::t_119a8724c0d0e4 1318-1319,1330
+scripts/release.sh
+  s_32bd380e445a2a::t_8e144ae58425b3 179-180,184-185
+scripts/memory-semantic.mjs
+  s_32bd380e445a2a::t_f8df949326816f 69-101,106,149,291,881,1106,1130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d15214bf14981332b1b384f7542724cdae863f6",
+  "prompts": {},
+  "sessions": {
+    "s_32bd380e445a2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2407f-461f-7fd1-8ffd-3602e36b9f1c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
