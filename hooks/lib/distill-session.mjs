@@ -25,6 +25,7 @@ import * as paths from './paths.mjs';
 // scripts/lib/memory-semantic.mjs, which process.exit()s at module scope on an unknown model
 // and is therefore reached only through an await import() inside a function.
 import { isManual } from '../../scripts/lib/memory-mark.mjs';
+import { REDACTED, redactDeep, redactSecrets } from './redact-secrets.mjs';
 import {
   COST_EVENT,
   appendJsonl,
@@ -527,8 +528,26 @@ export function ompMessage(m) {
  * @returns {string}
  */
 export function transcriptToText(file) {
+  return flattenTranscript(file).text;
+}
+
+/**
+ * transcriptToText(), with the number of credentials it redacted.
+ *
+ * @param {string} file
+ * @returns {{ text: string, redacted: number }}
+ */
+export function flattenTranscript(file) {
   /** @type {string[]} */
   const out = [];
+  let redacted = 0;
+  // Redacted before the clamp: a token cut in half no longer matches its prefix pattern.
+  /** @param {string} s @param {number} [max] */
+  const push = (s, max) => {
+    const r = redactSecrets(s);
+    redacted += r.count;
+    out.push(r.text.slice(0, max));
+  };
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     const t = line.trim();
     if (!t) continue;
@@ -549,12 +568,12 @@ export function transcriptToText(file) {
     const role = msg.role || obj.type || '';
     const content = msg.content;
     if (typeof content === 'string') {
-      out.push(`[${role}] ${content}`);
+      push(`[${role}] ${content}`);
     } else if (Array.isArray(content)) {
       for (const block of content) {
         if (!block || typeof block !== 'object') continue;
-        if (block.type === 'text') out.push(`[${role}] ${block.text ?? ''}`);
-        else if (block.type === 'tool_use') out.push(`[${role}:tool] ${block.name ?? ''}`);
+        if (block.type === 'text') push(`[${role}] ${block.text ?? ''}`);
+        else if (block.type === 'tool_use') push(`[${role}:tool] ${block.name ?? ''}`);
         else if (block.type === 'tool_result') {
           let r = block.content ?? '';
           if (Array.isArray(r))
@@ -562,14 +581,14 @@ export function transcriptToText(file) {
               .filter((b) => b && typeof b === 'object')
               .map((b) => b.text ?? '')
               .join(' ');
-          out.push(`[tool_result] ${String(r).slice(0, 400)}`);
+          push(`[tool_result] ${String(r)}`, '[tool_result] '.length + 400);
         }
       }
     }
   }
   // Privacy guard: never distill anything the user wrapped in <private>…</private>.
-  const text = out.join('\n').replace(/<private>.*?<\/private>/gis, '[REDACTED]');
-  return text.slice(-MAX_CHARS);
+  const text = out.join('\n').replace(/<private>.*?<\/private>/gis, REDACTED);
+  return { text: text.slice(-MAX_CHARS), redacted };
 }
 
 /** Local calendar date, matching Python's date.today(). toISOString() would be UTC and would
@@ -1330,7 +1349,7 @@ function refreshOwnIndex(cwd, slug) {
  * @param {string} transcript
  * @param {string} cwd
  * @param {string} [key] resolved by the gate while `cwd` still existed; absent from an older gate
- * @returns {Promise<{ written: number, merged: number, declined: number, arms: Arms, scores: number[], judge: Record<string, number>, slug: string } | null>}
+ * @returns {Promise<{ written: number, merged: number, declined: number, arms: Arms, scores: number[], judge: Record<string, number>, slug: string, redacted: number } | null>}
  */
 export async function distill(transcript, cwd, key) {
   // Both checked before anything is read or written: a write whose scope can't be resolved must
@@ -1351,9 +1370,10 @@ export async function distill(transcript, cwd, key) {
   }
   slug = paths.requireProjectKey(slug, VAULT);
   if (!fs.existsSync(transcript) || !fs.statSync(transcript).isFile()) return null;
-  const convo = transcriptToText(transcript);
+  const { text: convo, redacted: inTranscript } = flattenTranscript(transcript);
   if (convo.length < 200) return null;
-  const insights = runExtractor(convo, cwd, resolved);
+  // The last line of defence: a model can reconstruct a secret the transcript no longer holds.
+  const { value: insights, count: inAnswer } = redactDeep(runExtractor(convo, cwd, resolved));
   const { written, merged, declined, arms, scores, notes, judge } = await writeNotes(
     insights,
     slug,
@@ -1363,7 +1383,16 @@ export async function distill(transcript, cwd, key) {
   autoCommit(notes, merged, slug);
   // Unconditionally: Memory/Logs can change without new Insights (e.g. /remember, manual edits).
   refreshOwnIndex(cwd, slug);
-  return { written, merged, declined, arms, scores, judge, slug };
+  return {
+    written,
+    merged,
+    declined,
+    arms,
+    scores,
+    judge,
+    slug,
+    redacted: inTranscript + inAnswer,
+  };
 }
 
 // ---------------------------------------------------------------- gate (SessionEnd + Stop)

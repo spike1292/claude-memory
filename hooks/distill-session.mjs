@@ -29,7 +29,11 @@ if (argv.length >= 2) {
       outcome,
       reason,
       // appendJsonl() would re-derive the slug from argv[1], which may be gone (#138).
-      extra: { ...(argv[2] ? { slug: argv[2] } : {}), ...(r ? reconcileFields(r) : {}) },
+      extra: {
+        ...(argv[2] ? { slug: argv[2] } : {}),
+        ...(r ? reconcileFields(r) : {}),
+        ...(r?.redacted ? { redacted: r.redacted } : {}),
+      },
     }),
   );
   try {
