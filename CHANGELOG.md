@@ -9,8 +9,13 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ## [Unreleased]
 
+### Added
+
+- **The distiller redacts credentials.** Well-known token shapes (`sk-`/`sk-ant-`, `ghp_`, `gho_`, `github_pat_`, `glpat-`, `AKIA…`, `xox[abpr]-`, PEM private key blocks, JWTs) become `[REDACTED]` in the flattened transcript, so neither the extract prompt, its `distill-<date>.jsonl` record nor the model sees them, and again in the model's answer before any note is written or folded. Prefixes only: commit SHAs and hashes are kept. The worker's `hooks-<date>.jsonl` line carries `redacted: n` when anything was redacted (#223).
+
 ### Changed
 
+- **A `reverses` verdict updates the existing note in place.** The distiller no longer writes a second note with `Supersedes a claim in [[…]]`. It marks the old sentence `(superseded <date> by [[note#Update <date>]])` and appends the new claim to the same note under `## Update <date>`. Most production `reverses` verdicts were restatements or refinements ([docs/decisions/2026-10-10-reversal-judge.md](docs/decisions/2026-10-10-reversal-judge.md) has the count), and each one left a duplicate pair for `/memory:prune` to fold. A wrong label now costs one dated section. `memory-merge` still strips the old back-link line from notes that already have it (#221).
 - SessionStart context and `/memory:*` commands tell the agent to run `claude-memory search` / `semantic` when the CLI is on PATH, instead of the version-pinned `memory-semantic.mjs` path; without the CLI the text is unchanged.
 
 ## [0.14.0] - 2026-12-04

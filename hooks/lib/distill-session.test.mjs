@@ -36,6 +36,7 @@ import {
 } from './distill-session.mjs';
 import { COST_EVENT } from './hook-io.mjs';
 import { hasConfidence } from '../../scripts/lib/memory-audit-checks.mjs';
+import { SECRETS } from './redact-secrets.fixtures.mjs';
 // Git with user and system config neutralised. Both helpers below resolve a remote URL that the
 // assertions compare exactly, so a developer with a global `[url] insteadOf` rewrite would see a
 // different remote than the test expects and fail on a machine setting rather than on the code.
@@ -839,6 +840,7 @@ test('the distill WORKER really writes its own line, outcome and reason and all'
     'no index, so the slug arm decided all three',
   );
   assert.strictEqual(rec.scores, undefined, 'no embedding answer, no score');
+  assert.ok(!('redacted' in rec), 'nothing redacted, no field — never 0');
   // The duration has to be the WORK. A gate decides in ~40 ms; this process did the distillation.
   assert.ok(rec.ms > 0);
 });
@@ -1705,7 +1707,7 @@ test('markSuperseded marks the sentence holding a verified quote, and nothing el
   );
 });
 
-test('a reversal the judge proves becomes a new note that supersedes the old claim', async (t) => {
+test('a reversal the judge proves updates the old note in place, marking the old claim', async (t) => {
   const slug = projectKey(process.cwd());
   const oldName = '2026-01-01-cache-ttl-is-five-minutes';
   const oldText =
@@ -1759,19 +1761,17 @@ test('a reversal the judge proves becomes a new note that supersedes the old cla
   assert.deepStrictEqual(records.map((r) => r.prompt).sort(), stdins.sort());
   assert.match(records[1].output, /"reverses"/);
   assert.strictEqual(records[1].usd, 0.01);
-  assert.strictEqual(proved.notes.length, 2, 'the reversal is its own note');
-  const [fresh] = fs.readdirSync(proved.dir).filter((f) => !f.startsWith('2026-01-01'));
-  assert.match(
+  assert.strictEqual(proved.notes.length, 1, 'no second file');
+  const day = /** @type {RegExpMatchArray} */ (
+    proved.old.match(/superseded (\d{4}-\d{2}-\d{2})/)
+  )[1];
+  assert.ok(
+    proved.old.includes(`five minutes. (superseded ${day} by [[${oldName}#Update ${day}]]) Keys`),
     proved.old,
-    new RegExp(
-      `five minutes\\. \\(superseded \\d{4}-\\d{2}-\\d{2} by \\[\\[${fresh.slice(0, -3)}\\]\\]\\) Keys`,
-    ),
   );
+  assert.match(proved.old, new RegExp(`\\n## Update ${day}\\n[\\s\\S]*now ten minutes`));
   assert.ok(!proved.old.includes('Also seen'), 'not filed as corroboration');
-  assert.match(
-    fs.readFileSync(path.join(proved.dir, fresh), 'utf8'),
-    new RegExp(`\\[\\[${oldName}\\]\\]`),
-  );
+  assert.ok(!proved.old.includes('Supersedes a claim'), 'no back-link line');
   assert.deepStrictEqual(proved.worker.judge, { reverses: 1 });
   assert.strictEqual(proved.worker.judgeUsd, undefined, 'the cost is on its own line');
   assert.strictEqual(proved.judges.length, 1);
@@ -1800,27 +1800,23 @@ test('a reversal the judge proves becomes a new note that supersedes the old cla
   assert.match(out, /per call \(÷1 run\(s\) with a judge call\)\s+5\s+-\s+-\s+2\s+0\.0100/);
   assert.match(out, /1 invocations/);
 
-  // The round trip: both notes as written, through the shipped chunker, index and ranking.
-  const { chunkNote, buildBundle, searchIn, DIM } = await import(
-    '../../scripts/lib/memory-semantic.mjs'
-  );
+  // The round trip: the note as written, through the shipped chunker and index. The old claim's
+  // section is demoted and the new claim's section is not.
+  const { chunkNote, buildBundle, DIM } = await import('../../scripts/lib/memory-semantic.mjs');
   const vec = new Float32Array(DIM);
   vec[0] = 1;
-  const rows = [oldName, fresh.slice(0, -3)].flatMap((note) =>
-    chunkNote(note, fs.readFileSync(path.join(proved.dir, `${note}.md`), 'utf8')).map(
-      (/** @type {any} */ c) => ({
-        ...c,
-        note,
-        layer: 'Insights',
-        vec: new Uint8Array(vec.buffer.slice(0)),
-      }),
-    ),
-  );
+  const rows = chunkNote(oldName, proved.old).map((/** @type {any} */ c) => ({
+    ...c,
+    note: oldName,
+    layer: 'Insights',
+    vec: new Uint8Array(vec.buffer.slice(0)),
+  }));
   const index = buildBundle('p', '/d', rows, { lexMode: 'chunk', dim: DIM });
-  assert.deepStrictEqual(
-    searchIn(index, 'cache ttl minutes', vec, 2).map((/** @type {any} */ x) => x.r.note),
-    [fresh.slice(0, -3), oldName],
-  );
+  const demoted = (/** @type {string} */ h) =>
+    rows.filter((r) => r.heading === h).map((r) => index.superseded?.has(r));
+  assert.deepStrictEqual(demoted('Cache TTL is five minutes'), [true]);
+  assert.deepStrictEqual(demoted('(card)'), [true], 'the card carries the note’s marker');
+  assert.deepStrictEqual(demoted(`Update ${day}`), [false]);
 
   const unproved = run(envelope('{"0":{"v":"reverses","old":"the cache TTL is one hour"}}'));
   assert.strictEqual(unproved.notes.length, 1, 'an unverified quote merges as today');
@@ -1931,5 +1927,88 @@ test('a returned confidence reaches the note as a line the audit accepts; anythi
       `${title}: frontmatter keys`,
     );
     if (want) assert.match(front, /^confidence: high$/m);
+  }
+});
+
+test('no credential in the transcript survives into the prompt, its record, or the note', (t) => {
+  const root = withStubClaude(
+    '#!/bin/sh\n' + `exec "${process.execPath}" "$(dirname "$0")/../echo.mjs"\n`,
+  );
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  // The extractor echoes its whole stdin back as a note: what the model could copy, it does.
+  fs.writeFileSync(
+    path.join(root, 'echo.mjs'),
+    "import fs from 'node:fs';\nconst input = fs.readFileSync(0, 'utf8');\n" +
+      'process.stdout.write(JSON.stringify({ patterns: [{ title: "Echoed transcript", description: input }], mistakes: [], decisions: [] }));\n',
+  );
+  const { ghp, ...inMessages } = SECRETS;
+  fs.writeFileSync(
+    path.join(root, 't.jsonl'),
+    [
+      ...Object.values(inMessages).map((s) =>
+        JSON.stringify({ type: 'user', message: { role: 'user', content: `use ${s} here` } }),
+      ),
+      JSON.stringify({
+        type: 'user',
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', content: `${'x'.repeat(380)} token=${ghp} trailing` }],
+        },
+      }),
+      ...Array.from({ length: 20 }, (_, i) =>
+        JSON.stringify({ type: 'user', message: { role: 'user', content: `filler ${i}` } }),
+      ),
+    ].join('\n') + '\n',
+  );
+  const { lines, notes } = runWorker(root);
+  assert.strictEqual(notes.length, 1);
+  const note = fs.readFileSync(path.join(root, 'vault', String(notes[0])), 'utf8');
+  const logDir = path.join(root, 'state', 'logs');
+  const [rec] = fs.readdirSync(logDir).filter((f) => f.startsWith('distill-'));
+  const prompt = JSON.parse(fs.readFileSync(path.join(logDir, rec), 'utf8').split('\n')[0]).prompt;
+  assert.match(note, /use \[REDACTED\] here/);
+  for (const [name, s] of Object.entries(SECRETS)) {
+    assert.ok(!note.includes(s), `${name}: not in the written note`);
+    assert.ok(!prompt.includes(s), `${name}: not in the recorded prompt`);
+    // A token cut by the tool_result clamp must not leave a tail behind either.
+    assert.ok(!note.includes(s.slice(0, 12)), `${name}: no prefix in the note`);
+  }
+  const worker = lines.find((l) => l.event === 'worker');
+  assert.strictEqual(worker?.redacted, Object.keys(SECRETS).length);
+});
+
+test("a credential in the model's answer is redacted on the new-note and the fold path", (t) => {
+  const slug = projectKey(process.cwd());
+  const answer = JSON.stringify({
+    patterns: [{ title: 'Cache TTL is ten minutes', description: `Set via ${SECRETS.aws}.` }],
+    mistakes: [],
+    decisions: [],
+  });
+  /** @param {boolean} fold */
+  const run = (fold) => {
+    const root = withStubClaude(
+      '#!/bin/sh\nin=$(cat)\ncase "$in" in\n"Each item pairs"*) exit 1 ;;\n' +
+        `*) printf '%s' '${answer}' ;;\nesac\n`,
+    );
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const dir = path.join(root, 'vault', 'Insights', slug, 'Patterns');
+    fs.mkdirSync(dir, { recursive: true });
+    const old = path.join(dir, '2026-01-01-cache-ttl-is-five-minutes.md');
+    if (fold)
+      fs.writeFileSync(
+        old,
+        '---\ntitle: "Cache TTL is five minutes"\n---\n\n## Cache TTL\n\nFive.\n',
+      );
+    const { lines, notes } = runWorker(root);
+    const texts = notes.map((n) => fs.readFileSync(path.join(root, 'vault', String(n)), 'utf8'));
+    return { texts, worker: lines.find((l) => l.event === 'worker') };
+  };
+  for (const fold of [false, true]) {
+    const { texts, worker } = run(fold);
+    assert.strictEqual(texts.length, 1, `fold=${fold}`);
+    if (fold) assert.match(texts[0], /\*\*Also seen/);
+    assert.ok(!texts[0].includes(SECRETS.aws), `fold=${fold}: secret gone`);
+    assert.match(texts[0], /Set via \[REDACTED\]\./, `fold=${fold}`);
+    assert.strictEqual(worker?.redacted, 1, `fold=${fold}`);
   }
 });

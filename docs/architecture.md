@@ -326,8 +326,9 @@ SessionEnd AND Stop  ──▶ hooks/distill-session.mjs   ONE FILE, TWO MODES
                                    │     token overlap >= 0.40 -> reconcile() instead of
                                    │     a new file.  A FALSE MERGE DELETES A LESSON.
                                    ├─ runJudge(): ONE more haiku call over the run's merge
-                                   │     pairs; a proved reversal becomes a new note and the
-                                   │     old claim gets (superseded <date> by [[new]]) (#156)
+                                   │     pairs; a proved reversal marks the old claim
+                                   │     (superseded <date> by [[note#Update <date>]]) and
+                                   │     appends the new one to the same note (#156, #221)
                                    └─ refreshOwnIndex(): memory-semantic.mjs --index
                                         (600 s) — the dupe check reads that one
 

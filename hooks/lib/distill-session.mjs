@@ -25,6 +25,7 @@ import * as paths from './paths.mjs';
 // scripts/lib/memory-semantic.mjs, which process.exit()s at module scope on an unknown model
 // and is therefore reached only through an await import() inside a function.
 import { isManual } from '../../scripts/lib/memory-mark.mjs';
+import { REDACTED, redactDeep, redactSecrets } from './redact-secrets.mjs';
 import {
   COST_EVENT,
   appendJsonl,
@@ -236,29 +237,34 @@ export function findNearDuplicate(dir, sl) {
  * @returns {void}
  */
 export function reconcile(file, title, body, aliasLine, today) {
-  let text = fs.readFileSync(file, 'utf8');
-  if (aliasLine) {
-    const m = text.match(/^_Also asked as: (.+)_\s*$/m);
-    if (m) {
-      const have = new Set(m[1].split(',').map((a) => a.trim().toLowerCase().replace(/\.+$/, '')));
-      const add = aliasLine
-        .split(',')
-        .map((a) => a.trim())
-        .filter((a) => a && !have.has(a.toLowerCase().replace(/\.+$/, '')));
-      if (add.length) {
-        const merged = `_Also asked as: ${m[1].replace(/\.+$/, '')}, ${add.join(', ')}._`;
-        const at = /** @type {number} */ (m.index);
-        text = text.slice(0, at) + merged + text.slice(at + m[0].length);
-      }
-    } else {
-      text = `${text.replace(/\s+$/, '')}\n\n_Also asked as: ${aliasLine}._\n`;
-    }
-  }
+  let text = mergeAliases(fs.readFileSync(file, 'utf8'), aliasLine);
   const gist = body.replace(/^#.*$/gm, '').replace(/\s+/g, ' ').trim();
   if (gist && !text.includes(`**Also seen ${today}`)) {
     text = `${text.replace(/\s+$/, '')}\n\n**Also seen ${today} (${title}):** ${gist.slice(0, 400)}\n`;
   }
   fs.writeFileSync(file, text);
+}
+
+/**
+ * `text` with `aliasLine`'s aliases folded into its `_Also asked as:` line, or that line appended.
+ *
+ * @param {string} text
+ * @param {string} aliasLine
+ * @returns {string}
+ */
+function mergeAliases(text, aliasLine) {
+  if (!aliasLine) return text;
+  const m = text.match(/^_Also asked as: (.+)_\s*$/m);
+  if (!m) return `${text.replace(/\s+$/, '')}\n\n_Also asked as: ${aliasLine}._\n`;
+  const have = new Set(m[1].split(',').map((a) => a.trim().toLowerCase().replace(/\.+$/, '')));
+  const add = aliasLine
+    .split(',')
+    .map((a) => a.trim())
+    .filter((a) => a && !have.has(a.toLowerCase().replace(/\.+$/, '')));
+  if (!add.length) return text;
+  const merged = `_Also asked as: ${m[1].replace(/\.+$/, '')}, ${add.join(', ')}._`;
+  const at = /** @type {number} */ (m.index);
+  return text.slice(0, at) + merged + text.slice(at + m[0].length);
 }
 
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n/;
@@ -522,8 +528,26 @@ export function ompMessage(m) {
  * @returns {string}
  */
 export function transcriptToText(file) {
+  return flattenTranscript(file).text;
+}
+
+/**
+ * transcriptToText(), with the number of credentials it redacted.
+ *
+ * @param {string} file
+ * @returns {{ text: string, redacted: number }}
+ */
+export function flattenTranscript(file) {
   /** @type {string[]} */
   const out = [];
+  let redacted = 0;
+  // Redacted before the clamp: a token cut in half no longer matches its prefix pattern.
+  /** @param {string} s @param {number} [max] */
+  const push = (s, max) => {
+    const r = redactSecrets(s);
+    redacted += r.count;
+    out.push(r.text.slice(0, max));
+  };
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     const t = line.trim();
     if (!t) continue;
@@ -544,12 +568,12 @@ export function transcriptToText(file) {
     const role = msg.role || obj.type || '';
     const content = msg.content;
     if (typeof content === 'string') {
-      out.push(`[${role}] ${content}`);
+      push(`[${role}] ${content}`);
     } else if (Array.isArray(content)) {
       for (const block of content) {
         if (!block || typeof block !== 'object') continue;
-        if (block.type === 'text') out.push(`[${role}] ${block.text ?? ''}`);
-        else if (block.type === 'tool_use') out.push(`[${role}:tool] ${block.name ?? ''}`);
+        if (block.type === 'text') push(`[${role}] ${block.text ?? ''}`);
+        else if (block.type === 'tool_use') push(`[${role}:tool] ${block.name ?? ''}`);
         else if (block.type === 'tool_result') {
           let r = block.content ?? '';
           if (Array.isArray(r))
@@ -557,14 +581,14 @@ export function transcriptToText(file) {
               .filter((b) => b && typeof b === 'object')
               .map((b) => b.text ?? '')
               .join(' ');
-          out.push(`[tool_result] ${String(r).slice(0, 400)}`);
+          push(`[tool_result] ${String(r)}`, '[tool_result] '.length + 400);
         }
       }
     }
   }
   // Privacy guard: never distill anything the user wrapped in <private>…</private>.
-  const text = out.join('\n').replace(/<private>.*?<\/private>/gis, '[REDACTED]');
-  return text.slice(-MAX_CHARS);
+  const text = out.join('\n').replace(/<private>.*?<\/private>/gis, REDACTED);
+  return { text: text.slice(-MAX_CHARS), redacted };
 }
 
 /** Local calendar date, matching Python's date.today(). toISOString() would be UTC and would
@@ -1027,7 +1051,7 @@ async function writeNotes(insights, slug, cwd, logSlug) {
   /** @type {{ note: string, layer: string, vec: number[], file: string }[]} */
   const thisRun = [];
   // Merges wait for one judge call over the whole run (#156).
-  /** @type {{ file: string, title: string, body: string, line: string, name: string, raw: string, d: string, top: number | null }[]} */
+  /** @type {{ file: string, title: string, body: string, line: string }[]} */
   const pending = [];
   /** @type {any} */
   let sem = null;
@@ -1121,7 +1145,7 @@ async function writeNotes(insights, slug, cwd, logSlug) {
       if (isManual(hit.file)) {
         declined++;
       } else {
-        pending.push({ file: hit.file, title, body, line, name, raw, d, top });
+        pending.push({ file: hit.file, title, body, line });
         return;
       }
     }
@@ -1181,10 +1205,17 @@ async function writeNotes(insights, slug, cwd, logSlug) {
   for (const [i, p] of pending.entries()) {
     const a = verdict?.answers[String(i)];
     const v = a === 'same' || a === 'extends' ? a : a?.v === 'reverses' ? 'reverses' : null;
-    const file = path.join(p.d, `${p.name}.md`);
+    // A reversal updates the old note in place (#221): a wrong label then costs one dated section,
+    // never a duplicate file for /memory:prune to fold.
+    const heading = `Update ${today}`;
     const marked =
-      v === 'reverses' && !fs.existsSync(file)
-        ? markSuperseded(fs.readFileSync(p.file, 'utf8'), a.old, p.name, today)
+      v === 'reverses'
+        ? markSuperseded(
+            fs.readFileSync(p.file, 'utf8'),
+            a.old,
+            `${path.basename(p.file, '.md')}#${heading}`,
+            today,
+          )
         : null;
     const label = v === 'reverses' && !marked ? 'rejected' : v;
     if (label) judge[label] = (judge[label] ?? 0) + 1;
@@ -1193,11 +1224,9 @@ async function writeNotes(insights, slug, cwd, logSlug) {
       notes.push({ file: p.file, title: p.title, action: 'merged' });
       continue;
     }
-    const back = `Supersedes a claim in [[${path.basename(p.file, '.md')}]].`;
-    fs.writeFileSync(file, `${p.raw.replace(/\s+$/, '')}\n\n${back}\n`);
-    fs.writeFileSync(p.file, marked);
-    if (p.top != null) scores.push(+p.top.toFixed(3));
-    notes.push({ file, title: p.title, action: 'written' });
+    const claim = p.body.replace(/^##[^\n]*\n+/, '').trim();
+    const section = `## ${heading}\n\n**${p.title}**\n\n${claim}\n`;
+    fs.writeFileSync(p.file, mergeAliases(`${marked.replace(/\s+$/, '')}\n\n${section}`, p.line));
     notes.push({ file: p.file, title: p.title, action: 'marked' });
   }
   const written = notes.filter((n) => n.action === 'written').length;
@@ -1320,7 +1349,7 @@ function refreshOwnIndex(cwd, slug) {
  * @param {string} transcript
  * @param {string} cwd
  * @param {string} [key] resolved by the gate while `cwd` still existed; absent from an older gate
- * @returns {Promise<{ written: number, merged: number, declined: number, arms: Arms, scores: number[], judge: Record<string, number>, slug: string } | null>}
+ * @returns {Promise<{ written: number, merged: number, declined: number, arms: Arms, scores: number[], judge: Record<string, number>, slug: string, redacted: number } | null>}
  */
 export async function distill(transcript, cwd, key) {
   // Both checked before anything is read or written: a write whose scope can't be resolved must
@@ -1341,9 +1370,10 @@ export async function distill(transcript, cwd, key) {
   }
   slug = paths.requireProjectKey(slug, VAULT);
   if (!fs.existsSync(transcript) || !fs.statSync(transcript).isFile()) return null;
-  const convo = transcriptToText(transcript);
+  const { text: convo, redacted: inTranscript } = flattenTranscript(transcript);
   if (convo.length < 200) return null;
-  const insights = runExtractor(convo, cwd, resolved);
+  // The last line of defence: a model can reconstruct a secret the transcript no longer holds.
+  const { value: insights, count: inAnswer } = redactDeep(runExtractor(convo, cwd, resolved));
   const { written, merged, declined, arms, scores, notes, judge } = await writeNotes(
     insights,
     slug,
@@ -1353,7 +1383,16 @@ export async function distill(transcript, cwd, key) {
   autoCommit(notes, merged, slug);
   // Unconditionally: Memory/Logs can change without new Insights (e.g. /remember, manual edits).
   refreshOwnIndex(cwd, slug);
-  return { written, merged, declined, arms, scores, judge, slug };
+  return {
+    written,
+    merged,
+    declined,
+    arms,
+    scores,
+    judge,
+    slug,
+    redacted: inTranscript + inAnswer,
+  };
 }
 
 // ---------------------------------------------------------------- gate (SessionEnd + Stop)
