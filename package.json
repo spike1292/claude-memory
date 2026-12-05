@@ -24,6 +24,7 @@
     "stubs/*/package.json",
     "!**/*.test.mjs",
     "!scripts/{,lib/}{bench-hooks,prose-guard,review-prompt}.mjs",
+    "!scripts/lib/search-daemon-fixture.mjs",
     "!scripts/release.sh"
   ],
   "publishConfig": {

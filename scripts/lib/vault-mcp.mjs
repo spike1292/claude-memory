@@ -5,11 +5,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
 import path from 'node:path';
 import * as paths from '../../hooks/lib/paths.mjs';
-import { detach } from '../../hooks/lib/hook-io.mjs';
-import { bm25, lexTokens } from './lexical.mjs';
+import { search, shownHits, socketPath, spawnDaemon } from './search-daemon.mjs';
 import {
   MODEL_KEY,
   SAFE_NAME,
@@ -118,56 +116,7 @@ function readCapped(req) {
   });
 }
 
-/**
- * @param {string} sockPath
- * @param {object} msg
- * @param {number} timeoutMs
- * @returns {Promise<any>}
- */
-export function askServe(sockPath, msg, timeoutMs) {
-  return new Promise((resolve) => {
-    const c = net.createConnection(sockPath);
-    c.setEncoding('utf8');
-    let buf = '';
-    const done = (/** @type {any} */ v) => {
-      clearTimeout(timer);
-      c.destroy();
-      resolve(v);
-    };
-    const timer = setTimeout(() => done(null), timeoutMs);
-    c.on('connect', () => c.write(JSON.stringify(msg) + '\n'));
-    c.on('data', (d) => (buf += d));
-    c.on('end', () => {
-      try {
-        done(JSON.parse(buf));
-      } catch {
-        done(null);
-      }
-    });
-    c.on('error', () => done(null));
-  });
-}
-
-/** @typedef {{ note: string, layer: string, text: string | null }} Card */
-
-// Same BM25 over the same CARD rows as recall's keywordArm(), without its prompt-injection gates:
-// a search tool returns a ranking and lets the caller judge it.
-/**
- * @param {readonly Card[]} cards
- * @param {string} query
- * @param {number} k
- */
-export function keywordSearch(cards, query, k) {
-  const qt = [...new Set(lexTokens(query))];
-  if (!qt.length) return [];
-  const docs = cards.map((c) => ({ ...c, toks: lexTokens(c.text ?? '') }));
-  const scores = bm25(docs, qt, 1.2, 0.75);
-  return docs
-    .map((d, i) => ({ note: d.note, layer: d.layer, text: d.text, score: +scores[i].toFixed(4) }))
-    .filter((r) => r.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, k);
-}
+/** @typedef {import('./search-daemon.mjs').Card} Card */
 
 /**
  * Resolves only to a file directly inside one of the project's vaultSources() folders, by real
@@ -205,7 +154,7 @@ function readNote(vault, project, note) {
  *   vault?: string,
  *   dbDir?: string,
  *   sockPath?: string,
- *   spawn?: () => void,
+ *   spawn?: () => unknown,
  *   timeoutMs?: number,
  *   log?: (line: string) => void,
  * }} HandlerOptions
@@ -220,9 +169,8 @@ export function createHandler({
   readCards,
   vault = paths.vault(),
   dbDir = paths.stateDir('db'),
-  sockPath = path.join(paths.stateDir('run'), `search-${MODEL_KEY}.sock`),
-  spawn = () =>
-    detach(process.execPath, [path.join(paths.scriptsDir, 'memory-semantic.mjs'), '--serve']),
+  sockPath = socketPath(),
+  spawn = spawnDaemon,
   timeoutMs = 1500,
   log = (line) => console.error(line),
 }) {
@@ -249,20 +197,23 @@ export function createHandler({
       if (typeof query !== 'string' || !query.trim()) throw badArgs('query must be a string');
       if (!Number.isInteger(k) || /** @type {number} */ (k) < 1 || /** @type {number} */ (k) > 10)
         throw badArgs('k must be an integer from 1 to 10');
-      const n = /** @type {number} */ (k);
-      const sem = await askServe(sockPath, { q: query, k: n, slug }, timeoutMs);
-      if (Array.isArray(sem?.results)) {
-        const results = sem.results.map((/** @type {any} */ r) => ({
-          note: r.note,
-          layer: r.layer,
-          text: r.text,
-          score: r.score,
-        }));
-        return { arm: 'semantic', results };
-      }
-      spawn();
-      const dbFile = path.join(dbDir, `semantic-${slug}-${MODEL_KEY}.db`);
-      return { arm: 'keyword', results: keywordSearch(readCards(dbFile), query, n) };
+      const found = await search(
+        { q: query, k: /** @type {number} */ (k), slug },
+        {
+          timeoutMs,
+          sock: sockPath,
+          spawn,
+          cards: () => readCards(path.join(dbDir, `semantic-${slug}-${MODEL_KEY}.db`)),
+        },
+      );
+      const hits = found.arm === 'keyword' ? shownHits(found.results) : found.results;
+      const results = hits.map((r) => ({
+        note: r.note,
+        layer: r.layer,
+        text: r.text,
+        score: r.score,
+      }));
+      return { arm: found.arm, results };
     }
     if (name === 'get_note') {
       const text = readNote(vault, project(args.project), args.note);

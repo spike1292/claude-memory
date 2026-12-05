@@ -405,8 +405,9 @@ else
   warn "no index for this project" "recall abstains silently. It builds on the next SessionStart if $VAULT/Memory/$slug exists."
 fi
 # One server per MODEL, serving every project — not per slug+model, which held one ~1.3GB model
-# per indexed repo.
-sock="$STATE/run/search-$model.sock"
+# per indexed repo. The path is socketPath()'s, so it cannot drift from the clients'.
+sock=$(node -e 'import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) => console.log(m.socketPath(process.argv[2], process.argv[3])))' \
+  "$ROOT/scripts/lib/search-daemon.mjs" "$model" "$STATE" 2>/dev/null)
 [ -S "$sock" ] && ok "resident search server listening" \
   || warn "search server not running" "first recall of the session spawns it (~1.5s), then answers take ~60ms. Not an error."
 stale=$(find "$STATE/run" -name 'search-*.sock' ! -name "search-$model.sock" 2>/dev/null | wc -l | tr -d ' ')

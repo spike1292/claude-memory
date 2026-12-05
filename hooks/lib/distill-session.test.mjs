@@ -4,7 +4,6 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import { promisify } from 'node:util';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -1509,40 +1508,37 @@ test('the plugin index is refreshed at the end of a distil run', (t) => {
 const SOCK_BASE = '/tmp';
 
 /**
- * A stand-in search server on the socket dupeClient() dials. `answer` gets each dupe request.
+ * The real daemon on the socket dupeClient() dials, over a fake embedder: a candidate card matching
+ * a pin gets its vector, and `cards()` is the index, read on every request.
  *
  * @param {import('node:test').TestContext} t
  * @param {string} root
- * @param {(req: any) => { best: { note: string, s: number } | null, vec: number[] }} answer
+ * @param {[RegExp, number[]][]} pins
+ * @param {() => { note: string, layer: string, text: string, vec: number[] }[]} cards
  */
-const fakeDupeServer = async (t, root, answer) => {
-  const { MODEL_KEY } = await import('../../scripts/lib/memory-semantic.mjs');
+const dupeDaemon = async (t, root, pins, cards) => {
+  const { socketPath } = await import('../../scripts/lib/search-daemon.mjs');
+  const { activeModel } = await import('../../scripts/lib/model-default.mjs');
+  const { cardBundle, fakeEmbedder, startDaemon } = await import(
+    '../../scripts/lib/search-daemon-fixture.mjs'
+  );
   const slug = projectKey(process.cwd());
+  const state = path.join(root, 'state');
   // dupeClient() never dials without an index file for the slug.
-  const db = path.join(root, 'state', 'db', `semantic-${slug}-${MODEL_KEY}.db`);
+  const db = path.join(state, 'db', `semantic-${slug}-${activeModel()}.db`);
   fs.mkdirSync(path.dirname(db), { recursive: true });
   fs.writeFileSync(db, '');
-  fs.mkdirSync(path.join(root, 'state', 'run'), { recursive: true });
-  const server = net.createServer((sock) => {
-    let buf = '';
-    sock.on('data', (d) => {
-      buf += d;
-      if (!buf.includes('\n')) return;
-      const req = JSON.parse(buf);
-      const r = answer(req);
-      // Honours `min` the way bestDupe does, so a request at dupeMin would hide a low score.
-      const best = r.best && r.best.s >= req.min ? r.best : null;
-      sock.end(JSON.stringify({ mode: 'dupe', slug: req.slug, best, vec: r.vec }) + '\n');
-    });
+  const embed = fakeEmbedder(pins);
+  const d = await startDaemon({
+    sock: socketPath(activeModel(), state),
+    embed,
+    index: () => cardBundle(slug, cards(), embed),
   });
-  await new Promise((resolve) =>
-    server.listen(path.join(root, 'state', 'run', `search-${MODEL_KEY}.sock`), () => resolve(null)),
-  );
-  t.after(() => server.close());
+  t.after(d.stop);
   return slug;
 };
 
-/** runWorker(), but without blocking the event loop the fake server answers on. @param {string} root */
+/** runWorker(), but without blocking the event loop the daemon answers on. @param {string} root */
 const runWorkerAsync = async (root) => {
   const entry = path.join(path.dirname(fileURLToPath(import.meta.url)), '../distill-session.mjs');
   await promisify(execFile)(process.execPath, [entry, path.join(root, 't.jsonl'), process.cwd()], {
@@ -1572,14 +1568,28 @@ test('the worker line records which arm decided each note, and the best score of
     SOCK_BASE,
   );
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  // Both patterns get the same vector, so the second folds into the first through the in-run arm.
-  /** @type {Record<string, { best: { note: string, s: number } | null, vec: number[] }>} */
-  const replies = {
-    Patterns: { best: { note: '2026-01-01-unrelated', s: 0.5 }, vec: [1, 0, 0] },
-    Mistakes: { best: { note: '2026-01-01-unrelated', s: 0.42 }, vec: [0, 1, 0] },
-    Decisions: { best: { note: '2026-01-01-already-here', s: 0.9 }, vec: [0, 0, 1] },
+  // Each candidate sits at a chosen cosine from one same-layer card. Both patterns get the same
+  // vector, so the second folds into the first through the in-run arm.
+  const near = (/** @type {number} */ axis, /** @type {number} */ s) => {
+    const v = [0, 0, 0, 0, 0, 0];
+    v[axis] = s;
+    v[axis + 3] = Math.sqrt(1 - s * s);
+    return v;
   };
-  const slug = await fakeDupeServer(t, root, (req) => replies[req.layer]);
+  const slug = await dupeDaemon(
+    t,
+    root,
+    [
+      [/Arm pattern/, [1, 0, 0]],
+      [/Arm mistake/, [0, 1, 0]],
+      [/Arm decision/, [0, 0, 1]],
+    ],
+    () => [
+      { note: '2026-01-01-unrelated', layer: 'Patterns', text: 'x', vec: near(0, 0.5) },
+      { note: '2026-01-01-unrelated', layer: 'Mistakes', text: 'x', vec: near(1, 0.42) },
+      { note: '2026-01-01-already-here', layer: 'Decisions', text: 'x', vec: near(2, 0.9) },
+    ],
+  );
   const decisions = path.join(root, 'vault', 'Insights', slug, 'Decisions');
   fs.mkdirSync(decisions, { recursive: true });
   fs.writeFileSync(path.join(decisions, '2026-01-01-already-here.md'), '## Already here\n\nx\n');
@@ -1590,7 +1600,7 @@ test('the worker line records which arm decided each note, and the best score of
   assert.deepStrictEqual(rec.scores, [0.5, 0.42], 'one score per written note, merges excluded');
 });
 
-// #145's headline: a restatement in a SECOND run folds into the first run's note. The server here
+// #145's headline: a restatement in a SECOND run folds into the first run's note. The daemon here
 // answers from the notes on disk, i.e. an index refreshed between runs; the refresh itself is the
 // #145 test above.
 test('a second distil run folds a restatement of a first-run note', async (t) => {
@@ -1603,9 +1613,10 @@ test('a second distil run folds a restatement of a first-run note', async (t) =>
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const slug = projectKey(process.cwd());
   const patterns = path.join(root, 'vault', 'Insights', slug, 'Patterns');
-  await fakeDupeServer(t, root, () => {
+  await dupeDaemon(t, root, [[/Cross run lesson/, [1, 0]]], () => {
     const [note] = fs.existsSync(patterns) ? fs.readdirSync(patterns) : [];
-    return { best: note ? { note: note.slice(0, -3), s: 0.9 } : null, vec: [1, 0] };
+    const vec = [0.9, Math.sqrt(1 - 0.81)];
+    return note ? [{ note: note.slice(0, -3), layer: 'Patterns', text: 'x', vec }] : [];
   });
 
   await runWorkerAsync(root);

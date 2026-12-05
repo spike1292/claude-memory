@@ -13,7 +13,7 @@
 // Equivalence proof for the 2026-08-19 swap off this module's own stopword/tokeniser/BM25 fork, and
 // the module-init cost measurements behind choosing lexical.mjs over memory-semantic.mjs:
 // docs/architecture.md H6 (~line 526) and B1 (~line 432).
-import { CARD, bm25, lexTokens } from '../../scripts/lib/lexical.mjs';
+import { CARD, lexTokens, rankCards } from '../../scripts/lib/lexical.mjs';
 
 export const MAX_NOTES = 4;
 export const MAX_CHARS = 900; // ~250 tokens
@@ -166,34 +166,26 @@ export function semanticArm(results) {
  * @param {string} prompt
  * @returns {Decision}
  */
-export function keywordArm(cards, prompt) {
-  if (!cards.length) return { entry: { abstained: true, reason: 'empty index' }, output: null };
+export const keywordArm = (cards, prompt) => rankedArm(rankCards(cards, prompt, MAX_NOTES), prompt);
 
-  const qt = [...new Set(lexTokens(prompt))];
-  if (!qt.length) return { entry: { abstained: true, reason: 'no content words' }, output: null };
+/**
+ * keywordArm() over hits rankCards() already ranked — the search daemon's keyword fallback.
+ * @param {readonly Hit[]} scored best first, at least MAX_NOTES of them when there are that many
+ * @param {string} prompt
+ * @returns {Decision}
+ */
+export function rankedArm(scored, prompt) {
+  if (!scored.length) return { entry: { abstained: true, reason: 'empty index' }, output: null };
+  if (!lexTokens(prompt).length)
+    return { entry: { abstained: true, reason: 'no content words' }, output: null };
 
-  // `?? ''` is not defensive padding: chunks.text has no NOT NULL (scripts/memory-semantic.mjs's
-  // CREATE TABLE), and lexTokens does s.toLowerCase() with no guard, so one NULL row would throw out
-  // of the keyword arm. It fails open either way — the entry's outer catch exits 0 — but it would
-  // take the whole arm down and log nothing, where every other empty-content path here logs a
-  // reason. Unreachable today; the schema is what makes it reachable tomorrow (2026-08-19, #29).
-  const docs = cards.map((c) => ({ ...c, toks: lexTokens(c.text ?? '') }));
-  // k1/b PINNED, not left to bm25()'s defaults. MIN_SCORE below and its MIN_SCORE/2 trailing floor
-  // are absolute BM25 values calibrated at 1.2/0.75 — the arithmetic recall used to inline. Sharing
-  // the function means a tune made for the CLI's fusion arm would otherwise rescale both gates
-  // silently, and no test asserts an absolute score.
-  const scores = bm25(docs, qt, 1.2, 0.75);
-  const scored = docs
-    .map((d, i) => ({ note: d.note, layer: d.layer, text: d.text, score: scores[i] }))
-    .sort((a, b) => b.score - a.score);
-
-  if (!scored.length || scored[0].score < MIN_SCORE) {
+  if (scored[0].score < MIN_SCORE) {
     return {
       entry: {
         abstained: true,
         reason: 'low confidence',
-        top: scored[0]?.note ?? null,
-        score: +(scored[0]?.score ?? 0).toFixed(2),
+        top: scored[0].note,
+        score: +scored[0].score.toFixed(2),
       },
       output: null,
     };

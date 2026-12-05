@@ -83,3 +83,25 @@ export function bm25(docs, qTokens, k1 = 1.2, b = 0.75) {
     return s;
   });
 }
+
+/**
+ * BM25 over CARD rows, best first, top `k`, scores raw and ungated — the keyword fallback of the
+ * recall hook and of the search daemon's clients. With no content words every card scores 0, so a
+ * caller can still tell "nothing to rank" from "nothing matched".
+ * @template {{ note: string, layer: string, text: string | null }} C
+ * @param {readonly C[]} cards
+ * @param {string} q
+ * @param {number} k
+ * @returns {{ note: string, layer: string, text: string | null, score: number }[]}
+ */
+export function rankCards(cards, q, k) {
+  const qt = [...new Set(lexTokens(q))];
+  // `?? ''`: chunks.text has no NOT NULL, and lexTokens() has no guard.
+  const docs = cards.map((c) => ({ ...c, toks: lexTokens(c.text ?? '') }));
+  // k1/b pinned: recall's MIN_SCORE is an absolute BM25 value calibrated at 1.2/0.75.
+  const scores = qt.length ? bm25(docs, qt, 1.2, 0.75) : docs.map(() => 0);
+  return docs
+    .map((d, i) => ({ note: d.note, layer: d.layer, text: d.text, score: scores[i] }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, k);
+}

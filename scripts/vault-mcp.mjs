@@ -10,7 +10,7 @@ import { readToken, startServer } from './lib/vault-mcp.mjs';
 function readCards(dbFile) {
   const db = new DatabaseSync(dbFile, { readOnly: true });
   try {
-    return /** @type {import('./lib/vault-mcp.mjs').Card[]} */ (
+    return /** @type {import('./lib/search-daemon.mjs').Card[]} */ (
       /** @type {unknown} */ (
         db.prepare('SELECT note, layer, text FROM chunks WHERE heading = ?').all(CARD)
       )

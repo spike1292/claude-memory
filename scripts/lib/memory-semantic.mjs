@@ -20,7 +20,6 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { activeModel } from './model-default.mjs';
 // The profiles moved out on 2026-08-20 so a caller wanting only the key list is not taken down by
@@ -48,22 +47,6 @@ import { CARD, lexTokens, bm25, SUPERSEDED_BY, SUPERSEDED_MARKER } from './lexic
  * @property {Set<ResultRow>} [superseded] rows and lexDocs whose text carries the inline marker
  * @property {number} loadedAt
  */
-
-// Which sibling servers should this one evict? Anything else under run/ is a leftover (CLAUDE.md's
-// "One --serve for the whole machine, keyed by MODEL"). Sockets are the registry — no pidfile, no
-// lock, nothing to leave stale.
-// ponytail: last-writer-wins, no coordination. Two servers starting at once can evict each other and
-// both die; the next prompt respawns one. Needs a lock only if that is ever observed.
-/**
- * @param {readonly string[]} names
- * @param {string} ownName
- * @returns {string[]}
- */
-export function evictableSockets(names, ownName) {
-  return names.filter((n) => n !== ownName && n.startsWith('search-') && n.endsWith('.sock'));
-}
-
-export const QUIT = { quit: 1 };
 
 /**
  * A lazily-loaded value that is loaded AT MOST ONCE at a time, and can be taken back out.
@@ -203,37 +186,6 @@ export function buildLexDocs(rowsUsed, mode) {
     byNote.set(r.note, cur);
   }
   return [...byNote.values()].map((d) => ({ ...d, toks: lexTokens(d.text) }));
-}
-
-// Is something already listening on this unix socket? Full history and the measured server pile-up
-// this replaced: docs/decisions/2026-08-17-socket-unlink-race.md.
-// Probing must happen BEFORE the index load and warm-up, or a duplicate has already paid for both
-// by the time it discovers it is redundant. A connect that neither succeeds nor errors is treated
-// as LIVE — not stealing from a server that might be there is the safe direction. Only
-// ECONNREFUSED (nobody bound, the file is a leftover) earns an unlink.
-/**
- * @param {string} sockPath
- * @param {number} [timeoutMs]
- * @returns {Promise<boolean>}
- */
-export function socketIsLive(sockPath, timeoutMs = 1000) {
-  if (!fs.existsSync(sockPath)) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const c = net.createConnection(sockPath);
-    let settled = false;
-    const done = (/** @type {boolean} */ v) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try {
-        c.destroy();
-      } catch {}
-      resolve(v);
-    };
-    const timer = setTimeout(() => done(true), timeoutMs);
-    c.on('connect', () => done(true));
-    c.on('error', () => done(false));
-  });
 }
 
 // DEFAULT = bge-m3 since 2026-08-15, by measurement on both case sets — the full comparison and
