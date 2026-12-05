@@ -131,6 +131,12 @@ rmdir "$VAULT/Commands" 2>/dev/null || true
 # A plugin cannot append to CLAUDE.md, and these rules change behaviour in the moment
 # rather than when a note is written — so they go in the session context, not in the on-demand
 # /memory:protocol skill. Kept to ~15 lines: this is paid every session.
+# The CLI, when installed, is a stable name; the plugin path changes with every update.
+if command -v claude-memory >/dev/null 2>&1; then
+  search_cmd='claude-memory search "..." [-k 5]'
+else
+  search_cmd="node \"$(cd "$HERE/.." && pwd)/scripts/memory-semantic.mjs\" --query \"...\" [-k 5]"
+fi
 cat <<CTX
 
 # Memory (plugin: $(cd "$HERE/.." && pwd))
@@ -138,7 +144,7 @@ cat <<CTX
 Layers in the vault: L1 facts \`Memory/$key/\` · L2 logs \`Logs/$key/\` · L3 lessons
 \`Insights/$key/{Patterns,Mistakes,Decisions}/\` · L4 graph \`Graph/$key/\` · cross-project \`permanent/\`.
 
-**Retrieval — \`$(cd "$HERE/.." && pwd)/scripts/memory-semantic.mjs --query "..." [-k 5]\` is the tool.**
+**Retrieval — \`$search_cmd\` is the tool.**
 It runs vector + keyword arms and rank-fuses them, so it wins on described-not-named questions AND
 on identifiers. Local embeddings, so private notes never leave the machine.
 

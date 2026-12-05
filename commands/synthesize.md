@@ -42,6 +42,8 @@ softened.**
    ls "$V/Staging/$S/"
    ```
 
+   With `claude-memory` on PATH, `claude-memory semantic <flags>` runs the same scan; else the `node` form.
+
    Show one numbered row per cluster: size, folder mix with its Mistakes count, and the best
    `permanent/` note with its score. `--clusters` already puts clusters with Mistakes first — they
    have *cost something* — then larger ones. Add a row for each file in `Staging/<slug>/`; a

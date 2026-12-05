@@ -165,7 +165,7 @@ Check that the memory can be *found*, not just that it exists. `<slug>` = the pr
 1. **Build a question set.** From notes under `Memory/<slug>/` and `Insights/<slug>/`, derive ~15–20 natural-language questions a future session would realistically ask — phrased in the user's words, deliberately **paraphrased**, NOT copied from note titles (paraphrase is what stresses retrieval). For each, record the note(s) that are the correct answer = the gold set.
 
 2. **Retrieve through both channels — they fail differently.** Run each question through:
-   - `node "$MEM/scripts/memory-semantic.mjs" --query "..." -k 5` — a vector arm plus a BM25 arm, rank-fused: the vectors bridge "firewall"→`WAF` or "short outage"→`cutover`, the BM25 arm catches exact identifiers (ticket keys, `--parallel=2`, file paths).
+   - `claude-memory search "..." -k 5` when installed, else `node "$MEM/scripts/memory-semantic.mjs" --query "..." -k 5` — a vector arm plus a BM25 arm, rank-fused: the vectors bridge "firewall"→`WAF` or "short outage"→`cutover`, the BM25 arm catches exact identifiers (ticket keys, `--parallel=2`, file paths).
    - the `MEMORY.md` MOC hooks, which are auto-loaded and therefore have 100% L1 coverage by construction — a note reachable from its hook is not truly lost, whatever search returns.
 
    ⚠ **Scoping the semantic tool by layer is REFUTED** (measured 2026-08-15: EN @5 67.9% →

@@ -256,6 +256,75 @@ test('vault-memory-sync.sh (characterisation)', async (t) => {
     );
   });
 
+  const TOOLS = [
+    'bash',
+    'sh',
+    'git',
+    'jq',
+    'sed',
+    'awk',
+    'grep',
+    'ls',
+    'mkdir',
+    'mv',
+    'ln',
+    'cat',
+    'dirname',
+    'basename',
+    'readlink',
+    'date',
+    'find',
+    'rm',
+    'head',
+    'tail',
+    'tr',
+    'sort',
+    'stat',
+    'cp',
+    'touch',
+    'env',
+    'wc',
+    'cut',
+    'mktemp',
+    'uniq',
+    'tee',
+    'printf',
+    'realpath',
+    'xargs',
+    'chmod',
+    'sleep',
+    'id',
+    'uname',
+  ];
+  await t.test('retrieval line names claude-memory only when it is on PATH', () => {
+    const w = scratch('cli-line');
+    const repo = makeRepo(w, 'gamma', 'git@github.com:Example/Gamma.git');
+    // One controlled PATH for both runs: symlinks to the tools the hook needs, never a real
+    // claude-memory, so neither half depends on what this machine has installed or where bash lives.
+    const tools = path.join(w.home, 'tools');
+    fs.mkdirSync(tools, { recursive: true });
+    const real = (process.env.PATH ?? '').split(path.delimiter);
+    for (const name of [...TOOLS, process.execPath ? path.basename(process.execPath) : 'node']) {
+      const dir = real.find((d) => d && fs.existsSync(path.join(d, name)));
+      if (dir && !fs.existsSync(path.join(tools, name)))
+        fs.symlinkSync(fs.realpathSync(path.join(dir, name)), path.join(tools, name));
+    }
+    const bin = path.join(w.home, 'bin');
+    write(path.join(bin, 'claude-memory'), '#!/bin/sh\n');
+    fs.chmodSync(path.join(bin, 'claude-memory'), 0o755);
+    const out = (/** @type {string[]} */ dirs) =>
+      runSync({ ...w, env: { ...w.env, PATH: dirs.join(path.delimiter) } }, repo);
+    const withCli = out([bin, tools]);
+    assert.match(withCli, /`claude-memory search "\.\.\." \[-k 5\]` is the tool/);
+    assert.doesNotMatch(withCli, /memory-semantic\.mjs/);
+    const without = out([tools]);
+    assert.match(
+      without,
+      /`node "[^"]*\/scripts\/memory-semantic\.mjs" --query "\.\.\." \[-k 5\]` is the tool/,
+    );
+    assert.doesNotMatch(without, /claude-memory search/);
+  });
+
   await t.test('legacy_key -> project_key migration: every note survives, none deleted', () => {
     const w = scratch('migrate');
     const repo = makeRepo(w, 'beta', 'git@github.com:Example/Beta.git');

@@ -22,6 +22,7 @@ Find rot in the vault before it misleads a future session. `<slug>` = the projec
 
    `--dupes` and `--clusters` are the same scans `/memory:prune` steps 2 and 3b run, at the
    profile's own thresholds. Here they only name notes for step 1 to read.
+   With `claude-memory` on PATH, `claude-memory semantic <flags>` runs the `memory-semantic.mjs` scans; else the `node` form.
 
    The second one answers a question no audit had ever asked: **is every note actually in the
    index?** A note missing from the index is indistinguishable from a note that ranks badly — both
