@@ -99,6 +99,20 @@ test('handler: QUIT is acknowledged with the model it served', async () => {
   assert.deepEqual(r, { v: V, quitting: 'bge-m3' });
 });
 
+test('serve: a QUIT from a newer client is obeyed, or that client could never take over', async (t) => {
+  let quit = false;
+  const d = await daemon(t, { onQuit: () => (quit = true) });
+  const reply = await new Promise((resolve) => {
+    const c = net.createConnection(d.sock);
+    let buf = '';
+    c.on('connect', () => c.write(JSON.stringify({ quit: 1, v: V + 1 }) + '\n'));
+    c.on('data', (b) => (buf += b));
+    c.on('end', () => resolve(JSON.parse(buf)));
+  });
+  assert.deepEqual(reply, { v: V, quitting: 'bge-m3' });
+  assert.ok(quit && d.closed());
+});
+
 test('handler: a request from a newer protocol is refused, so its client takes over', async () => {
   const r = await handle({ v: V + 1, q: 'heap', slug: 'bench' });
   assert.equal(r.v, V);

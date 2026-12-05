@@ -249,9 +249,10 @@ export function createHandler({ embed, index, all }) {
   const model = activeModel();
   return async (msg) => {
     if (!msg || typeof msg !== 'object') return { v: V, error: 'request must be an object' };
+    // QUIT before the version gate: the newer client sending it is the one taking over.
+    if (msg.quit) return { v: V, quitting: model };
     if (Number.isInteger(msg.v) && msg.v > V)
       return { v: V, error: `request is protocol v${msg.v}, this daemon speaks v${V}` };
-    if (msg.quit) return { v: V, quitting: model };
     try {
       const sem = await (lib ??= import('./memory-semantic.mjs'));
       // Dupe mode is raw cosine against CARD vectors (bestDupe), not the query path's fused score.
