@@ -566,9 +566,9 @@ to merge a legacy-slug folder into an existing destination strands those notes u
 forever, unreported and unindexed. The fourth is an ordering bug rather than a defect in the
 migration itself: the vault is resolved before the marker-file → `config.json` migration runs, so
 the session that performs the migration does not honour it. Four markers in the file, four here,
-four in the changelog — count them against each other, not from memory. Two branches remain uncharacterised — the `~/.claude/CLAUDE.md`
-migration and the `Commands/` stub `rmdir` — and mutants that turn either into an `rm -rf` still
-survive the suite.
+four in the changelog — count them against each other, not from memory. One branch remains uncharacterised — the `Commands/` stub `rmdir` — and a mutant that turns it
+into an `rm -rf` still survives the suite. The `~/.claude/CLAUDE.md` migration was deleted in #233:
+the script no longer touches either `CLAUDE.md`, and two subtests pin that.
 
 **H5 — the socket protocol is written twice.** Client sends `{q, k, slug}`; server destructures
 `{q, k = 5, slug = SLUG}` and replies with six fields. The same file also emits a *different*,

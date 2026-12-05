@@ -17,6 +17,10 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 - **A `reverses` verdict updates the existing note in place.** The distiller no longer writes a second note with `Supersedes a claim in [[…]]`. It marks the old sentence `(superseded <date> by [[note#Update <date>]])` and appends the new claim to the same note under `## Update <date>`. Most production `reverses` verdicts were restatements or refinements ([docs/decisions/2026-10-10-reversal-judge.md](docs/decisions/2026-10-10-reversal-judge.md) has the count), and each one left a duplicate pair for `/memory:prune` to fold. A wrong label now costs one dated section. `memory-merge` still strips the old back-link line from notes that already have it (#221).
 
+### Fixed
+
+- **SessionStart no longer rewrites either `CLAUDE.md`.** `vault-memory-sync.sh` replaced a `~/.claude/CLAUDE.md` symlink with a stale copy, and moved a real `$VAULT/CLAUDE.md` to `CLAUDE.md.bak` and linked it back to `~/.claude/CLAUDE.md`, every session. Both files belong to your dotfiles, not to the plugin (#233).
+
 ## [0.14.0] - 2026-12-04
 
 ### Added

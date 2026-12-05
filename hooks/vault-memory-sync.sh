@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Enforce: every project's auto-memory dir lives in the Obsidian vault (per-project subfolder),
-# and the global ~/.claude/CLAUDE.md lives there too. Idempotent; safe to run every SessionStart.
+# Enforce: every project's auto-memory dir lives in the Obsidian vault (per-project subfolder).
+# Idempotent; safe to run every SessionStart. ~/.claude/CLAUDE.md is not ours to touch (#233).
 # ponytail: only moves regular files when repointing — memory dirs hold .md files, not subdirs.
 set -euo pipefail
 
@@ -97,29 +97,6 @@ elif [ -d "$mem" ]; then
 else
   mkdir -p "$(dirname "$mem")"
   ln -s "$dest" "$mem"
-fi
-
-# --- Config lives in git (~/.claude), NOT in the vault -------------------------
-# Direction was inverted 2026-08-08: ~/.claude is a git repo (github spike1292/claude),
-# so committing CLAUDE.md and commands/ as symlinks-into-the-vault shipped dangling
-# links to every clone. Real files now live here; the vault gets a link back.
-#
-# Symlink rule learned the hard way: a link *into* the vault is fine (the memory-dir
-# link above), but a link *inside* the vault is not — Synology Drive silently replaces
-# directory symlinks with empty dirs. File symlinks survive. So CLAUDE.md gets a vault
-# link (for Obsidian) and commands/ does not.
-
-# CLAUDE.md: real file in the repo; migrate back if an old-layout symlink is found.
-gc="$HOME/.claude/CLAUDE.md"
-if [ -L "$gc" ]; then
-  tgt=$(readlink "$gc")
-  if [ -f "$tgt" ]; then rm "$gc"; cp "$tgt" "$gc"; fi   # vault copy -> real repo file
-fi
-# Vault-side convenience link (recreate if Synology clobbered or dropped it).
-if [ -f "$gc" ] && [ "$(readlink "$VAULT/CLAUDE.md" 2>/dev/null)" != "$gc" ]; then
-  [ -d "$VAULT/CLAUDE.md" ] && rmdir "$VAULT/CLAUDE.md" 2>/dev/null || true
-  [ -f "$VAULT/CLAUDE.md" ] && [ ! -L "$VAULT/CLAUDE.md" ] && mv -n "$VAULT/CLAUDE.md" "$VAULT/CLAUDE.md.bak" || true
-  rm -f "$VAULT/CLAUDE.md"; ln -s "$gc" "$VAULT/CLAUDE.md"
 fi
 
 # Drop the empty stub Synology leaves behind. The commands themselves ship inside this

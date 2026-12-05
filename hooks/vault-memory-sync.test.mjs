@@ -160,7 +160,7 @@ function contents(root) {
 
 /**
  * A read-only fingerprint of the REAL ~/.claude — the memory symlinks this script repoints, the
- * global CLAUDE.md it may rewrite, and the state dir it writes a breadcrumb into. Tolerates every
+ * global CLAUDE.md (which it must never touch, #233), and the state dir it writes a breadcrumb into. Tolerates every
  * piece being absent, which is the normal case on Ubuntu CI.
  *
  * TYPES AND LINK TARGETS ONLY, NO mtimes. An earlier version hashed the mtime of ~/.claude-memory,
@@ -631,6 +631,30 @@ test('vault-memory-sync.sh (characterisation)', async (t) => {
       assert.deepStrictEqual(fs.readdirSync(path.join(w.home, '.claude', 'projects')), []);
     });
   }
+
+  await t.test('a ~/.claude/CLAUDE.md symlink stays a symlink to the same target (#233)', () => {
+    const w = scratch('gc-link');
+    const repo = makeRepo(w, 'mu', 'git@github.com:example/mu.git');
+    const target = path.join(w.tmp, 'dotfiles', 'CLAUDE.md');
+    write(target, '# global rules\n');
+    const gc = path.join(w.home, '.claude', 'CLAUDE.md');
+    fs.symlinkSync(target, gc);
+    runSync(w, repo);
+    assert.ok(fs.lstatSync(gc).isSymbolicLink(), '~/.claude/CLAUDE.md must stay a symlink');
+    assert.strictEqual(fs.readlinkSync(gc), target);
+  });
+
+  await t.test('a real $VAULT/CLAUDE.md stays in place, with no .bak beside it (#233)', () => {
+    const w = scratch('vault-claude');
+    const repo = makeRepo(w, 'nu', 'git@github.com:example/nu.git');
+    write(path.join(w.home, '.claude', 'CLAUDE.md'), '# global rules\n');
+    const vc = path.join(w.vault, 'CLAUDE.md');
+    write(vc, '# vault rules\n');
+    runSync(w, repo);
+    assert.ok(fs.lstatSync(vc).isFile(), '$VAULT/CLAUDE.md must stay a regular file');
+    assert.strictEqual(fs.readFileSync(vc, 'utf8'), '# vault rules\n');
+    assert.ok(!fs.existsSync(path.join(w.vault, 'CLAUDE.md.bak')));
+  });
 
   await t.test('the real $HOME was never touched', () => {
     // The proof. Every run above got a built env whose HOME pointed into a mkdtemp dir; if any of
