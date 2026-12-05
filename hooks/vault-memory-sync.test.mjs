@@ -725,6 +725,51 @@ test('vault-memory-sync.sh (characterisation)', async (t) => {
     assert.ok(!fs.existsSync(path.join(w.vault, 'CLAUDE.md.bak')));
   });
 
+  // A plugin copy under scratch, so whether it can run the scripts is the test's choice and not
+  // whether this checkout happens to have node_modules (#240).
+  const REPO_ROOT = path.dirname(path.dirname(SCRIPT));
+  const pluginCopy = (
+    /** @type {ReturnType<typeof scratch>} */ w,
+    /** @type {string} */ name,
+    /** @type {boolean} */ runnable,
+  ) => {
+    const root = path.join(w.tmp, name);
+    for (const dir of ['hooks', 'scripts'])
+      fs.cpSync(path.join(REPO_ROOT, dir), path.join(root, dir), { recursive: true });
+    if (runnable)
+      write(path.join(root, 'node_modules', '@huggingface', 'transformers', 'package.json'), '{}');
+    return root;
+  };
+  const runFrom = (
+    /** @type {string} */ root,
+    /** @type {ReturnType<typeof scratch>} */ w,
+    /** @type {string} */ repo,
+  ) =>
+    execFileSync('bash', [path.join(root, 'hooks', 'vault-memory-sync.sh')], {
+      cwd: repo,
+      env: w.env,
+      input: JSON.stringify({ cwd: repo }),
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  const crumb = (/** @type {ReturnType<typeof scratch>} */ w) =>
+    path.join(w.memHome, 'plugin-root');
+
+  for (const [label, before, from, after] of /** @type {const} */ ([
+    ['no breadcrumb, runnable copy: written', null, 'good', 'good'],
+    ['breadcrumb at a runnable dir, non-runnable copy: unchanged', 'good', 'bad', 'good'],
+    ['breadcrumb at a non-runnable dir, runnable copy: replaced', 'bad', 'good', 'good'],
+    ['no breadcrumb, non-runnable copy: written as the fallback', null, 'bad', 'bad'],
+  ])) {
+    await t.test(`plugin-root (#240): ${label}`, () => {
+      const w = scratch('crumb');
+      const repo = makeRepo(w, 'xi', 'git@github.com:example/xi.git');
+      const dirs = { good: pluginCopy(w, 'good', true), bad: pluginCopy(w, 'bad', false) };
+      if (before) write(crumb(w), dirs[before]);
+      runFrom(dirs[from], w, repo);
+      assert.strictEqual(fs.readFileSync(crumb(w), 'utf8'), dirs[after]);
+    });
+  }
+
   await t.test('the real $HOME was never touched', () => {
     // The proof. Every run above got a built env whose HOME pointed into a mkdtemp dir; if any of
     // them had leaked, the real ~/.claude/projects/*/memory symlinks would now point at a scratch

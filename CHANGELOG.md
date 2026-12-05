@@ -21,6 +21,7 @@ what a user's setup depends on: config keys, command names, vault layout, and
 ### Fixed
 
 - **SessionStart no longer rewrites either `CLAUDE.md`.** `vault-memory-sync.sh` replaced a `~/.claude/CLAUDE.md` symlink with a stale copy, and moved a real `$VAULT/CLAUDE.md` to `CLAUDE.md.bak` and linked it back to `~/.claude/CLAUDE.md`, every session. Both files belong to your dotfiles, not to the plugin (#233).
+- **A plugin copy without `node_modules` no longer overwrites `plugin-root`.** A Copilot CLI session pointed the breadcrumb at its own copy, which gets no `npm ci`, and every `/memory:*` command then failed with `ERR_MODULE_NOT_FOUND: @huggingface/transformers`. SessionStart now keeps a breadcrumb that points at a runnable copy (#240).
 
 ## [0.14.0] - 2026-12-04
 
