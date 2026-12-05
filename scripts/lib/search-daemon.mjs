@@ -16,9 +16,6 @@ import { activeModel } from './model-default.mjs';
 /** Wire-format version. Bump it only when a request or reply changes shape. */
 export const V = 1;
 export const QUIT = { quit: 1, v: V };
-/** The keys of a query reply and of each hit. A change here without a bump of V fails a test. */
-export const REPLY_KEYS = ['v', 'slug', 'results'];
-export const HIT_KEYS = ['note', 'project', 'layer', 'heading', 'text', 'score'];
 
 const QUIT_WAIT_MS = 500;
 const SPAWN_DEDUP_MS = 10_000;
