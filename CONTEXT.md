@@ -1,0 +1,53 @@
+# claude-memory
+
+A layered memory for coding agents, kept as plain Markdown in an Obsidian vault and searched by a
+local embedding model. This file names the concepts; `docs/architecture.md` says how they are built.
+
+## Language
+
+### Search
+
+**Search daemon**:
+The one process per machine, keyed by embedding model, that holds the model warm and answers
+search and dupe requests for every project.
+_Avoid_: server, serve socket, search server
+
+**Protocol version**:
+The integer every search daemon request and reply carries, bumped only when the wire format
+changes; a client that meets an older daemon replaces it.
+_Avoid_: plugin version, release version
+
+**Keyword fallback**:
+The BM25 ranking over a project's cards that answers a search when the search daemon does not.
+_Avoid_: lexical fallback, FTS
+
+**Index**:
+The derived, per-project, per-model store of a vault's chunks and their vectors; losing it loses
+nothing the Markdown does not hold.
+_Avoid_: database, db, semantic db
+
+**Card**:
+The one chunk per note that stands for the whole note — its title and summary — and is what
+dedup, the keyword fallback and recall output compare.
+_Avoid_: summary chunk, CARD row
+
+### Distillation
+
+**Distiller**:
+The background run at the end of a session that turns its transcript into insights, merging each
+into an existing note when it restates one.
+_Avoid_: extractor (that is its first LLM call), summariser
+
+**Insight**:
+A lesson note in one of three layers: Pattern, Mistake or Decision.
+_Avoid_: lesson file, learning
+
+**Dedup arm**:
+One of the ways the distiller decides a new insight restates an existing note: embedding (the
+search daemon's nearest card), in-run (notes written earlier in the same run), or slug (filename
+overlap, only when the daemon is silent).
+_Avoid_: matcher, reconcile arm
+
+**Judge**:
+The one LLM call per distillation that labels each merge pair as same, extends or reverses.
+_Avoid_: reviewer, verifier

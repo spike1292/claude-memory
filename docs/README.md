@@ -33,6 +33,9 @@ Dated, and superseded rather than edited when the answer changes.
 | [The link lint caches wikilink targets](decisions/2026-10-13-link-lint-cache.md) | Per-note `mtimeMs:size:ino` stamp; bench before/after at 1,100 Insights notes, and the cold-cache case it could not measure. |
 | [`vault-mcp`, a read-only MCP server](decisions/2026-10-13-vault-mcp.md) | Bearer token from a file, `Origin` refused, MCP `2026-07-28` only, project required, keyword fallback without recall's gates. |
 | [`memory-mcp`, a stdio MCP search tool](decisions/2026-12-03-memory-mcp.md) | One tool over stdio for local agents, registered by the plugin; vault-mcp stays the HTTP connector. |
+| [The search daemon gets one protocol module and a protocol version](decisions/2026-12-05-search-daemon-protocol.md) | Why a wire-format integer with newest-wins takeover, not the plugin version and not a refusal. |
+| [One index store owns the index file](decisions/2026-12-05-index-store.md) | The `node:sqlite` CI rule narrowed to one lib module, and why passing the opener in was a one-adapter seam. |
+| [The distiller takes its LLM and its index as adapters](decisions/2026-12-05-distiller-adapters.md) | Raw-completion LLM port, one index port for dupe and refresh; four designs compared and what was rejected. |
 
 ## Guides
 
