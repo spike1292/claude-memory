@@ -8,8 +8,12 @@
 reversed the note was filed as support for it. Now the distiller collects the run's merge pairs and
 makes one extra `claude -p --model haiku` call over all of them (`JUDGE_PROMPT` in
 `hooks/lib/distill-session.mjs`). On `reverses`, with a quoted old claim that is really in the note
-(normalised, at least 12 characters), the insight becomes its own note with a back-link, and the old
-sentence gets `(superseded <today> by [[new-note]])`, which #163's ranking demotes. Anything else,
+(normalised, at least 12 characters), the old sentence gets
+`(superseded <today> by [[note#Update <today>]])`, which #163's ranking demotes, and the insight is
+appended to the SAME note under `## Update <today>`. Until #221 it became its own note with a
+back-link; a false `reverses` then left a duplicate pair for `/memory:prune` to fold, and now costs
+one dated line. The card chunk carries the marker, so the whole note's card is demoted too; the
+update section is not. Anything else,
 including a failed call, merges as before. `reconcile: manual` notes are never merge pairs, so they
 are never judged or touched.
 
