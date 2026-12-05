@@ -256,6 +256,25 @@ test('vault-memory-sync.sh (characterisation)', async (t) => {
     );
   });
 
+  await t.test('retrieval line names claude-memory only when it is on PATH', () => {
+    const w = scratch('cli-line');
+    const repo = makeRepo(w, 'gamma', 'git@github.com:Example/Gamma.git');
+    const bin = path.join(w.home, 'bin');
+    write(path.join(bin, 'claude-memory'), '#!/bin/sh\n');
+    fs.chmodSync(path.join(bin, 'claude-memory'), 0o755);
+    // Drop any real install (this box has one) so the "without" half is not at the mercy of PATH.
+    const clean = (process.env.PATH ?? '')
+      .split(path.delimiter)
+      .filter((d) => !fs.existsSync(path.join(d, 'claude-memory')));
+    const out = (/** @type {string[]} */ dirs) =>
+      runSync({ ...w, env: { ...w.env, PATH: dirs.join(path.delimiter) } }, repo);
+    const withCli = out([bin, ...clean]);
+    assert.match(withCli, /`claude-memory search "\.\.\." \[-k 5\]` is the tool/);
+    assert.doesNotMatch(withCli, /memory-semantic\.mjs --query/);
+    const without = out(clean);
+    assert.match(without, /scripts\/memory-semantic\.mjs --query "\.\.\." \[-k 5\]/);
+  });
+
   await t.test('legacy_key -> project_key migration: every note survives, none deleted', () => {
     const w = scratch('migrate');
     const repo = makeRepo(w, 'beta', 'git@github.com:Example/Beta.git');

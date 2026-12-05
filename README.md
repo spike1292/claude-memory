@@ -331,6 +331,9 @@ It uses the same state as the plugin — `$CLAUDE_MEMORY_HOME` (default `~/.clau
 `config.json`, the indexes and the model — so it searches the index the plugin built. It warns on
 stderr, once, when its version differs from the installed plugin's.
 
+When `claude-memory` is on PATH, the SessionStart context and the `/memory:*` commands tell the agent
+to run it instead of the version-pinned `node …/memory-semantic.mjs` path; without it they keep the path.
+
 `search` prints one hit per line, `score<TAB>layer<TAB>note path<TAB>snippet`, with no banner, so
 it is cheap in tokens and works with `cut`, `grep` and `awk`. `--json` gives one JSON object per
 query instead. TSV paths escape backslashes, tabs, carriage returns and line feeds as

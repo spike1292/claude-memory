@@ -9,6 +9,10 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ## [Unreleased]
 
+### Changed
+
+- SessionStart context and `/memory:*` commands tell the agent to run `claude-memory search` / `semantic` when the CLI is on PATH, instead of the version-pinned `memory-semantic.mjs` path; without the CLI the text is unchanged.
+
 ## [0.14.0] - 2026-12-04
 
 ### Added
