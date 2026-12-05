@@ -135,7 +135,7 @@ rmdir "$VAULT/Commands" 2>/dev/null || true
 if command -v claude-memory >/dev/null 2>&1; then
   search_cmd='claude-memory search "..." [-k 5]'
 else
-  search_cmd="$(cd "$HERE/.." && pwd)/scripts/memory-semantic.mjs --query \"...\" [-k 5]"
+  search_cmd="node \"$(cd "$HERE/.." && pwd)/scripts/memory-semantic.mjs\" --query \"...\" [-k 5]"
 fi
 cat <<CTX
 
