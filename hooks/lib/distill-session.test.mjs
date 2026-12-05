@@ -1705,7 +1705,7 @@ test('markSuperseded marks the sentence holding a verified quote, and nothing el
   );
 });
 
-test('a reversal the judge proves becomes a new note that supersedes the old claim', async (t) => {
+test('a reversal the judge proves updates the old note in place, marking the old claim', async (t) => {
   const slug = projectKey(process.cwd());
   const oldName = '2026-01-01-cache-ttl-is-five-minutes';
   const oldText =
@@ -1759,19 +1759,17 @@ test('a reversal the judge proves becomes a new note that supersedes the old cla
   assert.deepStrictEqual(records.map((r) => r.prompt).sort(), stdins.sort());
   assert.match(records[1].output, /"reverses"/);
   assert.strictEqual(records[1].usd, 0.01);
-  assert.strictEqual(proved.notes.length, 2, 'the reversal is its own note');
-  const [fresh] = fs.readdirSync(proved.dir).filter((f) => !f.startsWith('2026-01-01'));
-  assert.match(
+  assert.strictEqual(proved.notes.length, 1, 'no second file');
+  const day = /** @type {RegExpMatchArray} */ (
+    proved.old.match(/superseded (\d{4}-\d{2}-\d{2})/)
+  )[1];
+  assert.ok(
+    proved.old.includes(`five minutes. (superseded ${day} by [[${oldName}#Update ${day}]]) Keys`),
     proved.old,
-    new RegExp(
-      `five minutes\\. \\(superseded \\d{4}-\\d{2}-\\d{2} by \\[\\[${fresh.slice(0, -3)}\\]\\]\\) Keys`,
-    ),
   );
+  assert.match(proved.old, new RegExp(`\\n## Update ${day}\\n[\\s\\S]*now ten minutes`));
   assert.ok(!proved.old.includes('Also seen'), 'not filed as corroboration');
-  assert.match(
-    fs.readFileSync(path.join(proved.dir, fresh), 'utf8'),
-    new RegExp(`\\[\\[${oldName}\\]\\]`),
-  );
+  assert.ok(!proved.old.includes('Supersedes a claim'), 'no back-link line');
   assert.deepStrictEqual(proved.worker.judge, { reverses: 1 });
   assert.strictEqual(proved.worker.judgeUsd, undefined, 'the cost is on its own line');
   assert.strictEqual(proved.judges.length, 1);
@@ -1800,27 +1798,23 @@ test('a reversal the judge proves becomes a new note that supersedes the old cla
   assert.match(out, /per call \(÷1 run\(s\) with a judge call\)\s+5\s+-\s+-\s+2\s+0\.0100/);
   assert.match(out, /1 invocations/);
 
-  // The round trip: both notes as written, through the shipped chunker, index and ranking.
-  const { chunkNote, buildBundle, searchIn, DIM } = await import(
-    '../../scripts/lib/memory-semantic.mjs'
-  );
+  // The round trip: the note as written, through the shipped chunker and index. The old claim's
+  // section is demoted and the new claim's section is not.
+  const { chunkNote, buildBundle, DIM } = await import('../../scripts/lib/memory-semantic.mjs');
   const vec = new Float32Array(DIM);
   vec[0] = 1;
-  const rows = [oldName, fresh.slice(0, -3)].flatMap((note) =>
-    chunkNote(note, fs.readFileSync(path.join(proved.dir, `${note}.md`), 'utf8')).map(
-      (/** @type {any} */ c) => ({
-        ...c,
-        note,
-        layer: 'Insights',
-        vec: new Uint8Array(vec.buffer.slice(0)),
-      }),
-    ),
-  );
+  const rows = chunkNote(oldName, proved.old).map((/** @type {any} */ c) => ({
+    ...c,
+    note: oldName,
+    layer: 'Insights',
+    vec: new Uint8Array(vec.buffer.slice(0)),
+  }));
   const index = buildBundle('p', '/d', rows, { lexMode: 'chunk', dim: DIM });
-  assert.deepStrictEqual(
-    searchIn(index, 'cache ttl minutes', vec, 2).map((/** @type {any} */ x) => x.r.note),
-    [fresh.slice(0, -3), oldName],
-  );
+  const demoted = (/** @type {string} */ h) =>
+    rows.filter((r) => r.heading === h).map((r) => index.superseded?.has(r));
+  assert.deepStrictEqual(demoted('Cache TTL is five minutes'), [true]);
+  assert.deepStrictEqual(demoted('(card)'), [true], 'the card carries the note’s marker');
+  assert.deepStrictEqual(demoted(`Update ${day}`), [false]);
 
   const unproved = run(envelope('{"0":{"v":"reverses","old":"the cache TTL is one hour"}}'));
   assert.strictEqual(unproved.notes.length, 1, 'an unverified quote merges as today');

@@ -236,29 +236,34 @@ export function findNearDuplicate(dir, sl) {
  * @returns {void}
  */
 export function reconcile(file, title, body, aliasLine, today) {
-  let text = fs.readFileSync(file, 'utf8');
-  if (aliasLine) {
-    const m = text.match(/^_Also asked as: (.+)_\s*$/m);
-    if (m) {
-      const have = new Set(m[1].split(',').map((a) => a.trim().toLowerCase().replace(/\.+$/, '')));
-      const add = aliasLine
-        .split(',')
-        .map((a) => a.trim())
-        .filter((a) => a && !have.has(a.toLowerCase().replace(/\.+$/, '')));
-      if (add.length) {
-        const merged = `_Also asked as: ${m[1].replace(/\.+$/, '')}, ${add.join(', ')}._`;
-        const at = /** @type {number} */ (m.index);
-        text = text.slice(0, at) + merged + text.slice(at + m[0].length);
-      }
-    } else {
-      text = `${text.replace(/\s+$/, '')}\n\n_Also asked as: ${aliasLine}._\n`;
-    }
-  }
+  let text = mergeAliases(fs.readFileSync(file, 'utf8'), aliasLine);
   const gist = body.replace(/^#.*$/gm, '').replace(/\s+/g, ' ').trim();
   if (gist && !text.includes(`**Also seen ${today}`)) {
     text = `${text.replace(/\s+$/, '')}\n\n**Also seen ${today} (${title}):** ${gist.slice(0, 400)}\n`;
   }
   fs.writeFileSync(file, text);
+}
+
+/**
+ * `text` with `aliasLine`'s aliases folded into its `_Also asked as:` line, or that line appended.
+ *
+ * @param {string} text
+ * @param {string} aliasLine
+ * @returns {string}
+ */
+function mergeAliases(text, aliasLine) {
+  if (!aliasLine) return text;
+  const m = text.match(/^_Also asked as: (.+)_\s*$/m);
+  if (!m) return `${text.replace(/\s+$/, '')}\n\n_Also asked as: ${aliasLine}._\n`;
+  const have = new Set(m[1].split(',').map((a) => a.trim().toLowerCase().replace(/\.+$/, '')));
+  const add = aliasLine
+    .split(',')
+    .map((a) => a.trim())
+    .filter((a) => a && !have.has(a.toLowerCase().replace(/\.+$/, '')));
+  if (!add.length) return text;
+  const merged = `_Also asked as: ${m[1].replace(/\.+$/, '')}, ${add.join(', ')}._`;
+  const at = /** @type {number} */ (m.index);
+  return text.slice(0, at) + merged + text.slice(at + m[0].length);
 }
 
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n/;
@@ -1027,7 +1032,7 @@ async function writeNotes(insights, slug, cwd, logSlug) {
   /** @type {{ note: string, layer: string, vec: number[], file: string }[]} */
   const thisRun = [];
   // Merges wait for one judge call over the whole run (#156).
-  /** @type {{ file: string, title: string, body: string, line: string, name: string, raw: string, d: string, top: number | null }[]} */
+  /** @type {{ file: string, title: string, body: string, line: string }[]} */
   const pending = [];
   /** @type {any} */
   let sem = null;
@@ -1121,7 +1126,7 @@ async function writeNotes(insights, slug, cwd, logSlug) {
       if (isManual(hit.file)) {
         declined++;
       } else {
-        pending.push({ file: hit.file, title, body, line, name, raw, d, top });
+        pending.push({ file: hit.file, title, body, line });
         return;
       }
     }
@@ -1181,10 +1186,17 @@ async function writeNotes(insights, slug, cwd, logSlug) {
   for (const [i, p] of pending.entries()) {
     const a = verdict?.answers[String(i)];
     const v = a === 'same' || a === 'extends' ? a : a?.v === 'reverses' ? 'reverses' : null;
-    const file = path.join(p.d, `${p.name}.md`);
+    // A reversal updates the old note in place (#221): a wrong label then costs one dated section,
+    // never a duplicate file for /memory:prune to fold.
+    const heading = `Update ${today}`;
     const marked =
-      v === 'reverses' && !fs.existsSync(file)
-        ? markSuperseded(fs.readFileSync(p.file, 'utf8'), a.old, p.name, today)
+      v === 'reverses'
+        ? markSuperseded(
+            fs.readFileSync(p.file, 'utf8'),
+            a.old,
+            `${path.basename(p.file, '.md')}#${heading}`,
+            today,
+          )
         : null;
     const label = v === 'reverses' && !marked ? 'rejected' : v;
     if (label) judge[label] = (judge[label] ?? 0) + 1;
@@ -1193,11 +1205,9 @@ async function writeNotes(insights, slug, cwd, logSlug) {
       notes.push({ file: p.file, title: p.title, action: 'merged' });
       continue;
     }
-    const back = `Supersedes a claim in [[${path.basename(p.file, '.md')}]].`;
-    fs.writeFileSync(file, `${p.raw.replace(/\s+$/, '')}\n\n${back}\n`);
-    fs.writeFileSync(p.file, marked);
-    if (p.top != null) scores.push(+p.top.toFixed(3));
-    notes.push({ file, title: p.title, action: 'written' });
+    const claim = p.body.replace(/^##[^\n]*\n+/, '').trim();
+    const section = `## ${heading}\n\n**${p.title}**\n\n${claim}\n`;
+    fs.writeFileSync(p.file, mergeAliases(`${marked.replace(/\s+$/, '')}\n\n${section}`, p.line));
     notes.push({ file: p.file, title: p.title, action: 'marked' });
   }
   const written = notes.filter((n) => n.action === 'written').length;
