@@ -11,6 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { DEFAULT_MODEL } from './lib/model-default.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./doctor.sh', import.meta.url));
 const REAL_HOME = os.homedir();
@@ -223,6 +225,44 @@ test('doctor counts memory links in a `_` folder Claude Code never reads (#199)'
     assert.match(out, /WARN\s+1 memory link\(s\) in a folder Claude Code never reads/, out);
     assert.doesNotMatch(out, /-tmp-a/, 'a slug is a local path; this report is pasted into issues');
     assert.ok(fs.lstatSync(path.join(ours, 'memory')).isSymbolicLink(), 'nothing removed');
+  } finally {
+    fs.rmSync(world.tmp, { recursive: true, force: true });
+  }
+});
+
+test('doctor takes the model from activeModel(), so config.json reaches the index lookup (#257)', () => {
+  const world = scratch();
+  try {
+    /** @param {string} out */
+    const index = (out) => out.slice(out.indexOf('\nindex\n'), out.indexOf('graph-regen'));
+    const state = String(world.env.CLAUDE_MEMORY_HOME);
+    fs.mkdirSync(path.join(state, 'db'), { recursive: true });
+    const slug = /^ {2}project: (\S+)/m.exec(run(world))?.[1];
+    assert.ok(slug, 'doctor did not print a project slug');
+    for (const model of ['e5-multi', 'bge-small-en']) {
+      const d = new DatabaseSync(path.join(state, 'db', `semantic-${slug}-${model}.db`));
+      d.exec('create table chunks (id integer); insert into chunks values (1);');
+      d.close();
+    }
+
+    fs.writeFileSync(path.join(state, 'config.json'), JSON.stringify({ model: 'e5-multi' }));
+    let out = index(run(world));
+    assert.match(out, /model: e5-multi\n/, out);
+    assert.match(out, /ok\s+index has 1 chunks/, out);
+
+    const env = Object.assign({}, world.env, { MEMORY_SEMANTIC_MODEL: 'bge-small-en' });
+    out = index(run({ ...world, env }));
+    assert.match(out, /model: bge-small-en\n/, 'the env var still wins over config.json');
+    assert.match(out, /ok\s+index has 1 chunks/, out);
+
+    fs.rmSync(path.join(state, 'config.json'));
+    out = index(run(world));
+    assert.match(out, new RegExp(`model: ${DEFAULT_MODEL}\\n`), out);
+    assert.match(out, /WARN\s+no index for this project/, out);
+    assert.ok(
+      !fs.readFileSync(SCRIPT, 'utf8').includes(DEFAULT_MODEL),
+      'doctor.sh must not carry its own copy of the default model',
+    );
   } finally {
     fs.rmSync(world.tmp, { recursive: true, force: true });
   }

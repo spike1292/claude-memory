@@ -386,7 +386,8 @@ fi
 
 echo
 echo "index"
-model="${MEMORY_SEMANTIC_MODEL:-bge-m3}"
+# activeModel(), via vault-env.sh — never a default of our own. "?" only when node could not be asked.
+model="${MEMORY_ENV_MODEL:-?}"
 db="$STATE/db/semantic-$slug-$model.db"
 echo "  project: $slug  model: $model"
 if [ -f "$db" ]; then

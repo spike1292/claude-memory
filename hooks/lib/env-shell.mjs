@@ -15,6 +15,7 @@ import {
   logRetentionDays,
   config,
 } from './paths.mjs';
+import { activeModel } from '../../scripts/lib/model-default.mjs';
 
 /**
  * POSIX single-quote quoting: wrap in '…' and replace each ' with '\''.
@@ -83,7 +84,7 @@ export function resolve(dir) {
     MEMORY_ENV_CLAUDE_PROJECTS_KEY: claudeProjectsKey(dir),
     MEMORY_ENV_RECALL: recallEnabled() ? '1' : '0',
     MEMORY_ENV_RECALL_CONFIG: recallCfg === undefined ? '' : String(recallCfg),
-    MEMORY_ENV_MODEL: config().model ?? '',
+    MEMORY_ENV_MODEL: activeModel(),
     MEMORY_ENV_LOG_RETENTION_DAYS: String(logRetentionDays()),
   };
 }
