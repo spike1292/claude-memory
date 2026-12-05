@@ -1,9 +1,8 @@
 // Tests for scripts/lib/memory-mcp.mjs. Synthetic vault, isolated HOME and CLAUDE_MEMORY_HOME, a
-// CARD rows and a fake --serve socket: the embedding model is never loaded.
+// CARD rows and the real daemon over a fake embedder: the embedding model is never loaded.
 import test from 'node:test';
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -118,21 +117,16 @@ test('cold start: lists one tool, spawns the server, answers from the keyword ar
 });
 
 test('entry over real stdio answers from the --serve socket', async () => {
-  const runDir = path.join(MEM, 'run');
-  fs.mkdirSync(runDir, { recursive: true });
-  /** @type {any[]} */
-  const asked = [];
-  const sock = net.createServer((c) =>
-    c.once('data', (d) => {
-      asked.push(JSON.parse(String(d)));
-      c.end(
-        JSON.stringify({
-          results: [{ note: target.note, layer: 'Memory', text: 'fused\nhit', score: 0.0328 }],
-        }) + '\n',
-      );
-    }),
+  const { socketPath } = await import('./search-daemon.mjs');
+  const { cardBundle, fakeEmbedder, startDaemon } = await import('./search-daemon-fixture.mjs');
+  const embed = fakeEmbedder([[new RegExp(`${query}$`), [1]]]);
+  const others = notes.filter((n) => n !== target).map((n) => ({ ...n, layer: 'Memory' }));
+  const bundle = cardBundle(
+    'bench',
+    [{ ...target, layer: 'Memory', text: `${query}\nhit`, vec: [1] }, ...others],
+    embed,
   );
-  await new Promise((r) => sock.listen(path.join(runDir, `search-${MODEL_KEY}.sock`), () => r(0)));
+  const d = await startDaemon({ sock: socketPath(MODEL_KEY, MEM), embed, index: () => bundle });
   const child = spawn(process.execPath, [path.join(here, '..', 'memory-mcp.mjs')], {
     cwd: root,
     env: process.env,
@@ -149,9 +143,12 @@ test('entry over real stdio answers from the --serve socket', async () => {
   );
   const res = await next();
   child.stdin.end();
-  sock.close();
-  assert.equal(res.result.content[0].text, `0.0328 [Memory] ${target.note} — fused hit`);
-  assert.deepEqual(asked, [{ q: query, k: 3, slug: 'bench' }]);
+  await d.stop();
+  assert.equal(
+    res.result.content[0].text.split('\n')[0],
+    `1 [Memory] ${target.note} — ${query} hit`,
+  );
+  assert.deepEqual(d.requests, [{ q: query, k: 3, slug: 'bench', v: 1 }]);
 });
 
 test('entry keeps invalid model diagnostics off protocol stdout', () => {

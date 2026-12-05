@@ -38,17 +38,13 @@ import {
   crossFolderPairs,
   samefolderPairs,
   reportPairs,
-  bestDupe,
   dupeScore,
   pairKey,
   sweepDupes,
-  socketIsLive,
   singleFlight,
   mtimeCache,
-  evictableSockets,
   buildBundle,
   searchIn,
-  QUIT,
   vaultSources,
   indexInput,
   isIndexedSlug,
@@ -60,6 +56,7 @@ import {
 import { proposeStagingNotes } from './lib/memory-promote.mjs';
 import { linkTargets } from '../hooks/lib/memory-link-lint.mjs';
 import { isManual } from './lib/memory-mark.mjs';
+import { createHandler, serve, toHits } from './lib/search-daemon.mjs';
 
 /** @typedef {import('./lib/memory-semantic.mjs').ChunkRow} ChunkRow */
 /** @typedef {{ note: string, layer: string, text: string, vec: Uint8Array }} CardRow */
@@ -87,13 +84,7 @@ const readOnly = tsvDupes && !flag('--index');
 const DB_DIR = readOnly ? path.join(paths.memoryHome(), 'db') : paths.stateDir('db');
 const DB_PATH = path.join(DB_DIR, `semantic-${SLUG}-${MODEL_KEY}.db`);
 
-// Keyed by MODEL, not by slug+model: one server answers for every project, because the model is
-// what is expensive to hold and it is identical across them. Refuse to become a second one — see
-// socketIsLive(). This sits above the DB open on purpose: everything below it (index rows, then the
-// model) is what a duplicate must not pay for.
-const SERVE_SOCK = path.join(paths.memoryHome(), 'run', `search-${MODEL_KEY}.sock`);
 if (flag('--serve')) {
-  paths.stateDir('run');
   // --serve opens no project DB (see below), so every other mode would dereference a null handle
   // and crash where it used to print usage. Unreachable from any hook — nothing passes both — but a
   // crash is the wrong answer to a typo.
@@ -111,13 +102,6 @@ if (flag('--serve')) {
     console.log(`--serve cannot be combined with ${alsoAsked.join(' ')} — run them separately.`);
     process.exit(1);
   }
-  if (await socketIsLive(SERVE_SOCK)) {
-    console.log(`already serving ${MODEL_KEY} on ${SERVE_SOCK}`);
-    process.exit(0);
-  }
-  try {
-    fs.unlinkSync(SERVE_SOCK); // stale file from a server that died without its SIGTERM handler
-  } catch {}
 }
 
 // NOT opened for --serve. Every query goes through loadIndex(), which opens and closes its own
@@ -938,45 +922,12 @@ function allProjects(load) {
 // ---------------------------------------------------------------- serve
 //
 // Holds the model and index warm — a query becomes a socket round-trip instead of a ~1.5s/~3.1s
-// load. Idle-exits so it cannot become a forgotten daemon; the hook respawns on demand. See
-// docs/architecture.md "Flow 3 — the search daemon" for the MRR comparison that motivated it
-// (0.158 keyword-only vs 0.547 this path).
+// load. The protocol and the lifecycle are scripts/lib/search-daemon.mjs; this half supplies the
+// embedder and the index reader. docs/architecture.md "Flow 3 — the search daemon" has the MRR
+// comparison that motivated it (0.158 keyword-only vs 0.547 this path).
 if (flag('--serve')) {
-  const net = await import('node:net');
-  const sockPath = SERVE_SOCK; // probed and cleaned above; do NOT unlink again — by now another
-  // server may legitimately own the path, and stealing it is what made these multiply.
-  const IDLE_MS = paths.serveIdleMs();
   const MODEL_IDLE_MS = paths.modelIdleMs();
-  const quit = () => {
-    try {
-      fs.unlinkSync(sockPath);
-    } catch {}
-    process.exit(0);
-  };
-
-  // Two timers, because the process and the model are two very different costs. The model is ~1.3G
-  // and goes first; the process is ~150M once it has, and can afford to linger holding its indexes.
-  let idle = setTimeout(quit, IDLE_MS);
-  /** @type {NodeJS.Timeout | null} */
-  let modelIdle = null;
-  const armModelIdle = () => {
-    if (modelIdle) clearTimeout(modelIdle);
-    modelIdle = setTimeout(async () => {
-      // A request still holding the session (see singleFlight.borrow) means the unload declines.
-      // Re-arm rather than give up: only a new connection calls bump(), so without this the model
-      // would sit loaded until the next request or the process exit — and the "retries on the next
-      // tick" this comment claims would simply not be true.
-      if (embedderCell.busy()) return armModelIdle();
-      if (await unloadEmbedder())
-        console.log(`unloaded model after ${MODEL_IDLE_MS / 60000}m idle`);
-    }, MODEL_IDLE_MS);
-    modelIdle.unref?.(); // must never be the reason the event loop stays alive
-  };
-  const bump = () => {
-    clearTimeout(idle);
-    idle = setTimeout(quit, IDLE_MS);
-    armModelIdle();
-  };
+  const IDLE_MS = paths.serveIdleMs();
 
   // Indexes are per project and loaded on demand — this is what lets ONE process serve every
   // project instead of one process per project. They are cheap next to the model (~15M of vectors
@@ -1009,145 +960,33 @@ if (flag('--serve')) {
     return allCache.bundle;
   }
 
-  // Pay the model load now, not on the first real request. The hook only spawns this server because
-  // it just had no answer, so the prompt after next is the one that benefits.
-  await embed(['warm up so the first real request is not the one that pays for the model load']);
-
-  const server = net.createServer((sock) => {
-    bump();
-    let buf = '';
-    sock.on('data', async (d) => {
-      buf += d;
-      if (!buf.includes('\n')) return;
-      const line = buf.slice(0, buf.indexOf('\n'));
-      buf = '';
-      try {
-        const msg = JSON.parse(line);
-        // A newer server has taken over — see evictableSockets(). Acknowledge first so it is not
-        // left waiting on a socket that vanishes mid-write.
-        if (msg.quit) {
-          sock.end(JSON.stringify({ quitting: MODEL_KEY }) + '\n', quit);
-          return;
-        }
-        // The slug is now a REQUEST field, not process state. Falling back to the server's own slug
-        // keeps an older hook working against a newer server rather than answering from the wrong
-        // project — the one failure that would be invisible, since wrong notes still look like notes.
-        // Dupe mode: raw cosine against CARD vectors, not the query path's fused score. Answered
-        // here rather than by a second process because this server already holds the model and the
-        // per-slug index; the distiller's alternative was a 1.3GB model load per SessionEnd.
-        // `mode` in the reply is load-bearing — an older server does not error on a request missing
-        // it, it embeds the literal string "undefined" and answers confidently. See
-        // docs/plans/2026-08-23-embedding-reconcile.md ("Socket dupe mode").
-        if (typeof msg.dupe === 'string') {
-          const { slug = SLUG, layer = '', min = PROFILE.dupeMin } = msg;
-          const index = indexFor(slug);
-          const [cv] = await embed([DOC_PREFIX + msg.dupe]);
-          const cards = index.rowsUsed
-            .filter((r) => r.heading === CARD)
-            .map((r) => ({
-              note: r.note,
-              layer: r.layer,
-              vec: new Float32Array(r.vec.buffer, r.vec.byteOffset, DIM),
-            }));
-          sock.end(
-            JSON.stringify({
-              mode: 'dupe',
-              slug,
-              best: bestDupe(cards, { layer, vec: cv }, min),
-              // Returned so the caller can compare notes written earlier in the SAME run, which no
-              // index has seen yet. Batching them into this request instead would make the server
-              // embed more than one text at a time, and batch size is pinned to 1 because padding
-              // changes the embedding.
-              vec: Array.from(cv),
-            }) + '\n',
-          );
-          return;
-        }
-        // `all` is the cross-project read; the hook decides it from config, the server just obeys.
-        const { q, k = 5, slug = SLUG, all = false } = msg;
-        const index = all ? allIndex() : indexFor(slug);
-        const [qv] = await embed([QUERY_PREFIX + q]);
-        const top = searchIn(index, q, qv, k);
-        sock.end(
-          JSON.stringify({
-            slug,
-            results: top.map(({ r, s }) => ({
-              note: r.name ?? r.note,
-              project: r.project,
-              layer: r.layer,
-              heading: r.heading,
-              text: index.cardByNote.get(r.note) ?? r.text,
-              matched: r.heading,
-              score: +s.toFixed(4),
-            })),
-          }) + '\n',
-        );
-      } catch (e) {
-        sock.end(JSON.stringify({ error: String(/** @type {Error} */ (e).message ?? e) }) + '\n');
-      }
+  let daemon;
+  try {
+    daemon = await serve({
+      handle: createHandler({ embed, index: indexFor, all: allIndex }),
+      idleMs: IDLE_MS,
+      modelIdleMs: MODEL_IDLE_MS,
+      // A request still holding the session (singleFlight.borrow) declines the unload; serve()
+      // re-arms the timer, since only a new connection would otherwise.
+      onModelIdle: async () => {
+        if (embedderCell.busy()) return false;
+        if (await unloadEmbedder())
+          console.log(`unloaded model after ${MODEL_IDLE_MS / 60000}m idle`);
+        return true;
+      },
+      // Pay the model load now: the hook only spawns a daemon because it just had no answer, so the
+      // prompt after next is the one that benefits. After the probe, so a duplicate never pays it.
+      warm: () => embed(['warm up so the first real request is not the one that pays the load']),
     });
-    sock.on('error', () => {});
-  });
-  // The probe above closes the window to ~1ms, not to zero: loading the index takes seconds, and
-  // two hooks firing in that gap both get past it. Losing the bind race is not an error — the other
-  // server is serving. Without this the loser died on an unhandled 'error' event, and since it is
-  // spawned detached with stdio ignored, the stack trace went nowhere.
-  server.on('error', (/** @type {NodeJS.ErrnoException} */ e) => {
-    if (e.code === 'EADDRINUSE') {
-      console.log(`already serving ${MODEL_KEY} (lost bind race)`);
-      process.exit(0);
-    }
-    console.error(`serve failed: ${e.message}`);
+  } catch (e) {
+    console.error(`serve failed: ${/** @type {Error} */ (e).message}`);
     process.exit(1);
-  });
-  server.listen(sockPath, async () => {
-    console.log(
-      `serving ${MODEL_KEY} on ${sockPath} (all projects, model idle ${MODEL_IDLE_MS / 60000}m, exit ${IDLE_MS / 60000}m)`,
-    );
-    // The slug is a request field since 0.3.0, so one connection can read every indexed project.
-    // macOS does not enforce unix-socket permissions uniformly, so this is defence in depth rather
-    // than a guarantee — and never fatal: a server that cannot chmod must still serve (2026-08-18).
-    try {
-      fs.chmodSync(sockPath, 0o600);
-    } catch {}
-    armModelIdle(); // nothing has been served yet, so the model must already be on the clock
-    // Take over from any leftover server. AFTER listen, so a failed bind never evicts the server
-    // that beat us to it. Best-effort throughout: one that ignores us dies on its own idle timer,
-    // which is the whole safety net here.
-    const runDir = path.dirname(sockPath);
-    const own = path.basename(sockPath);
-    let evicted = 0;
-    for (const name of evictableSockets(fs.readdirSync(runDir), own)) {
-      const done = await new Promise((resolve) => {
-        const c = net.createConnection(path.join(runDir, name));
-        const fin = (/** @type {boolean} */ v) => {
-          try {
-            c.destroy();
-          } catch {}
-          resolve(v);
-        };
-        const t = setTimeout(() => fin(false), 1000);
-        c.on('connect', () => c.write(JSON.stringify(QUIT) + '\n'));
-        c.on('data', () => {
-          clearTimeout(t);
-          fin(true);
-        });
-        c.on('error', () => {
-          clearTimeout(t);
-          fin(false); // nobody home; its own startup probe unlinks the leftover
-        });
-      });
-      if (done) evicted++;
-    }
-    if (evicted) console.log(`evicted ${evicted} stale server(s) — other model, or per-project`);
-  });
-  for (const sig of ['SIGINT', 'SIGTERM'])
-    process.on(sig, () => {
-      try {
-        fs.unlinkSync(sockPath);
-      } catch {}
-      process.exit(0);
-    });
+  }
+  if (!daemon) process.exit(0);
+  console.log(
+    `serving ${MODEL_KEY} (all projects, model idle ${MODEL_IDLE_MS / 60000}m, exit ${IDLE_MS / 60000}m)`,
+  );
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, daemon.quit);
 } else {
   // The CLI is single-project by nature — its slug comes from cwd or --slug. A bad index here IS
   // fatal, unlike in the server, so the throw becomes the usage message it always was.
@@ -1164,19 +1003,8 @@ if (flag('--serve')) {
     // --json: one machine-readable line per query, so the eval harness can score a whole case set in
     // a single process (the model loads once, not once per question).
     if (flag('--json')) {
-      console.log(
-        JSON.stringify({
-          q,
-          // `text` as --serve sends it, so the eval's injectedNotes() meets the hook's char budget.
-          results: top.map(({ r, s }) => ({
-            note: r.name ?? r.note,
-            project: r.project,
-            layer: r.layer,
-            score: +s.toFixed(4),
-            text: selfIndex.cardByNote.get(r.note) ?? r.text,
-          })),
-        }),
-      );
+      // The daemon's own mapper, so the eval's injectedNotes() meets the hook's char budget.
+      console.log(JSON.stringify({ q, results: toHits(selfIndex, top) }));
       return;
     }
     if (flag('--tsv')) {

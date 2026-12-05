@@ -17,7 +17,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import * as paths from './paths.mjs';
@@ -26,6 +25,8 @@ import * as paths from './paths.mjs';
 // and is therefore reached only through an await import() inside a function.
 import { isManual } from '../../scripts/lib/memory-mark.mjs';
 import { REDACTED, redactDeep, redactSecrets } from './redact-secrets.mjs';
+import { activeModel } from '../../scripts/lib/model-default.mjs';
+import { dupe } from '../../scripts/lib/search-daemon.mjs';
 import {
   COST_EVENT,
   appendJsonl,
@@ -917,111 +918,29 @@ function runJudge(pairs, cwd, slug) {
 // the first distillation after a reboot dedups at its worst, on the machine most likely to be
 // restating old lessons.
 const SERVER_WAIT_MS = 60_000;
-const SERVER_POLL_MS = 1_000;
 const SERVER_REQ_MS = 10_000;
 
 /**
- * One dupe-mode request. Resolves null on any failure — an unanswered reconcile degrades to the
- * slug arm, it never fails a distillation.
- *
- * @param {string} sockPath
- * @param {object} req
- * @returns {Promise<any>}
- */
-function dupeRequest(sockPath, req) {
-  return new Promise((resolve) => {
-    const c = net.createConnection(sockPath);
-    const done = (/** @type {any} */ v) => {
-      clearTimeout(timer);
-      try {
-        c.destroy();
-      } catch {}
-      resolve(v);
-    };
-    const timer = setTimeout(() => done(null), SERVER_REQ_MS);
-    let buf = '';
-    c.on('connect', () => c.write(JSON.stringify(req) + '\n'));
-    c.on('data', (d) => {
-      buf += d;
-    });
-    c.on('end', () => {
-      try {
-        done(JSON.parse(buf));
-      } catch {
-        done(null);
-      }
-    });
-    c.on('error', () => done(null));
-  });
-}
-
-/**
- * Asks the resident search server for the nearest same-layer note to a candidate card.
- *
- * The reply MUST carry `mode: 'dupe'`. An older server does not error on this request — it
- * destructures a missing `q`, embeds the literal string "undefined", and answers with five
- * confident results. Servers are keyed by MODEL rather than by version, so an old one running the
- * active model is never evicted and a new distiller meets one after every update. Without the
- * marker that reply would be read as a verdict.
+ * Asks the resident search daemon for the nearest same-layer note to a candidate card. A null
+ * answer degrades to the slug arm and is final for the run: one slow start is one slow start, and a
+ * second note should not pay another minute for it.
  *
  * @param {string} slug
- * @returns {(req: object) => Promise<any>}
+ * @returns {(req: { dupe: string, slug: string, layer?: string, min?: number }) => Promise<any>}
  */
 export function dupeClient(slug) {
-  /** @type {string | null} */
-  let sockPath = null;
-  let spawned = false;
   let dead = false;
   return async (req) => {
+    // No index for this project means nothing to compare against, and spawning a daemon to load a
+    // database that does not exist would buy a minute of waiting for a guaranteed null. This is
+    // also what keeps a test vault off the daemon: the fixtures have no index.
+    dead ||= !fs.existsSync(
+      path.join(paths.stateDir('db'), `semantic-${slug}-${activeModel()}.db`),
+    );
     if (dead) return null;
-    if (!sockPath) {
-      try {
-        const { MODEL_KEY } = await import('../../scripts/lib/memory-semantic.mjs');
-        // No index for this project means nothing to compare against, and spawning a server to
-        // load a database that does not exist would buy a minute of waiting for a guaranteed null.
-        // This is also what keeps a test vault off the server: the fixtures have no index.
-        const db = path.join(paths.stateDir('db'), `semantic-${slug}-${MODEL_KEY}.db`);
-        if (!fs.existsSync(db)) {
-          dead = true;
-          return null;
-        }
-        sockPath = path.join(paths.stateDir('run'), `search-${MODEL_KEY}.sock`);
-      } catch {
-        dead = true;
-        return null;
-      }
-    }
-    // WALL CLOCK, not a poll count. Counting iterations looked equivalent and was not: a server
-    // that accepts the connection and then stalls costs SERVER_REQ_MS per iteration, so sixty
-    // "one second" polls were up to eleven minutes of a SessionEnd hanging on a socket.
-    const deadline = Date.now() + SERVER_WAIT_MS;
-    for (;;) {
-      if (fs.existsSync(sockPath)) {
-        const r = await dupeRequest(sockPath, req);
-        if (r?.mode === 'dupe') return r;
-        // A reply we could parse, from a server that does not speak dupe mode: that is an older
-        // server, and it will not learn. Waiting out the deadline changes nothing — the server we
-        // spawn below probes the live socket and exits rather than stealing it, and the old one
-        // survives until its own idle timeout. Give up now and let the slug arm answer.
-        if (r) {
-          dead = true;
-          return null;
-        }
-      }
-      if (!spawned) {
-        spawned = true;
-        detach(process.execPath, [path.join(paths.scriptsDir, 'memory-semantic.mjs'), '--serve'], {
-          // Never the worker's cwd: a deleted worktree makes the spawn fail and the wait run out.
-          cwd: os.tmpdir(),
-        });
-      }
-      if (Date.now() >= deadline) {
-        // One slow start is one slow start; a second note should not pay another minute for it.
-        dead = true;
-        return null;
-      }
-      await new Promise((r) => setTimeout(r, SERVER_POLL_MS));
-    }
+    const r = await dupe(req, { waitMs: SERVER_WAIT_MS, reqMs: SERVER_REQ_MS });
+    if (!r) dead = true;
+    return r;
   };
 }
 

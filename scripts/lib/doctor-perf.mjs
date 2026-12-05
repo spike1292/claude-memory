@@ -13,9 +13,9 @@
 // tree, over ps output — and a hook that loops belongs in Node.
 
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { probe, socketPath } from './search-daemon.mjs';
 
 /** @typedef {{ pid: number, rss: number, elapsed: string }} ServerRow */
 /** @typedef {{ bytes: number, files: number, missing: boolean }} DirUsage */
@@ -32,9 +32,7 @@ import { execFileSync } from 'node:child_process';
  * }} IndexRow
  */
 /** @typedef {(file: string) => { chunks: number, notes: number } | null} CountsReader */
-/** @typedef {{ ok: true, ms: number, hits: number | null }} ProbeOk */
-/** @typedef {{ ok: false, reason?: string }} ProbeFail */
-/** @typedef {ProbeOk | ProbeFail} ProbeResult */
+/** @typedef {import('./search-daemon.mjs').ProbeResult} ProbeResult */
 /**
  * @typedef {{
  *   state: string,
@@ -225,62 +223,6 @@ export function indexStats(dbDir, modelKeys = [], counts = () => null) {
     .sort((a, b) => b.bytes - a.bytes);
 }
 
-/**
- * Time one query against a socket that is already listening.
- *
- * Never spawns. `existsSync` is not proof the other end is alive — a socket file outlives the
- * process that bound it — so a refused connection is a normal answer here, not an error.
- *
- * @param {string} sockPath
- * @param {{ slug?: string, q?: string, timeoutMs?: number }} [options]
- * @returns {Promise<ProbeResult>}
- */
-export function probeSocket(sockPath, { slug, q = 'what did we decide', timeoutMs = 3000 } = {}) {
-  return new Promise((resolve) => {
-    if (!fs.existsSync(sockPath)) return resolve({ ok: false, reason: 'no socket' });
-    const started = process.hrtime.bigint();
-    const c = net.createConnection(sockPath);
-    /** @param {ProbeResult} v */
-    const done = (v) => {
-      try {
-        c.destroy();
-      } catch {
-        /* already gone */
-      }
-      resolve(v);
-    };
-    const timer = setTimeout(
-      () => done({ ok: false, reason: `no answer in ${timeoutMs}ms` }),
-      timeoutMs,
-    );
-    let buf = '';
-    c.on('connect', () => c.write(JSON.stringify({ q, k: 5, slug }) + '\n'));
-    c.on('data', (d) => {
-      buf += d;
-    });
-    c.on('end', () => {
-      clearTimeout(timer);
-      const ms = Number(process.hrtime.bigint() - started) / 1e6;
-      /** @type {number|null} */
-      let hits = null;
-      try {
-        hits = JSON.parse(buf)?.results?.length ?? null;
-      } catch {
-        /* a reply we cannot parse is still a timing */
-      }
-      done({ ok: true, ms, hits });
-    });
-    c.on('error', (e) => {
-      clearTimeout(timer);
-      const code = /** @type {NodeJS.ErrnoException} */ (e).code;
-      done({
-        ok: false,
-        reason: code === 'ECONNREFUSED' ? 'socket file is orphaned' : (code ?? 'connection failed'),
-      });
-    });
-  });
-}
-
 // `^(?=.)` and not `^`: indenting a blank line leaves trailing whitespace behind.
 /** @param {string} title @param {string} body @returns {string} */
 const section = (title, body) => `\n${title}\n${body.replace(/^(?=.)/gm, '  ')}\n`;
@@ -330,7 +272,7 @@ export async function report(
   // had unloaded it, and every connection resets the idle timers. So it is only sent to a server
   // that is already holding the model — measuring the unloaded state would destroy the state being
   // measured, and hand back a first-query time that is really a model load.
-  const sock = path.join(state, 'run', `search-${activeModel}.sock`);
+  const sock = socketPath(activeModel, state);
   // `every`, not `some`: one server per MODEL, and `ps` cannot say which pid serves which, because
   // the model comes from env/config and never reaches the command line. `some` would probe whenever
   // ANY server were warm — including when the warm one is another model's and the socket below
@@ -339,14 +281,14 @@ export async function report(
   const holding = servers.length > 0 && servers.every((s) => s.rss >= MODEL_RSS_THRESHOLD);
   /** @type {ProbeResult} */
   const first = holding
-    ? await probeSocket(sock, { slug: activeSlug })
+    ? await probe({ slug: activeSlug, sock })
     : {
         ok: false,
         reason: servers.length
           ? 'a server on this machine has its model unloaded — probing could reload it'
           : 'no server running',
       };
-  const second = first.ok ? await probeSocket(sock, { slug: activeSlug }) : null;
+  const second = first.ok ? await probe({ slug: activeSlug, sock }) : null;
   out.push(
     section(
       'recall round trip',

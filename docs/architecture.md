@@ -213,28 +213,28 @@ userPromptTransformed     (Copilot CLI only: it drops UserPromptSubmit output, s
                           │
                           ├─ slug = projectKey(cwd);  model = activeModel()
                           │
-                          ├─ run/search-<model>.sock exists?
-                          │     │
-                          │   yes│  ┌──────────────────────────────────────────────┐
-                          │     └─▶│ write {q, k, slug}\n     ── 700 ms timeout ──▶│
-                          │        │ read  {slug, results:[{note,layer,heading,    │
-                          │        │        text,matched,score}]}                  │
-                          │        └──────────────────────────────────────────────┘
-                          │              ▲ the wire format is hand-written on both
-                          │                sides; only QUIT is shared — see H5
+                          ├─ search({q, k: 4, slug, all}, {timeoutMs: 700, cards})
+                          │     scripts/lib/search-daemon.mjs — the one client
+                          │  ┌──────────────────────────────────────────────────┐
+                          │  │ write {q, k, slug, v}\n   ── 700 ms timeout ──▶  │
+                          │  │ read  {v, slug, results:[{note,project,layer,    │
+                          │  │        heading,text,score}]}                     │
+                          │  └──────────────────────────────────────────────────┘
+                          │        reply v < ours, or no v ─▶ QUIT it, spawn ours
                           │
-                          ├─ got results? ── yes ──▶ filter score >= MIN_COS 0.55
-                          │                          take <=4, <=900 chars
-                          │                          emit "- [[note]] (layer): ..."
+                          ├─ arm semantic ──▶ filter score >= MIN_COS 0.55
+                          │                   take <=4, <=900 chars
+                          │                   emit "- [[note]] (layer): ..."
                           │
-                          └─ no  ──▶ spawn --serve DETACHED for next time
-                                     └▶ FALLBACK: BM25 over
+                          └─ arm keyword  ──▶ (no socket / timeout / outdated daemon:
+                                               --serve spawned DETACHED from tmpdir)
+                                     └▶ rankCards() — BM25 over
                                         SELECT ... WHERE heading = ?   (binds CARD)
-                                        gate MIN_SCORE 6.0   (the lib's bm25() since
-                                                              2026-08-19 — H6)
+                                        gate MIN_SCORE 6.0   (lexical.mjs's bm25(),
+                                                              shared since 2026-08-19 — H6)
 
   Every decision is logged, abstentions included, to logs/recall-<date>.jsonl. A prompt
-  must NEVER wait on this. The entry owns stdin, the socket, node:sqlite, the CLOCK and
+  must NEVER wait on this. The entry owns stdin, node:sqlite, the CLOCK and
   stdout; every gate, score and log record above is hooks/lib/memory-recall.mjs, which
   takes rows as values. The record carries the candidate list and elapsed ms as well as
   the top hit, and `/memory:doctor --stats` (scripts/lib/recall-stats.mjs) aggregates
@@ -250,25 +250,36 @@ Why two arms, RRF, and three memory bounds: [retrieval.md](retrieval.md).
   ONE server per MACHINE, keyed by MODEL. The slug is a REQUEST FIELD.
   (Before 0.3.0 the slug was fixed at spawn — that meant one ~1.3 GB model per repo.)
 
-  spawn ──▶ probe run/search-<model>.sock
-              ├─ live?         ──▶ exit ~55 ms  (never steal the socket)
-              ├─ ECONNREFUSED? ──▶ unlink, continue
-              └─ evict leftovers matching the pre-0.3.0 name
+  scripts/lib/search-daemon.mjs owns both ends; memory-semantic.mjs --serve is a thin entry
+  that passes serve() the embedder, indexFor() and allIndex().
 
-  listen ──▶ warm the model on startup
-              │
-              │  request: indexFor(slug) ─▶ mtimeCache keyed on the .db mtime
-              │                             (stat fails -> NaN -> always reload)
-              │           embed(QUERY_PREFIX + q)  [clamped to MAX_CHARS]
-              │           searchIn(index, q, qvec, k)
-              │              ├─ vector arm: linear cosine scan (no ANN)
-              │              ├─ lexical arm: BM25 k1=1.2 b=0.75
-              │              └─ fuseRRF(k=60, w=2)
+  spawn (cwd = os.tmpdir()) ──▶ serve(): liveness(run/search-<model>.sock)
+              ├─ live?         ──▶ exit ~55 ms  (never steal the socket)
+              ├─ ECONNREFUSED? ──▶ unlink, continue      (any other error: leave the file,
+              │                                           lose the bind, exit)
+              └─ warm the model, listen, QUIT every other search-*.sock
+
+  handle(msg) — pure, given the embedder and the index reader:
+              │  v > ours?  ─▶ {v, error}: that client takes over
+              │  quit       ─▶ {v, quitting}, then unlink and exit
+              │  dupe       ─▶ bestDupe over CARD vectors: {v, mode:'dupe', slug, best, vec}
+              │  query      ─▶ indexFor(slug) ─▶ mtimeCache keyed on the .db mtime
+              │                                  (stat fails -> NaN -> always reload)
+              │                embed(QUERY_PREFIX + q)  [clamped to MAX_CHARS]
+              │                searchIn(index, q, qvec, k)
+              │                   ├─ vector arm: linear cosine scan (no ANN)
+              │                   ├─ lexical arm: BM25 k1=1.2 b=0.75
+              │                   └─ fuseRRF(k=60, w=2)
+              │                toHits() ─▶ {v, slug, results}   (also --query --json)
               │
               ├─ modelIdleMs  5 min ─▶ pipeline.dispose() -> InferenceSession.release()
               │                        ~450 MB MALLOC_LARGE -> ~2.4 MB. Socket, indexes
               │                        and BM25 tokens survive. Declines while busy.
               └─ serveIdleMs 30 min ─▶ unlink socket, exit
+
+  NEWEST WINS: a client that reads a reply with a lower v, or none, sends QUIT, spawns its own
+  daemon and answers that request from its keyword fallback. v is bumped only when the wire
+  format changes, so it never goes down.
 
   THREE memory bounds, none interchangeable:
     1. enableCpuMemArena:false  — the only one that survives a bad input (BFCArena never
@@ -284,6 +295,12 @@ path's 0.547 on the same case set. Holding both in a resident process turns that
 round-trip. The process idle-exits (`serveIdleMs`) so it cannot become a daemon nobody remembers
 starting; the hook respawns it on demand.
 
+**Four callers, one client module.** Each passes its own timeout: recall `search()` 700 ms, the two
+MCP servers `search()` 1.5 s, `/memory:doctor`'s `probe()` 3 s and never a spawn, and the
+distiller's `dupe()` 10 s per request inside a 60 s wall-clock wait for a cold daemon. Tests run the
+real `serve()` and `createHandler()` over a fake embedder (`scripts/lib/search-daemon-fixture.mjs`);
+none writes reply JSON by hand.
+
 **`scripts/vault-mcp.mjs` is the daemon's second client.** A read-only HTTP + MCP server for a
 claude.ai custom connector: it asks the same socket, spawns `--serve` on a miss and answers that
 request from BM25 over the slug's CARD rows, like the recall hook. It never writes to the vault
@@ -293,7 +310,7 @@ or an index. The slug guard it shares with `loadIndex()` is `isIndexedSlug()` in
 
 **`scripts/memory-mcp.mjs` is the third client.** The same ask-spawn-fallback over stdio, one
 tool, for local agents. Both MCP entry points own their SQLite handles and pass card rows to
-the shared keyword ranker. The plugin registers it in `.claude-plugin/plugin.json`.
+`search()`. The plugin registers it in `.claude-plugin/plugin.json`.
 [Decision record](decisions/2026-12-03-memory-mcp.md).
 
 ### Flow 4 — session end (distillation)
@@ -438,12 +455,12 @@ In the three below it is still reversed:
 | [`scripts/memory-eval.mjs`](../scripts/memory-eval.mjs) | **230** | 111 | no |
 
 `hooks/memory-recall.mjs` was the fourth row — 253 lines over no lib at all. It is now 166 lines of
-stdin, socket, the clock, `node:sqlite` and stdout over a 245-line
+stdin, the clock, `node:sqlite` and stdout over a 245-line
 [`hooks/lib/memory-recall.mjs`](../hooks/lib/memory-recall.mjs) with the gates, the ranking, the
 formatting and the log-record shapes, and a test file where the prompt path had none. The entry
 itself gained one on 2026-08-20 — `hooks/memory-recall.test.mjs` runs it as a real subprocess
 against an isolated `$CLAUDE_MEMORY_HOME` — because the `ms` stamp lives in the entry by design:
-only the process that owns the socket can time what a prompt waited for.
+only the process can time what a prompt waited for.
 
 **This is not cosmetic.** The four *structural* CI invariants key off the `lib/` boundary, so code left in an
 entry is **exempt by construction** — and the `node:sqlite`-only-in-entries rule actively pushes
@@ -519,7 +536,7 @@ imported-not-spawned, to avoid a fork), but it puts the audit module's import co
 
 | Service | Invoked from | Contract lives where |
 | --- | --- | --- |
-| the search daemon | `memory-recall.mjs` over a unix socket | **hand-written on both sides**; only `QUIT` is shared |
+| the search daemon | four callers over a unix socket | `scripts/lib/search-daemon.mjs`, both ends, with an integer `v` (H5, closed) |
 | the SQLite index | `memory-semantic.mjs` writes, `memory-recall.mjs` reads with its own SQL | the `CREATE TABLE`, and the card heading — `CARD` in `scripts/lib/lexical.mjs` since 2026-08-19, bound as a parameter by every reader |
 | headless `claude` | `lib/distill-session.mjs` → `claude -p --model haiku` | argv, hardcoded model |
 
@@ -570,11 +587,11 @@ four in the changelog — count them against each other, not from memory. One br
 into an `rm -rf` still survives the suite. The `~/.claude/CLAUDE.md` migration was deleted in #233:
 the script no longer touches either `CLAUDE.md`, and two subtests pin that.
 
-**H5 — the socket protocol is written twice.** Client sends `{q, k, slug}`; server destructures
-`{q, k = 5, slug = SLUG}` and replies with six fields. The same file also emits a *different*,
-three-field response for `--json` query mode — so the eval harness and the recall hook score
-against structurally different views of the same search. No version field. The client's
-`r.text ?? ''` is the tell that this has already been noticed.
+**H5 — the socket protocol is written twice. — CLOSED 2026-12-05 (#256).** Four hand-written
+clients, an inline server handler and four test fakes became `scripts/lib/search-daemon.mjs`: one
+reply mapper for the socket and `--query --json`, and a protocol version `v` so an outdated daemon
+is replaced instead of serving newer clients until it idles out. Flow 3 has the shape;
+[decision record](decisions/2026-12-05-search-daemon-protocol.md).
 
 **H6 — text processing is forked three ways** (five until 2026-08-19, and this table listed
 only four of them).

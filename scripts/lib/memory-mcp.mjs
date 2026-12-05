@@ -4,7 +4,7 @@
 import path from 'node:path';
 import readline from 'node:readline';
 import { MODEL_KEY, indexedSlugs, isIndexedSlug } from './memory-semantic.mjs';
-import { askServe, keywordSearch } from './vault-mcp.mjs';
+import { search, shownHits } from './search-daemon.mjs';
 
 export const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -40,38 +40,37 @@ export function formatHits(hits) {
 /**
  * @typedef {{
  *   dbDir: string,
- *   sockPath: string,
  *   defaultSlug: () => string,
- *   readCards: (dbFile: string) => import('./vault-mcp.mjs').Card[],
- *   spawn: () => boolean,
+ *   readCards: (dbFile: string) => import('./search-daemon.mjs').Card[],
+ *   sockPath?: string,
+ *   spawn?: () => unknown,
  *   version?: string,
  * }} McpOptions
  */
 
 /** @param {McpOptions} o */
-export function createRpc({ dbDir, sockPath, defaultSlug, readCards, spawn, version = '0.0.0' }) {
+export function createRpc({ dbDir, defaultSlug, readCards, sockPath, spawn, version = '0.0.0' }) {
   /** @param {string} text */
   const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
 
   /** @param {Record<string, any>} args */
-  async function search(args) {
+  async function memorySearch(args) {
     const { query, k = 5 } = args;
     if (typeof query !== 'string' || !query.trim()) return fail('query must be a non-empty string');
     if (!Number.isInteger(k) || k < 1 || k > 20) return fail('k must be an integer from 1 to 20');
     const slug = args.slug ?? defaultSlug();
     if (!isIndexedSlug(dbDir, slug))
       return fail(`no index for ${slug}. Indexed: ${indexedSlugs(dbDir).join(', ') || 'none'}`);
-    const sem = await askServe(sockPath, { q: query, k, slug }, 1500);
-    if (sem?.error) return fail(String(sem.error));
-    if (Array.isArray(sem?.results))
-      return { content: [{ type: 'text', text: formatHits(sem.results) }] };
-    const reason = spawn() ? 'search server unavailable' : 'could not start search server';
-    const hits = keywordSearch(
-      readCards(path.join(dbDir, `semantic-${slug}-${MODEL_KEY}.db`)),
-      query,
-      k,
+    const cards = () => readCards(path.join(dbDir, `semantic-${slug}-${MODEL_KEY}.db`));
+    const found = await search(
+      { q: query, k, slug },
+      { timeoutMs: 1500, cards, sock: sockPath, spawn },
     );
-    const text = `keyword only: ${reason}\n${formatHits(hits)}`;
+    if (found.error) return fail(found.error);
+    if (found.arm === 'semantic')
+      return { content: [{ type: 'text', text: formatHits(found.results) }] };
+    const reason = found.spawned ? 'search server unavailable' : 'could not start search server';
+    const text = `keyword only: ${reason}\n${formatHits(shownHits(found.results))}`;
     return { content: [{ type: 'text', text }] };
   }
 
@@ -108,7 +107,7 @@ export function createRpc({ dbDir, sockPath, defaultSlug, readCards, spawn, vers
       if (!args || typeof args !== 'object' || Array.isArray(args))
         return error(-32602, 'arguments must be an object');
       try {
-        result = await search(args);
+        result = await memorySearch(args);
       } catch (e) {
         result = fail(String(/** @type {Error} */ (e).message ?? e));
       }
