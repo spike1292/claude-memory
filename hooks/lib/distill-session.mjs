@@ -1032,7 +1032,7 @@ async function writeNotes(insights, slug, cwd, logSlug) {
   /** @type {{ note: string, layer: string, vec: number[], file: string }[]} */
   const thisRun = [];
   // Merges wait for one judge call over the whole run (#156).
-  /** @type {{ file: string, title: string, body: string, line: string, name: string, raw: string, d: string, top: number | null }[]} */
+  /** @type {{ file: string, title: string, body: string, line: string }[]} */
   const pending = [];
   /** @type {any} */
   let sem = null;
@@ -1126,7 +1126,7 @@ async function writeNotes(insights, slug, cwd, logSlug) {
       if (isManual(hit.file)) {
         declined++;
       } else {
-        pending.push({ file: hit.file, title, body, line, name, raw, d, top });
+        pending.push({ file: hit.file, title, body, line });
         return;
       }
     }

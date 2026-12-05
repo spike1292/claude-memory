@@ -1813,6 +1813,7 @@ test('a reversal the judge proves updates the old note in place, marking the old
   const demoted = (/** @type {string} */ h) =>
     rows.filter((r) => r.heading === h).map((r) => index.superseded?.has(r));
   assert.deepStrictEqual(demoted('Cache TTL is five minutes'), [true]);
+  assert.deepStrictEqual(demoted('(card)'), [true], 'the card carries the note’s marker');
   assert.deepStrictEqual(demoted(`Update ${day}`), [false]);
 
   const unproved = run(envelope('{"0":{"v":"reverses","old":"the cache TTL is one hour"}}'));
