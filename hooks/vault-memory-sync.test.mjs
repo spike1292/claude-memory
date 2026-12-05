@@ -316,7 +316,7 @@ test('vault-memory-sync.sh (characterisation)', async (t) => {
       runSync({ ...w, env: { ...w.env, PATH: dirs.join(path.delimiter) } }, repo);
     const withCli = out([bin, tools]);
     assert.match(withCli, /`claude-memory search "\.\.\." \[-k 5\]` is the tool/);
-    assert.doesNotMatch(withCli, /memory-semantic\.mjs --query/);
+    assert.doesNotMatch(withCli, /memory-semantic\.mjs/);
     const without = out([tools]);
     assert.match(
       without,
