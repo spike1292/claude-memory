@@ -1186,7 +1186,7 @@ async function writeNotes(insights, slug, cwd, logSlug) {
   for (const [i, p] of pending.entries()) {
     const a = verdict?.answers[String(i)];
     const v = a === 'same' || a === 'extends' ? a : a?.v === 'reverses' ? 'reverses' : null;
-    // A reversal updates the old note in place (#221): a wrong label then costs one dated line,
+    // A reversal updates the old note in place (#221): a wrong label then costs one dated section,
     // never a duplicate file for /memory:prune to fold.
     const heading = `Update ${today}`;
     const marked =
