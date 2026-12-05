@@ -12,13 +12,16 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib/vault-env.sh"
 VAULT=$(resolve_vault)
 
-# Breadcrumb so /memory:* commands can find the plugin. ${CLAUDE_PLUGIN_ROOT} is only
-# guaranteed inside hooks.json command strings; a command body running in the Bash tool
-# may not have it, and inside ctx_execute it is context-mode's root. This file is the
-# fallback, rewritten every session so a /plugin update to a new version dir cannot leave it
-# stale.
+# Breadcrumb /memory:* commands fall back to when ${CLAUDE_PLUGIN_ROOT} is unset or not ours.
+# Rewritten every session so a /plugin update cannot leave it stale, but never with a copy that
+# cannot run the scripts over one that can: Copilot's copy gets no npm ci (#240).
 MEM_HOME=$(memory_home); mkdir -p "$MEM_HOME"
-printf '%s' "$(cd "$HERE/.." && pwd)" > "$MEM_HOME/plugin-root"
+_runnable() { [ -e "$1/node_modules/@huggingface/transformers/package.json" ]; }
+plugin_dir=$(cd "$HERE/.." && pwd)
+crumb=$(cat "$MEM_HOME/plugin-root" 2>/dev/null || true)
+if _runnable "$plugin_dir" || [ -z "$crumb" ] || ! _runnable "$crumb"; then
+  printf '%s' "$plugin_dir" > "$MEM_HOME/plugin-root"
+fi
 
 # One-time migration off the two marker files that 0.1.1/0.1.2 briefly used, before
 # settling on one config.json like every other plugin. Runs first in the session, so
