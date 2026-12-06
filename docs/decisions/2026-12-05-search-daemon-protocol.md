@@ -1,6 +1,6 @@
 # The search daemon gets one protocol module and a protocol version
 
-**Date:** 2026-12-05 · **Status:** accepted, not built · Closes architecture.md H5 when built
+**Date:** 2026-12-05 · **Status:** shipped in #261 · Closes architecture.md H5
 
 ## Decision
 
