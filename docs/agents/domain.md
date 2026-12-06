@@ -13,9 +13,9 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and
 `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
 
-There is no `CONTEXT.md` here yet. The nearest thing is `CLAUDE.md` plus
-[docs/architecture.md](../architecture.md), which carries the module graph, the six key flows, and
-the invariants table — read those when you need the repo's own vocabulary.
+`CONTEXT.md` holds only the terms resolved so far (since 2026-12-05). For the rest, `CLAUDE.md`
+and [docs/architecture.md](../architecture.md), with its module graph, six key flows and invariants
+table, are still the repo's vocabulary.
 
 ## File structure
 
@@ -37,7 +37,7 @@ Single-context repo — one package, no workspaces:
 
 When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a
 test name), use the term as defined in `CONTEXT.md`. Don't drift to synonyms the glossary explicitly
-avoids. Until that file exists, take the terms from `CLAUDE.md` and `docs/architecture.md` —
+avoids. For a term it does not define yet, take it from `CLAUDE.md` and `docs/architecture.md` —
 `project_key`, `legacy_key`, the L1–L4 layers, the vector and keyword arms, `--serve`.
 
 If the concept you need isn't in the glossary yet, that's a signal — either you're inventing language

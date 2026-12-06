@@ -339,9 +339,11 @@ SessionEnd AND Stop  ──▶ hooks/distill-session.mjs   ONE FILE, TWO MODES
                                    │     env CLAUDE_DISTILL_CHILD=1  ◀── the ONLY thing
                                    │     stopping the child's own Stop hook recursing
                                    │     (DISTILL_DRYRUN=1 returns canned data — H9)
-                                   ├─ writeNotes(): per note, findNearDuplicate()
-                                   │     token overlap >= 0.40 -> reconcile() instead of
-                                   │     a new file.  A FALSE MERGE DELETES A LESSON.
+                                   ├─ writeNotes(): per note, the daemon's dupe request
+                                   │     (cosine over cards >= dupeMin), then this run's
+                                   │     notes; slug Jaccard only if the daemon is silent.
+                                   │     A hit merges instead of writing a new file.
+                                   │     A FALSE MERGE DELETES A LESSON.
                                    ├─ runJudge(): ONE more haiku call over the run's merge
                                    │     pairs; a proved reversal marks the old claim
                                    │     (superseded <date> by [[note#Update <date>]]) and
@@ -712,7 +714,7 @@ These are the paths where a fault produces no error — ranked by expected cost.
 | --- | --- | --- | --- |
 | ~~R1~~ | ~~**Full re-embed storm**~~ — **CLOSED 2026-08-19 (#27)** | mtime is now a fast-path hint, not the decision: a note whose mtime moved is read and hashed (`contentHash()`), and re-embedded only if the bytes actually changed. Synology churn costs one read per touched note and the new mtime is written back, so the next run takes the fast path again | — |
 | ~~R2~~ | ~~**Silently skipped indexing**~~ — **CLOSED 2026-08-18 (#20)** | the shell lock that produced it is deleted; the per-model `--index` lock reports contention to its log instead of `exit 0` | — |
-| R3 | **False merge deletes a lesson** | `findNearDuplicate` at 0.40 token overlap, unattended, on `haiku`-generated titles; a merge writes an "Also seen" addendum and **looks like success** | one note, unrecoverable |
+| R3 | **False merge deletes a lesson** | the embedding arm at `dupeMin`, or slug Jaccard when the daemon is silent, unattended, on `haiku`-generated notes; a merge writes an "Also seen" addendum and **looks like success** | one note, unrecoverable |
 | R4 | **Recall's keyword arm dies** — **CLOSED 2026-08-19** | changing the card sentinel in `chunkNote()` used to make recall's raw SQL return 0 rows → `avgdl` is `NaN` → all scores `NaN` → abstain, and **abstention is its normal behaviour**, so nothing showed. The sentinel is `CARD` and all three readers now **bind it as a SQL parameter**, recall included since its SELECT moved behind `hooks/lib/memory-recall.mjs`. A rename can no longer miss a site. The source-scan test in `memory-semantic.test.mjs` was kept and inverted: it now fails if a bare heading literal is re-inlined into the hook | was: keyword arm dead, no signal |
 | R5 | **Unbounded `$CLAUDE_MEMORY_HOME`** — **halved 2026-08-19 (#24), `logs/` closed 2026-08-21 (#53)** | growth is unchanged for `db/`, `models/` and `eval/` (no `VACUUM`; per-project × per-model `.db` files accumulate; `models/` accumulates per model; `prune-logs.mjs` touches only the vault) but it is no longer unobserved: `doctor.sh` reports the size of `$STATE` and warns past 2 GB, and the hook logs — the one component that grew without bound — are capped at 1 MB in `logBanner()`/`openLog()`, and the dated JSONL families are deleted past `logRetentionDays()` (30) by `pruneDatedLogs()` on the first append of a new day (#53). `doctor.sh --perf` (#38) now itemises the growth rather than only totalling it: the per-directory split, and one row per index with its size, chunks and whether its model is still the active one — an index on an inactive model is the accumulation this row describes, and the report names it | bounded logs; the rest is multi-GB but now **noticed early**, and attributable |
 | R6 | **Weights re-downloaded per version** | H2 breaks on a transformers rename | ~700 MB × versions |
