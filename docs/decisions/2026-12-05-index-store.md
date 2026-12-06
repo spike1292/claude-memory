@@ -19,19 +19,20 @@ model built the file. A caller that wants silence instead catches the throw.
 
 The CI step becomes "`node:sqlite` only in entry points and `scripts/lib/index-store.mjs`".
 
-Passing the opener in from every entry was the brief, and the 2026-08-19 vault decision ("skip
-exemptions, route around the rule") chose it then. That decision named its own exit: narrowing
-the rule "becomes a fallback if the index schema must live beside the queries". This change puts
-the schema there, so the condition is met. On its own terms, too, the passed opener is a
-one-adapter seam: production and tests would both pass `DatabaseSync`, tests merely at a temp
-file, and eight entries would import `node:sqlite` only to hand it on.
+Passing the opener in from every entry was the brief, and it is how the rule has been kept since
+2026-08-18: lib modules take an opened handle or rows, and no exemption exists. That choice was
+never written up as a decision record here; the reason it gave for an exemption one day was this
+case — the index schema having to live beside the queries. This change puts the schema there.
+On its own terms, too, the passed opener is a one-adapter seam: production and tests would both
+pass `DatabaseSync`, tests merely at a temp file, and eight entries would import `node:sqlite`
+only to hand it on.
 
 The rule's premise — a lib module that opens a database "is not testable without one" — does not
 hold for SQLite, which a test creates in a temp dir in milliseconds. The rule's second reason
 still holds and is why the step stays: the side-effect check suppresses `ExperimentalWarning`, so
 only this grep stops `node:sqlite` spreading into other lib modules.
 
-## Kept from 2026-08-19-hash-column-migration
+## Kept from [2026-08-19-hash-column-migration](2026-08-19-hash-column-migration.md)
 
 Detect only. The store exposes `schemaStale`; the `ALTER` is a separate call that only `--index`
 makes, beside the backfill. A missing `hash` column never forces a rebuild.
