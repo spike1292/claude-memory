@@ -21,7 +21,8 @@
 // exists to amortise. If the socket is missing or slow the hook spawns it for next time and answers
 // this prompt from keyword search, so a prompt never waits on infrastructure.
 //
-// This file owns argv/stdin/stdout, the socket and `node:sqlite`, and nothing else. The gates, the
+// This file owns argv/stdin/stdout and `node:sqlite`, and nothing else; the daemon client is
+// scripts/lib/search-daemon.mjs. The gates, the
 // ranking, the formatting and the log-record shapes live in hooks/lib/memory-recall.mjs with their
 // tests — `node:sqlite` stays HERE precisely so that module can be imported by a test without one.
 //
@@ -31,12 +32,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import net from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import {
   CHILD_RUN,
   appendJsonl,
-  detach,
   harness,
   isChildRun,
   logHook,
@@ -47,7 +46,6 @@ import {
   fileQuery,
   projectKey,
   stateDir,
-  scriptsDir,
   recallEnabled,
 } from './lib/paths.mjs';
 import {
@@ -55,6 +53,7 @@ import {
   MAX_NOTES,
   MIN_PROMPT,
   keywordArm,
+  rankedArm,
   recallOutput,
   semanticArm,
 } from './lib/memory-recall.mjs';
@@ -140,7 +139,7 @@ try {
   const model = activeModel();
   const dbPath = path.join(stateDir('db'), `semantic-${slug}-${model}.db`);
 
-  const runDir = stateDir('run');
+  const daemon = await import('../scripts/lib/search-daemon.mjs');
   // The appender is shared with every other hook (hooks/lib/hook-io.mjs) and stamps `t` and `slug`;
   // everything after them is this record, in this order, unchanged since the log began. It swallows
   // its own errors — logging must never break the prompt either.
@@ -175,73 +174,28 @@ try {
   // A home repo with no notes of its own still reads every other project's through the server.
   if (!all && !fs.existsSync(dbPath)) noIndex();
 
-  // MRR 0.158 keyword-only vs 0.547 via the resident server — why this hook talks to the socket
-  // instead of staying on its own BM25 fallback.
-  // Keyed by MODEL alone, not slug+model: CLAUDE.md ~line 204 has the why and the old
-  // ~1.3GB-per-repo cost this replaced.
-  const sockPath = path.join(runDir, `search-${model}.sock`);
-  /** @typedef {{ results?: import('./lib/memory-recall.mjs').ServerHit[] | null } | null} ServerReply */
-  /**
-   * @param {string} q
-   * @returns {Promise<ServerReply>}
-   */
-  const askServer = (q) =>
-    new Promise((resolve) => {
-      const done = (/** @type {ServerReply} */ v) => {
-        try {
-          c.destroy();
-        } catch {}
-        resolve(v);
-      };
-      const c = net.createConnection(sockPath);
-      const timer = setTimeout(() => done(null), 700);
-      let buf = '';
-      // Reads only: the keyword fallback below stays on this project's own index.
-      c.on('connect', () =>
-        c.write(JSON.stringify({ q, k: MAX_NOTES, slug, all: all || undefined }) + '\n'),
-      );
-      c.on('data', (d) => {
-        buf += d;
-      });
-      c.on('end', () => {
-        clearTimeout(timer);
-        try {
-          resolve(JSON.parse(buf));
-        } catch {
-          resolve(null);
-        }
-      });
-      c.on('error', () => {
-        clearTimeout(timer);
-        done(null);
-      });
-    });
-
-  const semantic = fs.existsSync(sockPath) ? await askServer(prompt) : null;
-  // detach() is the shared contract — detached, stdio ignored, unref'd — and it swallows its own
-  // failures, because keyword search still answers this prompt. It is safe above the try only
-  // because hook-io.mjs imports nothing that can throw or print at module scope; see the header.
-  if (!semantic)
-    detach(process.execPath, [path.join(scriptsDir, 'memory-semantic.mjs'), '--serve'], { cwd });
-
-  const fromServer = semanticArm(semantic?.results);
-  if (fromServer) {
-    log(fromServer.entry);
-    if (fromServer.output) console.log(recallOutput(payload, fromServer.output));
-  } else {
+  // MRR 0.158 keyword-only vs 0.547 via the resident daemon — why this hook asks it first. The
+  // keyword fallback stays on this project's own index, opened only once the daemon has failed to
+  // answer and never closed: process exit collects it.
+  const cards = () => {
     if (!fs.existsSync(dbPath)) noIndex();
-    // Opened only once the server has failed to answer, and never closed — process exit collects it.
     const db = new DatabaseSync(dbPath);
-    const cards = /** @type {import('./lib/memory-recall.mjs').Card[]} */ (
+    return /** @type {import('./lib/memory-recall.mjs').Card[]} */ (
       /** @type {unknown} */ (
         db.prepare('SELECT note, layer, text FROM chunks WHERE heading = ?').all(CARD)
       )
     );
-
-    const fromKeyword = keywordArm(cards, prompt);
-    log(fromKeyword.entry);
-    if (fromKeyword.output) console.log(recallOutput(payload, fromKeyword.output));
-  }
+  };
+  const found = await daemon.search(
+    { q: prompt, k: MAX_NOTES, slug, all },
+    { timeoutMs: 700, cards },
+  );
+  const decision =
+    found.arm === 'keyword'
+      ? rankedArm(found.results, prompt)
+      : (semanticArm(found.results) ?? keywordArm(cards(), prompt));
+  log(decision.entry);
+  if (decision.output) console.log(recallOutput(payload, decision.output));
 } catch (e) {
   outcome = 'error';
   // With no reason this line reads as "the hook threw", which is how a malformed payload — bad

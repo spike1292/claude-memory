@@ -14,7 +14,6 @@ import {
   dirUsage,
   parseIndexName,
   indexStats,
-  probeSocket,
   report,
   readPs,
 } from './doctor-perf.mjs';
@@ -165,55 +164,6 @@ test('indexStats without a reader still lists the files', () => {
   assert.strictEqual(row.chunks, null);
 });
 
-test('probeSocket never spawns: a missing socket is an answer', async () => {
-  const r = await probeSocket(path.join(tmp(), 'search.sock'), { slug: 'x' });
-  assert.deepStrictEqual(r, { ok: false, reason: 'no socket' });
-});
-
-// A socket FILE outlives the process that bound it, so this is a routine state, not an error.
-test('probeSocket reports an orphaned socket file', async () => {
-  const f = path.join(tmp(), 'search.sock');
-  const server = net.createServer(() => {});
-  await /** @type {Promise<void>} */ (new Promise((r) => server.listen(f, r)));
-  await new Promise((r) => server.close(r));
-  fs.writeFileSync(f, ''); // the file, without the listener behind it
-  const r = await probeSocket(f, { slug: 'x', timeoutMs: 200 });
-  assert.strictEqual(r.ok, false);
-});
-
-test('probeSocket times a real answer and counts its results', async () => {
-  const f = path.join(tmp(), 'search.sock');
-  const server = net.createServer((c) =>
-    c.on('data', () => c.end(JSON.stringify({ slug: 'x', results: [1, 2, 3] }) + '\n')),
-  );
-  await /** @type {Promise<void>} */ (new Promise((r) => server.listen(f, r)));
-  try {
-    const r = await probeSocket(f, { slug: 'x' });
-    assert.strictEqual(r.ok, true);
-    assert.strictEqual(r.hits, 3);
-    assert.ok(r.ms >= 0 && r.ms < 3000);
-  } finally {
-    await new Promise((r) => server.close(r));
-  }
-});
-
-test('probeSocket gives up rather than hanging the report', async () => {
-  const f = path.join(tmp(), 'search.sock');
-  // The server-side socket is held so it can be destroyed here: server.close() waits for open
-  // connections, and this server deliberately never reads the request that is sitting in it.
-  /** @type {net.Socket[]} */
-  const open = [];
-  const server = net.createServer((c) => open.push(c)); // accepts, never answers
-  await /** @type {Promise<void>} */ (new Promise((r) => server.listen(f, r)));
-  try {
-    const r = await probeSocket(f, { slug: 'x', timeoutMs: 100 });
-    assert.deepStrictEqual(r, { ok: false, reason: 'no answer in 100ms' });
-  } finally {
-    for (const c of open) c.destroy();
-    await new Promise((r) => server.close(r));
-  }
-});
-
 // The probe is a real query: the server embeds it, which reloads the ~1.3 GB model if modelIdleMs
 // had unloaded it. Measuring the unloaded state must not create the loaded one.
 test('report does not probe a server that has unloaded its model', async () => {
@@ -240,57 +190,63 @@ test('report says so when there is no server at all', async () => {
   assert.match(out, /no server running/);
 });
 
-// The three tests above cover only the branches that decline to probe. This one drives the whole
-// assembly through the OTHER side of the gate: a warm ps listing, a real listening socket at the
-// path report() computes, and both probes answering.
+/**
+ * The real daemon at the path report() computes, answering for slug `x` from two notes.
+ * @param {import('node:test').TestContext} t
+ * @param {string} state
+ * @param {(reply: Record<string, unknown>) => Record<string, unknown>} [wrap]
+ */
+async function warmDaemon(t, state, wrap) {
+  const { socketPath } = await import('./search-daemon.mjs');
+  const { cardBundle, fakeEmbedder, startDaemon } = await import('./search-daemon-fixture.mjs');
+  const embed = fakeEmbedder();
+  const cards = ['decided-a', 'decided-b'].map((note) => ({
+    note,
+    layer: 'Memory',
+    text: `${note}\nwhat did we decide`,
+  }));
+  const bundle = cardBundle('x', cards, embed);
+  const d = await startDaemon({
+    sock: socketPath('bge-m3', state),
+    embed,
+    index: () => bundle,
+    wrap,
+  });
+  t.after(d.stop);
+  return d;
+}
+
+const WARM_PS = '  501 593920  02:00:00 node /x/scripts/memory-semantic.mjs --serve';
+
+// The tests above cover only the branches that decline to probe. This one drives the whole
+// assembly through the OTHER side of the gate: a warm ps listing, the real daemon at the path
+// report() computes, and both probes answering.
 test('report measures the round trip when every server is warm', async (t) => {
   const state = tmp(SOCK_BASE);
   t.after(() => fs.rmSync(state, { recursive: true, force: true }));
-  fs.mkdirSync(path.join(state, 'run'), { recursive: true });
-  const server = net.createServer((c) =>
-    c.on('data', () => c.end(JSON.stringify({ slug: 'x', results: [1, 2] }) + '\n')),
-  );
-  await /** @type {Promise<void>} */ (
-    new Promise((r) => server.listen(path.join(state, 'run', 'search-bge-m3.sock'), r))
-  );
-  try {
-    const ps = '  501 593920  02:00:00 node /x/scripts/memory-semantic.mjs --serve';
-    const out = await report({ state, activeModel: 'bge-m3', activeSlug: 'x', ps });
-    assert.match(out, /\d+ ms first query, \d+ ms second \(2 hits, slug x\)/);
-    assert.doesNotMatch(out, /not measured/);
-  } finally {
-    await new Promise((r) => server.close(r));
-  }
+  await warmDaemon(t, state);
+  const out = await report({ state, activeModel: 'bge-m3', activeSlug: 'x', ps: WARM_PS });
+  assert.match(out, /\d+ ms first query, \d+ ms second \(2 hits, slug x\)/);
+  assert.doesNotMatch(out, /not measured/);
 });
 
 // The second probe can fail on its own even after the first succeeded — the server exits, or the
 // socket is evicted, between the two. Before this, the report cast the second result to the success
-// shape and `undefined.toFixed()` ended the whole thing with a stack trace. The server here answers
-// once and then closes, which is the cheapest way to make the second call fail for real.
+// shape and `undefined.toFixed()` ended the whole thing with a stack trace. The daemon here stops
+// listening after its first answer, which is the cheapest way to make the second call fail for real.
 test('report survives a second probe that fails after the first succeeded', async (t) => {
   const state = tmp(SOCK_BASE);
   t.after(() => fs.rmSync(state, { recursive: true, force: true }));
-  const sock = path.join(state, 'run', 'search-bge-m3.sock');
-  fs.mkdirSync(path.join(state, 'run'), { recursive: true });
-  let answered = 0;
-  const server = net.createServer((c) =>
-    c.on('data', () => {
-      c.end(JSON.stringify({ slug: 'x', results: [1] }) + '\n');
-      if (++answered === 1) server.close(() => fs.rmSync(sock, { force: true }));
-    }),
-  );
-  await /** @type {Promise<void>} */ (new Promise((r) => server.listen(sock, r)));
-  try {
-    const ps = '  501 593920  02:00:00 node /x/scripts/memory-semantic.mjs --serve';
-    const out = await report({ state, activeModel: 'bge-m3', activeSlug: 'x', ps });
-    assert.match(out, /\d+ ms first query/);
-    assert.match(out, /second not measured:/);
-    assert.doesNotMatch(out, /undefined/);
-  } finally {
-    // The close above only runs if the FIRST probe answered. Without this, a failure there leaves
-    // the handle open and the runner hangs instead of reporting it.
-    if (server.listening) await new Promise((r) => server.close(r));
-  }
+  /** @type {{ stop: () => Promise<unknown> } | undefined} */
+  let d;
+  d = await warmDaemon(t, state, (reply) => {
+    d?.stop();
+    return reply;
+  });
+  const out = await report({ state, activeModel: 'bge-m3', activeSlug: 'x', ps: WARM_PS });
+  assert.match(out, /\d+ ms first query/);
+  assert.match(out, /second not measured:/);
+  assert.doesNotMatch(out, /undefined/);
 });
 
 // Everything above feeds parseServers a synthetic listing, so nothing checked that the `ps` flags

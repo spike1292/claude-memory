@@ -10,7 +10,6 @@ import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
-import net from 'node:net';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -126,12 +125,21 @@ test('under Copilot, recall skips UserPromptSubmit and runs on userPromptTransfo
 
 // ---------------------------------------------------------------- --preview round trip (#226)
 
+// A spawned `--serve` exits at import on an unknown model, so a hook that spawns one here costs
+// nothing; the daemon below is the real serve() on this model's socket path.
+const MODEL = 'test-model-never-loaded';
+const PIN = /rollback|jira/i;
+
 /**
- * An isolated home with an index and a stand-in `--serve` that answers every query with `reply`,
- * or with `reply(request)` when it is a function.
- * @param {unknown} reply
+ * An isolated home with an index, and the real daemon over a fake embedder in front of it.
+ * `index: false` makes the daemon refuse the project, so the hook answers from its keyword arm.
+ * @param {{
+ *   index?: boolean,
+ *   all?: { note: string, layer: string, project: string, text: string }[],
+ *   wrap?: (reply: Record<string, unknown>) => Record<string, unknown>,
+ * }} [o]
  */
-async function indexed(reply) {
+async function indexed({ index = true, all, wrap } = {}) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rp-')));
   homes.push(home);
   const cwd = path.join(home, 'proj');
@@ -139,36 +147,48 @@ async function indexed(reply) {
   const saved = process.env.CLAUDE_MEMORY_HOME;
   process.env.CLAUDE_MEMORY_HOME = home;
   const { projectKey, stateDir } = await import('./lib/paths.mjs');
-  const { activeModel } = await import('../scripts/lib/model-default.mjs');
   const { CARD } = await import('./lib/memory-recall.mjs');
   const { DatabaseSync } = await import('node:sqlite');
-  const db = new DatabaseSync(
-    path.join(stateDir('db'), `semantic-${projectKey(cwd)}-${activeModel()}.db`),
+  const { socketPath } = await import('../scripts/lib/search-daemon.mjs');
+  const { cardBundle, fakeEmbedder, startDaemon } = await import(
+    '../scripts/lib/search-daemon-fixture.mjs'
   );
+  const slug = projectKey(cwd);
+  const cards = [
+    {
+      note: 'rollback-plan',
+      layer: 'Memory',
+      text: 'rollback-plan\nThe cutover rollback plan restores the old cluster.',
+    },
+    { note: 'sourdough', layer: 'Memory', text: 'sourdough\nProof overnight in the fridge.' },
+    // BM25's MIN_SCORE is calibrated on a real corpus; two cards give every term too little idf.
+    ...Array.from({ length: 40 }, (_, i) => ({
+      note: `filler-${i}`,
+      layer: 'Memory',
+      text: `filler-${i}\nGardening ${i}.`,
+    })),
+  ];
+  const db = new DatabaseSync(path.join(stateDir('db'), `semantic-${slug}-${MODEL}.db`));
   db.exec('CREATE TABLE chunks (note TEXT, layer TEXT, heading TEXT, text TEXT)');
   const add = db.prepare('INSERT INTO chunks VALUES (?, ?, ?, ?)');
-  add.run(
-    'rollback-plan',
-    'Memory',
-    CARD,
-    'rollback-plan\nThe cutover rollback plan restores the old cluster.',
-  );
-  add.run('sourdough', 'Memory', CARD, 'sourdough\nProof overnight in the fridge.');
-  // BM25's MIN_SCORE is calibrated on a real corpus; two cards give every term too little idf.
-  for (let i = 0; i < 40; i++)
-    add.run(`filler-${i}`, 'Memory', CARD, `filler-${i}\nGardening ${i}.`);
+  for (const c of cards) add.run(c.note, c.layer, CARD, c.text);
   db.close();
-  const server = net.createServer((s) =>
-    typeof reply === 'function'
-      ? s.once('data', (d) => s.end(JSON.stringify(reply(JSON.parse(String(d)))) + '\n'))
-      : s.end(JSON.stringify(reply) + '\n'),
-  );
-  await new Promise((r) =>
-    server.listen(path.join(stateDir('run'), `search-${activeModel()}.sock`), () => r(null)),
-  );
+  const embed = fakeEmbedder([[PIN, [1]]]);
+  const own = cardBundle(slug, cards, embed);
+  const every = all && cardBundle('*', all, embed);
+  const daemon = await startDaemon({
+    sock: socketPath(MODEL, home),
+    embed,
+    wrap,
+    index: (s) => {
+      if (!index || s !== slug) throw new Error(`no index for ${s}`);
+      return own;
+    },
+    all: every ? () => every : undefined,
+  });
   if (saved === undefined) delete process.env.CLAUDE_MEMORY_HOME;
   else process.env.CLAUDE_MEMORY_HOME = saved;
-  test.after(() => server.close());
+  test.after(daemon.stop);
 
   /** @param {string[]} args @param {{ input?: string, recall?: boolean }} [o] */
   const exec = (args, { input = '', recall = true } = {}) =>
@@ -177,6 +197,7 @@ async function indexed(reply) {
         env: {
           ...process.env,
           CLAUDE_MEMORY_HOME: home,
+          MEMORY_SEMANTIC_MODEL: MODEL,
           MEMORY_RECALL_ENABLED: recall ? '1' : '0',
         },
       });
@@ -187,11 +208,24 @@ async function indexed(reply) {
     });
   const logs = () =>
     fs.existsSync(path.join(home, 'logs')) ? fs.readdirSync(path.join(home, 'logs')) : [];
+  /** @returns {Record<string, any>[]} */
+  const decisions = () =>
+    logs()
+      .filter((f) => f.startsWith('recall-'))
+      .flatMap((f) =>
+        fs
+          .readFileSync(path.join(home, 'logs', f), 'utf8')
+          .trim()
+          .split('\n'),
+      )
+      .map((l) => JSON.parse(l));
   return {
     cwd,
     home,
-    slug: projectKey(cwd),
+    slug,
+    daemon,
     logs,
+    decisions,
     /** @param {string} prompt */
     hook: (prompt) => exec([], { input: JSON.stringify({ prompt, cwd }) }),
     /** @param {string[]} args */
@@ -201,25 +235,12 @@ async function indexed(reply) {
 
 const PROMPT = 'what did we decide about the cutover rollback plan';
 
-for (const [arm, reply] of [
-  [
-    'server',
-    {
-      results: [
-        {
-          note: 'rollback-plan',
-          layer: 'Memory',
-          score: 0.8,
-          text: 'rollback-plan\nRestores the old cluster.',
-        },
-        { note: 'sourdough', layer: 'Memory', score: 0.6, text: 'sourdough\nProof overnight.' },
-      ],
-    },
-  ],
-  ['keyword fallback', { results: [] }],
-])
+for (const [arm, index] of /** @type {const} */ ([
+  ['server', true],
+  ['keyword fallback', false],
+]))
   test(`--preview prints the bytes the hook injects — ${arm} arm`, async () => {
-    const r = await indexed(reply);
+    const r = await indexed({ index });
     const preview = await r.preview(PROMPT.split(' '));
     assert.deepEqual(
       r.logs(),
@@ -229,10 +250,11 @@ for (const [arm, reply] of [
     const hook = await r.hook(PROMPT);
     assert.match(hook, /\[\[rollback-plan\]\]/, 'the round trip must compare a real brief');
     assert.equal(preview, hook);
+    assert.equal(r.decisions()[0].via, index ? 'server' : undefined);
   });
 
 test('--preview --file queries on the path, as the hook would on the same query', async () => {
-  const r = await indexed({ results: [] });
+  const r = await indexed({ index: false });
   const { fileQuery } = await import('./lib/paths.mjs');
   const file = 'ops/cutover/rollback-plan.md';
   const preview = await r.preview(['--file', file]);
@@ -240,21 +262,36 @@ test('--preview --file queries on the path, as the hook would on the same query'
   assert.equal(preview, await r.hook(fileQuery(file, r.cwd)));
 });
 
+// ---------------------------------------------------------------- protocol version
+
+test('an outdated daemon is told to QUIT and the prompt is answered from the keyword arm', async () => {
+  // Every daemon from before `v` existed replies like this.
+  const r = await indexed({ wrap: ({ v, ...pre }) => pre });
+  assert.match(await r.hook(PROMPT), /\[\[rollback-plan\]\]/);
+  assert.equal(r.decisions()[0].via, undefined, 'the keyword arm, not the outdated reply');
+  assert.ok(
+    r.daemon.requests.some((m) => m.quit),
+    'the outdated daemon was asked to quit',
+  );
+  assert.ok(r.daemon.closed(), 'and it did');
+});
+
+test('a newer daemon is used as it is', async () => {
+  const r = await indexed({ wrap: (reply) => ({ ...reply, v: Number(reply.v) + 1 }) });
+  assert.match(await r.hook(PROMPT), /\[\[rollback-plan\]\]/);
+  assert.equal(r.decisions()[0].via, 'server');
+  assert.ok(!r.daemon.requests.some((m) => m.quit));
+});
+
+const OTHER = {
+  note: 'jira-403-open-browser-first',
+  layer: 'Memory',
+  project: 'gitlab.example-frontend',
+  text: 'jira-403-open-browser-first\nOn a Jira 403, open the browser first.',
+};
+
 test('crossProjectRecall: a listed home slug recalls another project note, an unlisted one does not', async () => {
-  const other = {
-    note: 'jira-403-open-browser-first',
-    layer: 'Memory',
-    project: 'gitlab.example-frontend',
-    score: 0.8,
-    text: 'jira-403-open-browser-first\nOn a Jira 403, open the browser first.',
-  };
-  /** @type {Record<string, any>[]} */
-  const asked = [];
-  // Stands in for --serve's contract: an `all` request searches every project's index.
-  const r = await indexed((/** @type {Record<string, any>} */ msg) => {
-    asked.push(msg);
-    return { results: msg.all ? [other] : [] };
-  });
+  const r = await indexed({ all: [OTHER] });
   const cfg = (/** @type {string[]} */ list) =>
     fs.writeFileSync(
       path.join(r.home, 'config.json'),
@@ -269,7 +306,7 @@ test('crossProjectRecall: a listed home slug recalls another project note, an un
   const plain = await r.hook(PROMPT);
   assert.doesNotMatch(plain, /jira-403/);
   assert.deepEqual(
-    asked.map((m) => [m.slug, m.all]),
+    r.daemon.requests.map((m) => [m.slug, m.all]),
     [
       [r.slug, true],
       [r.slug, undefined],
@@ -279,16 +316,7 @@ test('crossProjectRecall: a listed home slug recalls another project note, an un
 });
 
 test('crossProjectRecall: a listed home slug with no index of its own still asks the server', async () => {
-  const other = {
-    note: 'jira-403-open-browser-first',
-    layer: 'Memory',
-    project: 'gitlab.example-frontend',
-    score: 0.8,
-    text: 'jira-403-open-browser-first\nOn a Jira 403, open the browser first.',
-  };
-  const r = await indexed((/** @type {Record<string, any>} */ msg) => ({
-    results: msg.all ? [other] : [],
-  }));
+  const r = await indexed({ all: [OTHER] });
   for (const f of fs.readdirSync(path.join(r.home, 'db'))) fs.rmSync(path.join(r.home, 'db', f));
   const cfg = (/** @type {string[]} */ list) =>
     fs.writeFileSync(

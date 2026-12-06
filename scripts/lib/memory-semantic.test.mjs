@@ -30,7 +30,6 @@ import {
   searchIn,
   mergeProjectRows,
   DIM,
-  evictableSockets,
   mtimeCache,
   singleFlight,
   fuseReserved,
@@ -40,7 +39,6 @@ import {
   dupeScore,
   pairKey,
   sweepDupes,
-  socketIsLive,
   stripFrontmatter,
   consolidationGaps,
   mistakesFirst,
@@ -542,10 +540,6 @@ test('real notes chunk cleanly — and the check names the project it got', (t) 
   t.diagnostic(`chunk-checked ${checked} real notes in ${project}`);
 });
 
-// socketIsLive — the guard that keeps one bge-m3 per slug+model instead of six.
-//
-// Costs nothing to test and everything to get wrong in the safe direction: a false "dead" makes a
-// duplicate steal the socket and orphan a live server holding ~800MB.
 test('contentHash: stable, byte-sensitive, and blind to everything else', () => {
   const note =
     '---\ndescription: D\n---\n## H\nalpha text long enough to be worth embedding here\n';
@@ -568,57 +562,6 @@ test('contentHash: stable, byte-sensitive, and blind to everything else', () => 
   fs.utimesSync(f, future, future);
   assert.equal(contentHash(fs.readFileSync(f, 'utf8')), before, 'mtime must not reach the hash');
   fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test('socketIsLive: live socket, stale file, and absent path', async () => {
-  const net = await import('node:net');
-  // Short base dir on purpose — macOS sun_path caps a unix socket path at 104 bytes, and the
-  // scratchpad paths this repo is usually tested from blow straight past it with EINVAL.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sock-'));
-  const sock = path.join(dir, 's');
-
-  assert.equal(await socketIsLive(path.join(dir, 'nope')), false, 'absent path is not live');
-
-  const server = net.createServer(() => {});
-  await new Promise((r) => server.listen(sock, /** @type {() => void} */ (r)));
-  assert.equal(await socketIsLive(sock), true, 'a listening socket must read as live');
-
-  // Close the server but leave the file: exactly what a SIGKILLed serve leaves behind, and the
-  // only case that may be unlinked.
-  await new Promise((r) => server.close(r));
-  fs.writeFileSync(sock, ''); // close() removes it; recreate the leftover
-  assert.equal(await socketIsLive(sock), false, 'a socket file nobody is bound to is not live');
-
-  fs.rmSync(dir, { recursive: true, force: true });
-});
-
-// evictableSockets — the one-resident-server rule. Pure filtering, so it is cheap to pin down; the
-// connect-and-quit half is exercised end-to-end by running two servers.
-test('evictableSockets: siblings only, never self, never strays', () => {
-  // Under the model-keyed scheme the server's own name is search-<model>.sock; everything else
-  // under run/ is a leftover — an old per-slug socket, or a server for a model no longer active.
-  const own = 'search-bge-m3.sock';
-  const names = [
-    own,
-    'search-bge-small-en.sock', // a server for a model that is no longer the active one
-    'search-repo-a-bge-m3.sock', // per-slug names left by the version before the rename,
-    'search-repo-b-bge-m3.sock', // which is why the migration needs no special case
-    'search-repo-c-bge-small-en.sock',
-    'notes.db', // the run dir is not sockets-only
-    'search-repo-d.sock.tmp',
-  ];
-  const out = evictableSockets(names, own);
-  assert.ok(
-    !out.includes(own),
-    'a server must never evict itself — that is a self-inflicted outage',
-  );
-  assert.deepEqual(out.sort(), [
-    'search-bge-small-en.sock',
-    'search-repo-a-bge-m3.sock',
-    'search-repo-b-bge-m3.sock',
-    'search-repo-c-bge-small-en.sock',
-  ]);
-  assert.equal(evictableSockets([own], own).length, 0, 'a lone server evicts nobody');
 });
 
 // serveIdleMs — the knob that decides how long 800MB-1.4GB sits doing nothing.

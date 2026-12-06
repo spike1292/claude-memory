@@ -1,10 +1,9 @@
 // Tests for scripts/lib/vault-mcp.mjs. Synthetic vault, isolated HOME and CLAUDE_MEMORY_HOME, a
-// stubbed CARD reader over an empty index file and a fake --serve socket: the embedding model is never loaded.
+// stubbed CARD reader over an empty index file and the real daemon over a fake embedder: the model is never loaded.
 import test from 'node:test';
 import { strict as assert } from 'node:assert';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -85,9 +84,6 @@ const SOCK = path.join(sockDir, 's.sock');
 let spawns = 0;
 /** @type {string[]} */
 const cardReads = [];
-let sockHits = 0;
-/** @type {any[]} */
-const sockRequests = [];
 
 /** @param {object} [opts] */
 const handler = (opts = {}) =>
@@ -318,32 +314,25 @@ test('search: no socket answers from the keyword arm and spawns once', async () 
 });
 
 test('search: a live --serve socket answers with arm semantic', async () => {
-  const srv = net.createServer((s) => {
-    sockHits++;
-    s.on('data', (d) => {
-      sockRequests.push(JSON.parse(String(d)));
-      s.end(
-        JSON.stringify({
-          slug: 'bench',
-          results: [{ note: 'n1', layer: 'Memory', text: 't', score: 0.9 }],
-        }) + '\n',
-      );
-    });
-  });
-  await new Promise((r) => srv.listen(SOCK, () => r(null)));
+  const { cardBundle, fakeEmbedder, startDaemon } = await import('./search-daemon-fixture.mjs');
+  const embed = fakeEmbedder([[/anything at all/, [1]]]);
+  const target = cards[0];
+  const bundle = cardBundle('bench', [{ ...target, vec: [1] }, ...cards.slice(1)], embed);
+  const d = await startDaemon({ sock: SOCK, embed, index: () => bundle });
   try {
     spawns = 0;
     const { body } = await tool('search', { query: 'anything at all', project: 'bench', k: 3 });
     const out = body.result.structuredContent;
     assert.equal(out.arm, 'semantic');
-    assert.equal(out.results[0].note, 'n1');
-    assert.deepEqual(sockRequests.at(-1), { q: 'anything at all', k: 3, slug: 'bench' });
+    assert.equal(out.results[0].note, target.note);
+    assert.deepEqual(out.results[0].score, 1);
+    assert.deepEqual(d.requests.at(-1), { q: 'anything at all', k: 3, slug: 'bench', v: 1 });
     assert.equal(spawns, 0);
-    const hits = sockHits;
+    const asked = d.requests.length;
     await tool('search', { query: 'anything', project: '../x' });
-    assert.equal(sockHits, hits);
+    assert.equal(d.requests.length, asked);
   } finally {
-    await new Promise((r) => srv.close(() => r(null)));
+    await d.stop();
   }
 });
 

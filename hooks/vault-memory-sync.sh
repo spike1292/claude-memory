@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Enforce: every project's auto-memory dir lives in the Obsidian vault (per-project subfolder),
-# and the global ~/.claude/CLAUDE.md lives there too. Idempotent; safe to run every SessionStart.
+# Enforce: every project's auto-memory dir lives in the Obsidian vault (per-project subfolder).
+# Idempotent; safe to run every SessionStart. ~/.claude/CLAUDE.md is not ours to touch (#233).
 # ponytail: only moves regular files when repointing — memory dirs hold .md files, not subdirs.
 set -euo pipefail
 
@@ -12,13 +12,16 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib/vault-env.sh"
 VAULT=$(resolve_vault)
 
-# Breadcrumb so /memory:* commands can find the plugin. ${CLAUDE_PLUGIN_ROOT} is only
-# guaranteed inside hooks.json command strings; a command body running in the Bash tool
-# may not have it, and inside ctx_execute it is context-mode's root. This file is the
-# fallback, rewritten every session so a /plugin update to a new version dir cannot leave it
-# stale.
+# Breadcrumb /memory:* commands fall back to when ${CLAUDE_PLUGIN_ROOT} is unset or not ours.
+# Rewritten every session so a /plugin update cannot leave it stale, but never with a copy that
+# cannot run the scripts over one that can: Copilot's copy gets no npm ci (#240).
 MEM_HOME=$(memory_home); mkdir -p "$MEM_HOME"
-printf '%s' "$(cd "$HERE/.." && pwd)" > "$MEM_HOME/plugin-root"
+_runnable() { [ -e "$1/node_modules/@huggingface/transformers/package.json" ]; }
+plugin_dir=$(cd "$HERE/.." && pwd)
+crumb=$(cat "$MEM_HOME/plugin-root" 2>/dev/null || true)
+if _runnable "$plugin_dir" || [ -z "$crumb" ] || ! _runnable "$crumb"; then
+  printf '%s' "$plugin_dir" > "$MEM_HOME/plugin-root"
+fi
 
 # One-time migration off the two marker files that 0.1.1/0.1.2 briefly used, before
 # settling on one config.json like every other plugin. Runs first in the session, so
@@ -99,29 +102,6 @@ else
   ln -s "$dest" "$mem"
 fi
 
-# --- Config lives in git (~/.claude), NOT in the vault -------------------------
-# Direction was inverted 2026-08-08: ~/.claude is a git repo (github spike1292/claude),
-# so committing CLAUDE.md and commands/ as symlinks-into-the-vault shipped dangling
-# links to every clone. Real files now live here; the vault gets a link back.
-#
-# Symlink rule learned the hard way: a link *into* the vault is fine (the memory-dir
-# link above), but a link *inside* the vault is not — Synology Drive silently replaces
-# directory symlinks with empty dirs. File symlinks survive. So CLAUDE.md gets a vault
-# link (for Obsidian) and commands/ does not.
-
-# CLAUDE.md: real file in the repo; migrate back if an old-layout symlink is found.
-gc="$HOME/.claude/CLAUDE.md"
-if [ -L "$gc" ]; then
-  tgt=$(readlink "$gc")
-  if [ -f "$tgt" ]; then rm "$gc"; cp "$tgt" "$gc"; fi   # vault copy -> real repo file
-fi
-# Vault-side convenience link (recreate if Synology clobbered or dropped it).
-if [ -f "$gc" ] && [ "$(readlink "$VAULT/CLAUDE.md" 2>/dev/null)" != "$gc" ]; then
-  [ -d "$VAULT/CLAUDE.md" ] && rmdir "$VAULT/CLAUDE.md" 2>/dev/null || true
-  [ -f "$VAULT/CLAUDE.md" ] && [ ! -L "$VAULT/CLAUDE.md" ] && mv -n "$VAULT/CLAUDE.md" "$VAULT/CLAUDE.md.bak" || true
-  rm -f "$VAULT/CLAUDE.md"; ln -s "$gc" "$VAULT/CLAUDE.md"
-fi
-
 # Drop the empty stub Synology leaves behind. The commands themselves ship inside this
 # plugin now, so there is nothing in ~/.claude/commands/memory left to migrate.
 rmdir "$VAULT/Commands/memory" 2>/dev/null || true
@@ -131,6 +111,12 @@ rmdir "$VAULT/Commands" 2>/dev/null || true
 # A plugin cannot append to CLAUDE.md, and these rules change behaviour in the moment
 # rather than when a note is written — so they go in the session context, not in the on-demand
 # /memory:protocol skill. Kept to ~15 lines: this is paid every session.
+# The CLI, when installed, is a stable name; the plugin path changes with every update.
+if command -v claude-memory >/dev/null 2>&1; then
+  search_cmd='claude-memory search "..." [-k 5]'
+else
+  search_cmd="node \"$(cd "$HERE/.." && pwd)/scripts/memory-semantic.mjs\" --query \"...\" [-k 5]"
+fi
 cat <<CTX
 
 # Memory (plugin: $(cd "$HERE/.." && pwd))
@@ -138,7 +124,7 @@ cat <<CTX
 Layers in the vault: L1 facts \`Memory/$key/\` · L2 logs \`Logs/$key/\` · L3 lessons
 \`Insights/$key/{Patterns,Mistakes,Decisions}/\` · L4 graph \`Graph/$key/\` · cross-project \`permanent/\`.
 
-**Retrieval — \`$(cd "$HERE/.." && pwd)/scripts/memory-semantic.mjs --query "..." [-k 5]\` is the tool.**
+**Retrieval — \`$search_cmd\` is the tool.**
 It runs vector + keyword arms and rank-fuses them, so it wins on described-not-named questions AND
 on identifiers. Local embeddings, so private notes never leave the machine.
 

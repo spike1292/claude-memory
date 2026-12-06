@@ -160,7 +160,7 @@ function contents(root) {
 
 /**
  * A read-only fingerprint of the REAL ~/.claude — the memory symlinks this script repoints, the
- * global CLAUDE.md it may rewrite, and the state dir it writes a breadcrumb into. Tolerates every
+ * global CLAUDE.md (which it must never touch, #233), and the state dir it writes a breadcrumb into. Tolerates every
  * piece being absent, which is the normal case on Ubuntu CI.
  *
  * TYPES AND LINK TARGETS ONLY, NO mtimes. An earlier version hashed the mtime of ~/.claude-memory,
@@ -254,6 +254,75 @@ test('vault-memory-sync.sh (characterisation)', async (t) => {
       /Expand the query into domain vocabulary/,
       'the retrieval rules must survive',
     );
+  });
+
+  const TOOLS = [
+    'bash',
+    'sh',
+    'git',
+    'jq',
+    'sed',
+    'awk',
+    'grep',
+    'ls',
+    'mkdir',
+    'mv',
+    'ln',
+    'cat',
+    'dirname',
+    'basename',
+    'readlink',
+    'date',
+    'find',
+    'rm',
+    'head',
+    'tail',
+    'tr',
+    'sort',
+    'stat',
+    'cp',
+    'touch',
+    'env',
+    'wc',
+    'cut',
+    'mktemp',
+    'uniq',
+    'tee',
+    'printf',
+    'realpath',
+    'xargs',
+    'chmod',
+    'sleep',
+    'id',
+    'uname',
+  ];
+  await t.test('retrieval line names claude-memory only when it is on PATH', () => {
+    const w = scratch('cli-line');
+    const repo = makeRepo(w, 'gamma', 'git@github.com:Example/Gamma.git');
+    // One controlled PATH for both runs: symlinks to the tools the hook needs, never a real
+    // claude-memory, so neither half depends on what this machine has installed or where bash lives.
+    const tools = path.join(w.home, 'tools');
+    fs.mkdirSync(tools, { recursive: true });
+    const real = (process.env.PATH ?? '').split(path.delimiter);
+    for (const name of [...TOOLS, process.execPath ? path.basename(process.execPath) : 'node']) {
+      const dir = real.find((d) => d && fs.existsSync(path.join(d, name)));
+      if (dir && !fs.existsSync(path.join(tools, name)))
+        fs.symlinkSync(fs.realpathSync(path.join(dir, name)), path.join(tools, name));
+    }
+    const bin = path.join(w.home, 'bin');
+    write(path.join(bin, 'claude-memory'), '#!/bin/sh\n');
+    fs.chmodSync(path.join(bin, 'claude-memory'), 0o755);
+    const out = (/** @type {string[]} */ dirs) =>
+      runSync({ ...w, env: { ...w.env, PATH: dirs.join(path.delimiter) } }, repo);
+    const withCli = out([bin, tools]);
+    assert.match(withCli, /`claude-memory search "\.\.\." \[-k 5\]` is the tool/);
+    assert.doesNotMatch(withCli, /memory-semantic\.mjs/);
+    const without = out([tools]);
+    assert.match(
+      without,
+      /`node "[^"]*\/scripts\/memory-semantic\.mjs" --query "\.\.\." \[-k 5\]` is the tool/,
+    );
+    assert.doesNotMatch(without, /claude-memory search/);
   });
 
   await t.test('legacy_key -> project_key migration: every note survives, none deleted', () => {
@@ -629,6 +698,75 @@ test('vault-memory-sync.sh (characterisation)', async (t) => {
       runSync(w, repo);
       assert.deepStrictEqual(fs.readdirSync(w.vault), []);
       assert.deepStrictEqual(fs.readdirSync(path.join(w.home, '.claude', 'projects')), []);
+    });
+  }
+
+  await t.test('a ~/.claude/CLAUDE.md symlink stays a symlink to the same target (#233)', () => {
+    const w = scratch('gc-link');
+    const repo = makeRepo(w, 'mu', 'git@github.com:example/mu.git');
+    const target = path.join(w.tmp, 'dotfiles', 'CLAUDE.md');
+    write(target, '# global rules\n');
+    const gc = path.join(w.home, '.claude', 'CLAUDE.md');
+    fs.symlinkSync(target, gc);
+    runSync(w, repo);
+    assert.ok(fs.lstatSync(gc).isSymbolicLink(), '~/.claude/CLAUDE.md must stay a symlink');
+    assert.strictEqual(fs.readlinkSync(gc), target);
+  });
+
+  await t.test('a real $VAULT/CLAUDE.md stays in place, with no .bak beside it (#233)', () => {
+    const w = scratch('vault-claude');
+    const repo = makeRepo(w, 'nu', 'git@github.com:example/nu.git');
+    write(path.join(w.home, '.claude', 'CLAUDE.md'), '# global rules\n');
+    const vc = path.join(w.vault, 'CLAUDE.md');
+    write(vc, '# vault rules\n');
+    runSync(w, repo);
+    assert.ok(fs.lstatSync(vc).isFile(), '$VAULT/CLAUDE.md must stay a regular file');
+    assert.strictEqual(fs.readFileSync(vc, 'utf8'), '# vault rules\n');
+    assert.ok(!fs.existsSync(path.join(w.vault, 'CLAUDE.md.bak')));
+  });
+
+  // A plugin copy under scratch, so whether it can run the scripts is the test's choice and not
+  // whether this checkout happens to have node_modules (#240).
+  const REPO_ROOT = path.dirname(path.dirname(SCRIPT));
+  const pluginCopy = (
+    /** @type {ReturnType<typeof scratch>} */ w,
+    /** @type {string} */ name,
+    /** @type {boolean} */ runnable,
+  ) => {
+    const root = path.join(w.tmp, name);
+    for (const dir of ['hooks', 'scripts'])
+      fs.cpSync(path.join(REPO_ROOT, dir), path.join(root, dir), { recursive: true });
+    if (runnable)
+      write(path.join(root, 'node_modules', '@huggingface', 'transformers', 'package.json'), '{}');
+    return root;
+  };
+  const runFrom = (
+    /** @type {string} */ root,
+    /** @type {ReturnType<typeof scratch>} */ w,
+    /** @type {string} */ repo,
+  ) =>
+    execFileSync('bash', [path.join(root, 'hooks', 'vault-memory-sync.sh')], {
+      cwd: repo,
+      env: w.env,
+      input: JSON.stringify({ cwd: repo }),
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  const crumb = (/** @type {ReturnType<typeof scratch>} */ w) =>
+    path.join(w.memHome, 'plugin-root');
+
+  for (const [label, before, from, after] of /** @type {const} */ ([
+    ['no breadcrumb, runnable copy: written', null, 'good', 'good'],
+    ['breadcrumb at a runnable dir, non-runnable copy: unchanged', 'good', 'bad', 'good'],
+    ['breadcrumb at a non-runnable dir, runnable copy: replaced', 'bad', 'good', 'good'],
+    ['no breadcrumb, non-runnable copy: written as the fallback', null, 'bad', 'bad'],
+  ])) {
+    await t.test(`plugin-root (#240): ${label}`, () => {
+      const w = scratch('crumb');
+      const repo = makeRepo(w, 'xi', 'git@github.com:example/xi.git');
+      const dirs = { good: pluginCopy(w, 'good', true), bad: pluginCopy(w, 'bad', false) };
+      if (before) write(crumb(w), dirs[before]);
+      runFrom(dirs[from], w, repo);
+      assert.strictEqual(fs.readFileSync(crumb(w), 'utf8'), dirs[after]);
     });
   }
 

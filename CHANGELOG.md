@@ -16,6 +16,14 @@ what a user's setup depends on: config keys, command names, vault layout, and
 ### Changed
 
 - **A `reverses` verdict updates the existing note in place.** The distiller no longer writes a second note with `Supersedes a claim in [[…]]`. It marks the old sentence `(superseded <date> by [[note#Update <date>]])` and appends the new claim to the same note under `## Update <date>`. Most production `reverses` verdicts were restatements or refinements ([docs/decisions/2026-10-10-reversal-judge.md](docs/decisions/2026-10-10-reversal-judge.md) has the count), and each one left a duplicate pair for `/memory:prune` to fold. A wrong label now costs one dated section. `memory-merge` still strips the old back-link line from notes that already have it (#221).
+- **One module owns the search daemon's protocol.** `scripts/lib/search-daemon.mjs` has the clients that recall, both MCP servers, the distiller and `/memory:doctor` use, the request handler, and the `--serve` lifecycle. Every request and reply now carries a protocol version `v`. A client that gets a reply from an older daemon tells it to quit, starts a current one and answers that request from keyword search, so a daemon left over from an earlier release no longer serves newer clients until it idles out. `--serve` is now always started from the temp dir, and `--query --json` hits gain `heading` (the socket reply drops its duplicate `matched`). A stale socket file is deleted only when the connect is refused ([docs/decisions/2026-12-05-search-daemon-protocol.md](docs/decisions/2026-12-05-search-daemon-protocol.md), #256).
+- SessionStart context and `/memory:*` commands tell the agent to run `claude-memory search` / `semantic` when the CLI is on PATH, instead of the version-pinned `memory-semantic.mjs` path; without the CLI the text is unchanged.
+
+### Fixed
+
+- **SessionStart no longer rewrites either `CLAUDE.md`.** `vault-memory-sync.sh` replaced a `~/.claude/CLAUDE.md` symlink with a stale copy, and moved a real `$VAULT/CLAUDE.md` to `CLAUDE.md.bak` and linked it back to `~/.claude/CLAUDE.md`, every session. Both files belong to your dotfiles, not to the plugin (#233).
+- **A plugin copy without `node_modules` no longer overwrites `plugin-root`.** A Copilot CLI session pointed the breadcrumb at its own copy, which gets no `npm ci`, and every `/memory:*` command then failed with `ERR_MODULE_NOT_FOUND: @huggingface/transformers`. SessionStart now keeps a breadcrumb that points at a runnable copy (#240).
+- **`/memory:doctor` reads the model from `config.json`.** Its index section used `MEMORY_SEMANTIC_MODEL` or a hard-coded `bge-m3`, so a model set in `config.json` showed as the wrong `model:` and a false "no index for this project". It now takes `activeModel()` through `scripts/env.mjs` (#257).
 
 ## [0.14.0] - 2026-12-04
 

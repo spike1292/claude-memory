@@ -69,7 +69,7 @@ _memory_env_load() {
   MEMORY_ENV_CLAUDE_PROJECTS_KEY=$(printf '%s' "$_d" | sed 's#[^A-Za-z0-9]#-#g')
   MEMORY_ENV_RECALL=$([ "${MEMORY_RECALL_ENABLED:-}" = "1" ] && printf 1 || printf 0)
   MEMORY_ENV_RECALL_CONFIG=""
-  MEMORY_ENV_MODEL=""
+  MEMORY_ENV_MODEL="${MEMORY_SEMANTIC_MODEL:-}"   # env only; the default lives in model-default.mjs
   # Left EMPTY on purpose: repeating the 30-day default here would be a second place it
   # lives. A caller prints "?" and the report already says node could not be asked.
   MEMORY_ENV_LOG_RETENTION_DAYS=""
