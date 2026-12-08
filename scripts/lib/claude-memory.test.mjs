@@ -125,7 +125,7 @@ test('search treats a mode flag as query text and passes through the child failu
     assert.equal(child.status, 1, child.stderr);
     assert.equal(child.stdout, '');
     assert.match(child.stderr, /no index for synthetic/);
-    assert.deepEqual(fs.readdirSync(path.join(home, 'db')), []);
+    assert.equal(fs.existsSync(path.join(home, 'db')), false, 'a read created state');
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

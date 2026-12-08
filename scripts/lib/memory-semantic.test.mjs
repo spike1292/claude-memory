@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import * as paths from '../../hooks/lib/paths.mjs';
 import {
   MAX_CHARS,
@@ -776,10 +776,9 @@ test('mtimeCache: serves cached until the source is newer, and reloads on a fail
 // is what it does whenever it has nothing to say. Asserting `CARD === '(card)'` would be worthless
 // — it passes after exactly that rename. So assert the producer's OWN output reaches the consumer.
 //
-// All four consumers now BIND CARD, so drift is impossible rather than merely watched: recall's
-// SELECT moved behind hooks/lib/memory-recall.mjs on 2026-08-19 and the hook imports the constant.
-// What remains below is the guard against that being undone — a re-inlined literal would restore
-// exactly the silent failure R4 described.
+// The only SQL consumer is now the index store, which BINDS CARD. What remains below is the guard
+// against that being undone — a re-inlined literal would restore exactly the silent failure R4
+// described.
 test('CARD: chunkNote emits it and every consumer still agrees', () => {
   const chunks = chunkNote('n', '---\ndescription: D\n---\nintro body\n');
   const card = chunks.find((c) => c.heading === CARD);
@@ -791,20 +790,18 @@ test('CARD: chunkNote emits it and every consumer still agrees', () => {
   const bundle = buildBundle('s', '/tmp/x.db', rows);
   assert.equal(bundle.cardByNote.get('n'), card.text, 'buildBundle must find the card by CARD');
 
-  // Every SQL consumer binds CARD as a parameter, so none of them can drift. The one that used to
-  // spell the heading out is hooks/memory-recall.mjs; this reads its source to confirm it still
-  // does not. Matched loosely on purpose: prettier owns .mjs formatting, so an exact-text
-  // assertion would fail on a re-wrap with a message about a rename that never happened.
+  // Matched loosely on purpose: prettier owns .mjs formatting, so an exact-text assertion would
+  // fail on a re-wrap with a message about a rename that never happened.
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const recall = fs.readFileSync(path.join(here, '../../hooks/memory-recall.mjs'), 'utf8');
-  assert.match(recall, /\bCARD\b/, 'hooks/memory-recall.mjs must import the constant');
+  const store = fs.readFileSync(path.join(here, 'index-store.mjs'), 'utf8');
+  assert.match(store, /\.all\(CARD\)/, 'the index store must bind the constant');
   // All three quote forms, because prettier normalises .mjs to single quotes only for strings it
   // rewrites — a hand-added double-quoted or templated SQL string would satisfy a single-quote-only
   // negative match and pass this test while restoring exactly the R4 failure.
   assert.doesNotMatch(
-    recall,
+    store,
     /heading\s*=\s*['"`]/,
-    'hooks/memory-recall.mjs must BIND the card heading, never spell it out — an inlined literal is\n' +
+    'the index store must BIND the card heading, never spell it out — an inlined literal is\n' +
       'the silent-abstention failure R4 was about',
   );
 });
@@ -854,12 +851,12 @@ test('buildBundle: card map, alias ablation, and the lex mode it is given', () =
 //   keyword alone  c b     (c has both query terms, b one, a none)
 //   fused, w=2     b c a   <- b's second place on BOTH arms beats a first place on either
 test('searchIn: RRF fuses both arms, and neither arm alone gives the answer', () => {
-  // vec is read as `new Float32Array(r.vec.buffer, r.vec.byteOffset, DIM)`, so these must be real
-  // DIM-wide buffers; cosine() is a bare dot product, so component 0 IS the score.
+  // Decoded DIM-wide vectors, as the index store returns them; cosine() is a bare dot product, so
+  // component 0 IS the score.
   const vec = (/** @type {number} */ x) => {
     const f = new Float32Array(DIM);
     f[0] = x;
-    return new Uint8Array(f.buffer);
+    return f;
   };
   // Deliberately NOT in cosine order: a fixture whose row order already is the expected order lets a
   // vector arm that ignores its scores entirely pass.
@@ -886,7 +883,7 @@ test('searchIn: RRF fuses both arms, and neither arm alone gives the answer', ()
       vec: vec(0.9),
     },
   ];
-  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk', dim: DIM });
+  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk' });
   const qvec = new Float32Array(DIM);
   qvec[0] = 1;
   const q = 'elephant palindrome';
@@ -936,14 +933,14 @@ test('searchIn: the reserve promotes an L1 note into the window', () => {
   const vec = (/** @type {number} */ x) => {
     const f = new Float32Array(DIM);
     f[0] = x;
-    return new Uint8Array(f.buffer);
+    return f;
   };
   const rows = [
     { note: 'm1', layer: 'Memory', heading: '(body)', text: 'three', vec: vec(0.1) },
     { note: 'i2', layer: 'Insights', heading: '(body)', text: 'two', vec: vec(0.8) },
     { note: 'i1', layer: 'Insights', heading: '(body)', text: 'one', vec: vec(0.9) },
   ];
-  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk', dim: DIM });
+  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk' });
   const qvec = new Float32Array(DIM);
   qvec[0] = 1;
   const w = process.env.MEMORY_FUSE_W;
@@ -973,7 +970,7 @@ test('searchIn: the reserve promotes an L1 note into the window', () => {
 const unitVec = (/** @type {number} */ x) => {
   const f = new Float32Array(DIM);
   f[0] = x;
-  return new Uint8Array(f.buffer);
+  return f;
 };
 const unitQuery = () => {
   const q = new Float32Array(DIM);
@@ -1017,7 +1014,7 @@ test('searchIn: a superseded claim ranks below its replacement but is still retu
   const q = 'purge requests paths';
   for (const fw of ['0', undefined])
     withFuseW(fw, () => {
-      const index = buildBundle('p', '/d', [old, fresh], { lexMode: 'chunk', dim: DIM });
+      const index = buildBundle('p', '/d', [old, fresh], { lexMode: 'chunk' });
       assert.deepEqual(
         searchIn(index, q, unitQuery(), 2).map((x) => [x.r.note, +x.s.toFixed(2)]),
         [
@@ -1026,7 +1023,7 @@ test('searchIn: a superseded claim ranks below its replacement but is still retu
         ],
         `MEMORY_FUSE_W=${fw}: demoted in order, raw cosine kept for the recall gate`,
       );
-      const alone = buildBundle('p', '/d', [old], { lexMode: 'chunk', dim: DIM });
+      const alone = buildBundle('p', '/d', [old], { lexMode: 'chunk' });
       assert.deepEqual(
         searchIn(alone, q, unitQuery(), 2).map((x) => x.r.note),
         ['old'],
@@ -1052,7 +1049,7 @@ test('searchIn: the marker demotes its own chunk, not the rest of a multi-claim 
     },
     { note: 'other', layer: 'Memory', heading: '(body)', text: 'unrelated', vec: unitVec(0.93) },
   ];
-  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk', dim: DIM });
+  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk' });
   withFuseW('0', () =>
     assert.deepEqual(
       searchIn(index, 'zzz', unitQuery(), 2).map((x) => [x.r.note, +x.s.toFixed(2)]),
@@ -1064,7 +1061,7 @@ test('searchIn: the marker demotes its own chunk, not the rest of a multi-claim 
   );
   // MEMORY_FUSE_LEX=note folds a note into one keyword doc; an inline marker in one section must
   // not demote it, a note-level field still does.
-  const folded = buildBundle('p', '/d', rows, { lexMode: 'note', dim: DIM });
+  const folded = buildBundle('p', '/d', rows, { lexMode: 'note' });
   assert.deepEqual(
     folded.lexDocs.filter((d) => folded.superseded?.has(d)),
     [],
@@ -1075,7 +1072,7 @@ test('searchIn: the marker demotes its own chunk, not the rest of a multi-claim 
     layer: 'Memory',
     vec: unitVec(0.5),
   }));
-  const deadIndex = buildBundle('p', '/d', dead, { lexMode: 'note', dim: DIM });
+  const deadIndex = buildBundle('p', '/d', dead, { lexMode: 'note' });
   assert.equal(deadIndex.lexDocs.filter((d) => deadIndex.superseded?.has(d)).length, 1);
 });
 
@@ -1103,7 +1100,7 @@ test('searchIn: a marked note is demoted through its alias chunk too', () => {
       vec: unitVec(0.9),
     },
   ];
-  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk', dim: DIM });
+  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk' });
   withFuseW(undefined, () =>
     assert.deepEqual(
       searchIn(index, 'how much heap', unitQuery(), 2).map((x) => x.r.note),
@@ -1129,7 +1126,7 @@ test('searchIn: demotion never lowers the score a note reports to the recall gat
       vec: unitVec(0.545),
     },
   ];
-  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk', dim: DIM });
+  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk' });
   withFuseW('0', () =>
     assert.deepEqual(
       searchIn(index, 'zzz', unitQuery(), 1).map((x) => +x.s.toFixed(2)),
@@ -1166,12 +1163,12 @@ test('searchIn: note-level superseded_by demotes every chunk of the note', () =>
     ...chunks.map((c) => ({ ...c, note: 'heap-old', layer: 'Memory', vec: unitVec(0.95) })),
     fresh,
   ];
-  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk', dim: DIM });
+  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk' });
   const explainer = chunkNote(
     'protocol',
     '## Dead notes\nsuperseded_by: [[x]]\nputs a wholly dead note behind the note that replaced it.\n',
   ).map((c) => ({ ...c, note: 'protocol', layer: 'Memory', vec: unitVec(0.95) }));
-  const kept = buildBundle('p', '/d', [...explainer, fresh], { dim: DIM });
+  const kept = buildBundle('p', '/d', [...explainer, fresh]);
   withFuseW('0', () => {
     assert.deepEqual(
       searchIn(index, 'zzz', unitQuery(), 2).map((x) => x.r.note),
@@ -1183,38 +1180,6 @@ test('searchIn: note-level superseded_by demotes every chunk of the note', () =>
       'a body line is not the frontmatter field',
     );
   });
-});
-
-// assertVectorWidth exits the process, so it is checked from a child. A row arriving with NO vector
-// used to reach `r.vec.byteLength` behind a double cast through `unknown` and die with a TypeError
-// one line before the message that explains what to do about it.
-test('assertVectorWidth reports a missing vector instead of throwing', () => {
-  const mod = fileURLToPath(new URL('./memory-semantic.mjs', import.meta.url));
-  /** @param {string} rows */
-  const run = (rows) => {
-    try {
-      return execFileSync(
-        process.execPath,
-        [
-          '--input-type=module',
-          '-e',
-          `const { assertVectorWidth } = await import(${JSON.stringify(mod)});` +
-            `assertVectorWidth(${rows}, 4, 'probe');`,
-        ],
-        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 },
-      );
-    } catch (err) {
-      const e = /** @type {{ stdout?: string, stderr?: string }} */ (err);
-      return (e.stdout ?? '') + (e.stderr ?? '');
-    }
-  };
-
-  const missing = run('[{ note: "a" }]');
-  assert.match(missing, /1\/1 vectors are missing bytes/);
-  assert.doesNotMatch(missing, /TypeError/);
-
-  assert.match(run('[{ vec: new Uint8Array(8) }]'), /1\/1 vectors are 8 bytes, expected 16/);
-  assert.equal(run('[{ vec: new Uint8Array(16) }]').trim(), '');
 });
 
 test('vaultSources is the allow-list, with Personal/ (#113 reversed)', () => {
@@ -1305,7 +1270,7 @@ test('mergeProjectRows: one search finds another project, same-named notes stay 
   const vec = (/** @type {number} */ x) => {
     const f = new Float32Array(DIM);
     f[0] = x;
-    return new Uint8Array(f.buffer);
+    return f;
   };
   /** @param {string} note @param {string} layer @param {string} text @param {number} x */
   const row = (note, layer, text, x) => ({ note, layer, heading: '(card)', text, vec: vec(x) });
@@ -1325,7 +1290,7 @@ test('mergeProjectRows: one search finds another project, same-named notes stay 
   );
   assert.equal(merged.filter((r) => r.name === 'readme').length, 2, 'same name, two projects');
 
-  const index = buildBundle('*', '/d', merged, { lexMode: 'chunk', dim: DIM });
+  const index = buildBundle('*', '/d', merged, { lexMode: 'chunk' });
   const qvec = new Float32Array(DIM);
   qvec[0] = 1;
   const [top] = searchIn(index, 'jira 403 browser', qvec, 3);

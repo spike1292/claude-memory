@@ -1820,9 +1820,9 @@ test('a reversal the judge proves updates the old note in place, marking the old
     ...c,
     note: oldName,
     layer: 'Insights',
-    vec: new Uint8Array(vec.buffer.slice(0)),
+    vec: vec.slice(),
   }));
-  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk', dim: DIM });
+  const index = buildBundle('p', '/d', rows, { lexMode: 'chunk' });
   const demoted = (/** @type {string} */ h) =>
     rows.filter((r) => r.heading === h).map((r) => index.superseded?.has(r));
   assert.deepStrictEqual(demoted('Cache TTL is five minutes'), [true]);

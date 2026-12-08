@@ -8,13 +8,8 @@ import http from 'node:http';
 import path from 'node:path';
 import * as paths from '../../hooks/lib/paths.mjs';
 import { search, shownHits, socketPath, spawnDaemon } from './search-daemon.mjs';
-import {
-  MODEL_KEY,
-  SAFE_NAME,
-  indexedSlugs,
-  isIndexedSlug,
-  vaultSources,
-} from './memory-semantic.mjs';
+import { vaultSources } from './memory-semantic.mjs';
+import { SAFE_NAME, indexedSlugs, isIndexedSlug, openIndex } from './index-store.mjs';
 
 export const PROTOCOL = '2026-07-28';
 export const BODY_CAP = 64 * 1024;
@@ -116,8 +111,6 @@ function readCapped(req) {
   });
 }
 
-/** @typedef {import('./search-daemon.mjs').Card} Card */
-
 /**
  * Resolves only to a file directly inside one of the project's vaultSources() folders, by real
  * path, so a symlink out of them is refused like a missing note.
@@ -150,9 +143,7 @@ function readNote(vault, project, note) {
 /**
  * @typedef {{
  *   token: string,
- *   readCards: (dbFile: string) => Card[],
  *   vault?: string,
- *   dbDir?: string,
  *   sockPath?: string,
  *   spawn?: () => unknown,
  *   timeoutMs?: number,
@@ -166,9 +157,7 @@ function readNote(vault, project, note) {
  */
 export function createHandler({
   token,
-  readCards,
   vault = paths.vault(),
-  dbDir = paths.stateDir('db'),
   sockPath = socketPath(),
   spawn = spawnDaemon,
   timeoutMs = 1500,
@@ -181,7 +170,7 @@ export function createHandler({
 
   /** @param {unknown} project */
   const project = (project) => {
-    if (!isIndexedSlug(dbDir, project)) throw badArgs('unknown project; call list_projects');
+    if (!isIndexedSlug(project)) throw badArgs('unknown project; call list_projects');
     return project;
   };
 
@@ -190,7 +179,7 @@ export function createHandler({
    * @param {Record<string, unknown>} args
    */
   async function callTool(name, args) {
-    if (name === 'list_projects') return { projects: indexedSlugs(dbDir) };
+    if (name === 'list_projects') return { projects: indexedSlugs() };
     if (name === 'search') {
       const slug = project(args.project);
       const { query, k = 5 } = args;
@@ -203,7 +192,7 @@ export function createHandler({
           timeoutMs,
           sock: sockPath,
           spawn,
-          cards: () => readCards(path.join(dbDir, `semantic-${slug}-${MODEL_KEY}.db`)),
+          cards: () => openIndex(slug)?.cards() ?? [],
         },
       );
       const hits = found.arm === 'keyword' ? shownHits(found.results) : found.results;

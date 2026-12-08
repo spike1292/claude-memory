@@ -2,46 +2,34 @@
 // index, once per project per day. Reports only — merging stays a human call (#100).
 //
 // Tests: node --test hooks/lib/dupe-report.test.mjs
-import fs from 'node:fs';
-import path from 'node:path';
-import { projectKey, stateDir } from './paths.mjs';
+import { projectKey } from './paths.mjs';
 import { claimDupeScan, dupeScanDone } from './hook-io.mjs';
 import { activeModel } from '../../scripts/lib/model-default.mjs';
 import { MODELS } from '../../scripts/lib/models.mjs';
 import { isManual } from '../../scripts/lib/memory-mark.mjs';
+import { openIndex } from '../../scripts/lib/index-store.mjs';
 
 const TOP = 5;
 
-/** @typedef {{ note: string, layer: string, file: string, vec: Uint8Array }} CardRow */
-/** @typedef {(dbPath: string) => { model: string | undefined, rows: CardRow[] }} ReadIndex */
-
 /**
  * The report, or '' when there is nothing to say, the day's scan is already claimed, or anything
- * fails. Needs only the stored vectors — never a model, never an index build.
+ * fails — including the store refusing another model's or a mixed-width index, where a partial
+ * list would hide the fault. Needs only the stored vectors — never a model, never an index build.
  *
  * @param {string} cwd
- * @param {ReadIndex} readIndex  the entry owns the node:sqlite handle; this module takes values
  * @param {Date} [now]
  * @returns {Promise<string>}
  */
-export async function dupeReport(cwd, readIndex, now = new Date()) {
+export async function dupeReport(cwd, now = new Date()) {
   try {
     const key = activeModel();
     const profile = MODELS[key];
     if (!profile) return '';
     const slug = projectKey(cwd);
-    const dbPath = path.join(stateDir('db'), `semantic-${slug}-${key}.db`);
-    if (!fs.existsSync(dbPath) || dupeScanDone(slug, now)) return '';
-    const { model, rows } = readIndex(dbPath);
-    if (model !== profile.id) return '';
-    // A mixed-width index is silent nonsense; a partial list would hide it.
-    if (rows.some((r) => r.vec?.byteLength !== profile.dim * 4)) return '';
-    const cards = rows.map((r) => ({
-      note: r.note,
-      layer: r.layer,
-      vec: new Float32Array(r.vec.buffer, r.vec.byteOffset, profile.dim),
-    }));
-    const fileOf = new Map(rows.map((r) => [r.note, r.file]));
+    const index = openIndex(slug, { model: key });
+    if (!index || dupeScanDone(slug, now)) return '';
+    const cards = index.vectors({ cardsOnly: true });
+    const fileOf = new Map(cards.map((r) => [r.note, r.file]));
     // Imported only once the model key is known-good: this module exits the process on an unknown one.
     const { reportPairs } = await import('../../scripts/lib/memory-semantic.mjs');
     const pairs = reportPairs(cards, profile.dupeMin, (n) => isManual(fileOf.get(n) ?? ''));

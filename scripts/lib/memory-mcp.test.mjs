@@ -1,5 +1,5 @@
 // Tests for scripts/lib/memory-mcp.mjs. Synthetic vault, isolated HOME and CLAUDE_MEMORY_HOME, a
-// CARD rows and the real daemon over a fake embedder: the embedding model is never loaded.
+// store-built index of CARD rows and the real daemon over a fake embedder: the embedding model is never loaded.
 import test from 'node:test';
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
@@ -29,16 +29,17 @@ execFileSync(process.execPath, [
 
 const { MODEL_KEY } = await import('./memory-semantic.mjs');
 const { serveStdio, TOOL } = await import('./memory-mcp.mjs');
+const { storeCards } = await import('./search-daemon-fixture.mjs');
 
-const DB_DIR = path.join(MEM, 'db');
-fs.mkdirSync(DB_DIR, { recursive: true });
 const memDir = path.join(VAULT, 'Memory', 'bench');
 const notes = fs
   .readdirSync(memDir)
   .filter((f) => f.endsWith('.md'))
   .map((f) => ({ note: f.slice(0, -3), text: fs.readFileSync(path.join(memDir, f), 'utf8') }));
-const dbFile = path.join(DB_DIR, `semantic-bench-${MODEL_KEY}.db`);
-fs.writeFileSync(dbFile, '');
+storeCards(
+  'bench',
+  notes.map((n) => ({ ...n, layer: 'Memory' })),
+);
 
 /** @param {NodeJS.ReadableStream} out */
 function reader(out) {
@@ -54,13 +55,8 @@ test('cold start: lists one tool, spawns the server, answers from the keyword ar
   const output = new PassThrough();
   let spawns = 0;
   serveStdio(input, output, {
-    dbDir: DB_DIR,
     sockPath: path.join(root, 'absent.sock'),
     defaultSlug: () => 'bench',
-    readCards: (file) => {
-      assert.equal(file, dbFile);
-      return notes.map((note) => ({ ...note, layer: 'Memory' }));
-    },
     spawn: () => ++spawns === 1,
   });
   const next = reader(output);

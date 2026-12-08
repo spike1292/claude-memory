@@ -1,7 +1,7 @@
 // Pure decision logic for the UserPromptSubmit recall hook. The entry (hooks/memory-recall.mjs)
-// owns stdin, the socket, node:sqlite and stdout; everything here takes rows and strings as values,
-// so the gates, the ranking and the log-record shapes are testable without an index, a resident
-// server, or a runtime that even has node:sqlite.
+// owns stdin, the socket, the index read and stdout; everything here takes rows and strings as
+// values, so the gates, the ranking and the log-record shapes are testable without an index, a
+// resident server, or a runtime that even has node:sqlite.
 //
 // Never import scripts/lib/memory-semantic.mjs here: this module is imported STATICALLY by
 // hooks/memory-recall.mjs, above the fail-open try and above the recallEnabled() gate, so

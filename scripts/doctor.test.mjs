@@ -11,8 +11,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { DatabaseSync } from 'node:sqlite';
 import { DEFAULT_MODEL } from './lib/model-default.mjs';
+import { MODELS } from './lib/models.mjs';
+import { openIndex } from './lib/index-store.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./doctor.sh', import.meta.url));
 const REAL_HOME = os.homedir();
@@ -239,10 +240,22 @@ test('doctor takes the model from activeModel(), so config.json reaches the inde
     fs.mkdirSync(path.join(state, 'db'), { recursive: true });
     const slug = /^ {2}project: (\S+)/m.exec(run(world))?.[1];
     assert.ok(slug, 'doctor did not print a project slug');
-    for (const model of ['e5-multi', 'bge-small-en']) {
-      const d = new DatabaseSync(path.join(state, 'db', `semantic-${slug}-${model}.db`));
-      d.exec('create table chunks (id integer); insert into chunks values (1);');
-      d.close();
+    const saved = process.env.CLAUDE_MEMORY_HOME;
+    process.env.CLAUDE_MEMORY_HOME = state;
+    try {
+      for (const model of ['e5-multi', 'bge-small-en']) {
+        const w = /** @type {import('./lib/index-store.mjs').Index} */ (
+          openIndex(slug, { model, write: true })
+        );
+        const vec = new Float32Array(MODELS[model].dim);
+        w.replaceFile('/n.md', [
+          { note: 'n', layer: 'Memory', heading: 'h', text: 't', vec, mtime: 1, hash: null },
+        ]);
+        w.close();
+      }
+    } finally {
+      if (saved === undefined) delete process.env.CLAUDE_MEMORY_HOME;
+      else process.env.CLAUDE_MEMORY_HOME = saved;
     }
 
     fs.writeFileSync(path.join(state, 'config.json'), JSON.stringify({ model: 'e5-multi' }));

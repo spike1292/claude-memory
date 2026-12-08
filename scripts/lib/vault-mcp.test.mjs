@@ -1,5 +1,5 @@
 // Tests for scripts/lib/vault-mcp.mjs. Synthetic vault, isolated HOME and CLAUDE_MEMORY_HOME, a
-// stubbed CARD reader over an empty index file and the real daemon over a fake embedder: the model is never loaded.
+// store-built index of CARD rows and the real daemon over a fake embedder: the model is never loaded.
 import test from 'node:test';
 import { strict as assert } from 'node:assert';
 import crypto from 'node:crypto';
@@ -31,8 +31,10 @@ execFileSync(process.execPath, [
   '7',
 ]);
 
-const { MODEL_KEY, isIndexedSlug, indexedSlugs } = await import('./memory-semantic.mjs');
+const { MODEL_KEY } = await import('./memory-semantic.mjs');
+const { isIndexedSlug, indexedSlugs } = await import('./index-store.mjs');
 const { createHandler, readToken, startServer, PROTOCOL } = await import('./vault-mcp.mjs');
+const { storeCards } = await import('./search-daemon-fixture.mjs');
 
 const DB_DIR = path.join(MEM, 'db');
 fs.mkdirSync(DB_DIR, { recursive: true });
@@ -43,7 +45,7 @@ const cards = notes.map((f) => ({
   layer: 'Memory',
   text: fs.readFileSync(path.join(memDir, f), 'utf8'),
 }));
-fs.writeFileSync(path.join(DB_DIR, `semantic-bench-${MODEL_KEY}.db`), '');
+storeCards('bench', cards);
 fs.writeFileSync(path.join(DB_DIR, `semantic-..-${MODEL_KEY}.db`), '');
 fs.writeFileSync(path.join(DB_DIR, `semantic-other-not-this-model.db`), '');
 
@@ -82,17 +84,11 @@ test.after(() => {
 });
 const SOCK = path.join(sockDir, 's.sock');
 let spawns = 0;
-/** @type {string[]} */
-const cardReads = [];
 
 /** @param {object} [opts] */
 const handler = (opts = {}) =>
   createHandler({
     token: TOKEN,
-    readCards: (/** @type {string} */ f) => {
-      cardReads.push(f);
-      return cards;
-    },
     sockPath: SOCK,
     spawn: () => {
       spawns++;
@@ -276,10 +272,10 @@ test('tools/list returns exactly the three tools, in order', async () => {
 });
 
 test('slug guard: only safe slugs with an index for the active model', () => {
-  assert.deepEqual(indexedSlugs(DB_DIR), ['bench']);
-  assert.equal(isIndexedSlug(DB_DIR, 'bench'), true);
+  assert.deepEqual(indexedSlugs(), ['bench']);
+  assert.equal(isIndexedSlug('bench'), true);
   for (const s of ['..', '../x', 'a/b', '', 'other-not-this', 'nope', '.'])
-    assert.equal(isIndexedSlug(DB_DIR, s), false, s);
+    assert.equal(isIndexedSlug(s), false, s);
 });
 
 test('list_projects returns the indexed slugs', async () => {
@@ -294,7 +290,6 @@ test('search: bad project is refused before any socket or spawn', async () => {
     assert.equal(body.error.code, -32602, project);
   }
   assert.equal(spawns, 0);
-  assert.deepEqual(cardReads, []);
   const badK = await tool('search', { query: 'x y z', project: 'bench', k: 11 });
   assert.equal(badK.body.error.code, -32602);
 });
@@ -310,7 +305,6 @@ test('search: no socket answers from the keyword arm and spawns once', async () 
   assert.ok(out.results.length > 0);
   assert.match(out.results[0].note, /heap-cap/);
   assert.equal(spawns, 1);
-  assert.deepEqual(cardReads, [path.join(DB_DIR, `semantic-bench-${MODEL_KEY}.db`)]);
 });
 
 test('search: a live --serve socket answers with arm semantic', async () => {
@@ -366,7 +360,6 @@ test('startServer: a real request without the token gets 401', async () => {
     host: '127.0.0.1',
     port: 0,
     token: TOKEN,
-    readCards: () => [],
     log: () => {},
   });
   await new Promise((r) => srv.once('listening', () => r(null)));

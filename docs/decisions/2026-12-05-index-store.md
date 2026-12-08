@@ -1,6 +1,6 @@
 # One index store owns the index file, and may import `node:sqlite`
 
-**Date:** 2026-12-05 · **Status:** accepted, not built · **Narrows** the CI step "node:sqlite is
+**Date:** 2026-12-05 · **Status:** accepted, built in #258 · **Narrows** the CI step "node:sqlite is
 imported only by entry points"
 
 ## Decision
@@ -36,3 +36,26 @@ only this grep stops `node:sqlite` spreading into other lib modules.
 
 Detect only. The store exposes `schemaStale`; the `ALTER` is a separate call that only `--index`
 makes, beside the backfill. A missing `hash` column never forces a rebuild.
+
+## As built (#258)
+
+Where the code departs from the interface in the issue, and why:
+
+- **`replaceFile(file, rows)` is one transaction with the real `mtime` and `hash`.** It replaces
+  the indexer's mtime-0/NULL-hash sentinel and its closing "seal" pass, which existed so a run
+  killed mid-file could not leave the file stamped current over only some of its chunks. Writing a
+  whole file per transaction gives the same guarantee, and a killed run now keeps each unfinished
+  file's previous chunks searchable instead of deleting them all up front.
+- **`stampFiles()` was added** for the mtime-only and hash-backfill updates, which must stay one
+  transaction (1000 files: 667 ms autocommitted, 31 ms wrapped).
+- **`vectors({ cardsOnly })`**, because the dupe report runs at SessionStart and needs only the
+  CARD rows. Rows carry `mtime` too: `mergeProjectRows()` and `--clusters` read it.
+- **`openIndex(slug, { noSidecars })`** is the WAL refusal for read-only `--tsv` scans. It throws
+  rather than returning null, so the caller can tell "no index" from "cannot scan this one".
+- **A write open does not require a known model**; only `setModel()` and `vectors()` do. A test
+  can then build a card-only index under a model name that never loads.
+- **Read opens are `readOnly` and hold no handle**: `storedModel` and `schemaStale` are lazy, and
+  each read opens and closes its own connection. `loadIndex()` and recall used to open read-write.
+- **The distiller imports the store lazily** inside `dupeClient()`, so its SessionEnd gate does
+  not load `node:sqlite`. The recall hook imports it inside its fail-open `try`, replacing its
+  static `node:sqlite` import.

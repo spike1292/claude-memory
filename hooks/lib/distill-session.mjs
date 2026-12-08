@@ -25,7 +25,6 @@ import * as paths from './paths.mjs';
 // and is therefore reached only through an await import() inside a function.
 import { isManual } from '../../scripts/lib/memory-mark.mjs';
 import { REDACTED, redactDeep, redactSecrets } from './redact-secrets.mjs';
-import { activeModel } from '../../scripts/lib/model-default.mjs';
 import { dupe } from '../../scripts/lib/search-daemon.mjs';
 import {
   COST_EVENT,
@@ -934,9 +933,9 @@ export function dupeClient(slug) {
     // No index for this project means nothing to compare against, and spawning a daemon to load a
     // database that does not exist would buy a minute of waiting for a guaranteed null. This is
     // also what keeps a test vault off the daemon: the fixtures have no index.
-    dead ||= !fs.existsSync(
-      path.join(paths.stateDir('db'), `semantic-${slug}-${activeModel()}.db`),
-    );
+    // Lazy: the store loads node:sqlite, which the SessionEnd gate never needs.
+    const { indexPath } = await import('../../scripts/lib/index-store.mjs');
+    dead ||= !fs.existsSync(indexPath(slug));
     if (dead) return null;
     const r = await dupe(req, { waitMs: SERVER_WAIT_MS, reqMs: SERVER_REQ_MS });
     if (!r) dead = true;

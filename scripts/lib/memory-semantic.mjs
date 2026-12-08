@@ -26,6 +26,7 @@ import { activeModel } from './model-default.mjs';
 // this module's exit-on-unknown-model. Their comments went with them — the batch-size-is-1 finding
 // and the per-model pooling and dupeMin warnings are in models.mjs, not lost.
 import { MODELS } from './models.mjs';
+import { indexedSlugs } from './index-store.mjs';
 // The lexical vocabulary lives in its own import-free module because the recall hook needs it ABOVE
 // its fail-open try, and this module's scope exits the process on an unknown model. Consumers
 // import it from there directly — the re-export that used to sit here was deleted 2026-08-19: a
@@ -33,7 +34,7 @@ import { MODELS } from './models.mjs';
 import { CARD, lexTokens, bm25, SUPERSEDED_BY, SUPERSEDED_MARKER } from './lexical.mjs';
 
 /** @typedef {{ note: string, layer: string, heading: string, text: string, file?: string, name?: string, project?: string, mtime?: number }} ResultRow */
-/** @typedef {ResultRow & { vec: Uint8Array }} ChunkRow */
+/** @typedef {ResultRow & { vec: Float32Array }} ChunkRow */
 /** @typedef {ResultRow & { toks: string[] }} LexDoc */
 /** @typedef {{ r: ResultRow, s: number }} Scored */
 /**
@@ -338,31 +339,6 @@ export function cosine(a, b) {
   return s; // vectors are L2-normalised at embed time, so the dot product IS cosine
 }
 
-// A stored vector whose byte length does not match the active model's dimension is from a DIFFERENT
-// model. Reading it as `new Float32Array(buf, offset, DIM)` does not throw — it silently reinterprets
-// the bytes and returns a plausible-looking score. That is how a mixed-dimension index (384 + 1024 in
-// one table, 2026-08-15) can serve nonsense with no error anywhere.
-/**
- * @param {readonly Partial<ChunkRow>[]} rows
- * @param {number} dim
- * @param {string} [label]
- */
-export function assertVectorWidth(rows, dim, label = 'index') {
-  const want = dim * 4;
-  // `?.`, not `.`: a row reaching here without a vector at all is the same corruption this
-  // exists to catch, and it must produce the message below rather than a TypeError one line up.
-  const bad = rows.filter((r) => r.vec?.byteLength !== want);
-  if (!bad.length) return;
-  const widths = [...new Set(bad.map((r) => r.vec?.byteLength ?? 'missing'))].join(', ');
-  console.log(
-    `⚠ ${label}: ${bad.length}/${rows.length} vectors are ${widths} bytes, expected ${want} (${dim}-dim).`,
-  );
-  console.log(
-    '  The index mixes models — results would be silent nonsense. Run --index --rebuild.',
-  );
-  process.exit(1);
-}
-
 // Topic clusters, for finding CONSOLIDATION GAPS — many notes on one idea with no permanent/
 // note covering them. Deliberately CROSS-folder, unlike dedup: a topic is normally a Pattern +
 // a Mistake + a Decision about the same thing. Union-find over the similarity graph:
@@ -558,46 +534,13 @@ export function tsvLines(hits) {
   });
 }
 
-// A slug or note name from a socket or HTTP client is a single path segment: no separator, no
-// leading dot (a slug of `..` would make vaultSources() the vault root).
-export const SAFE_NAME = /^[^./\\\0][^/\\\0]*$/;
-
-/**
- * @param {string} dbDir
- * @returns {string[]}
- */
-export function indexedSlugs(dbDir) {
-  const suffix = `-${MODEL_KEY}.db`;
-  let names;
-  try {
-    names = fs.readdirSync(dbDir);
-  } catch {
-    return [];
-  }
-  return names
-    .filter((n) => n.startsWith('semantic-') && n.endsWith(suffix))
-    .map((n) => n.slice('semantic-'.length, -suffix.length))
-    .filter((s) => SAFE_NAME.test(s))
-    .sort();
-}
-
-/**
- * @param {string} dbDir
- * @param {unknown} slug
- * @returns {slug is string}
- */
-export function isIndexedSlug(dbDir, slug) {
-  return typeof slug === 'string' && SAFE_NAME.test(slug) && indexedSlugs(dbDir).includes(slug);
-}
-
 /**
  * Indexed slugs that are real projects in this vault. Drops the bench and synthetic indexes, which
- * share DB_DIR but have no folder here.
- * @param {string} dbDir
+ * share the db dir but have no folder here.
  * @param {string} vault
  */
-export function projectSlugs(dbDir, vault) {
-  return indexedSlugs(dbDir).filter((s) =>
+export function projectSlugs(vault) {
+  return indexedSlugs(MODEL_KEY).filter((s) =>
     ['Memory', 'Insights'].some((l) => fs.existsSync(path.join(vault, l, s))),
   );
 }
@@ -838,23 +781,21 @@ export function fuseRRF(semRanked, lexRanked, w, k) {
 }
 
 /**
- * A query-ready index bundle from raw chunk rows. No SQLite here — `lib/` must not import
- * node:sqlite (CI enforces it), so the entry reads the rows and this owns everything after.
+ * A query-ready index bundle from decoded chunk rows, as the index store's vectors() returns them.
  *
  * @template {ResultRow} T
  * @param {string} slug
  * @param {string} dbPath
  * @param {readonly T[]} rows
- * @param {{ dropAliases?: boolean, lexMode?: string, dim?: number }} [opts]
+ * @param {{ dropAliases?: boolean, lexMode?: string }} [opts]
  * @returns {Bundle<T>}
  */
-export function buildBundle(slug, dbPath, rows, { dropAliases = false, lexMode, dim } = {}) {
+export function buildBundle(slug, dbPath, rows, { dropAliases = false, lexMode } = {}) {
   // Ablation switch, so the alias-chunk change can be scored against its own absence on ONE index.
   // Otherwise the A/B needs two full rebuilds, and the note set moves between them — which is
   // exactly how the 2026-08-15 alias measurement was first taken (1034 notes before, 1047 after)
   // and why it could not be trusted. Query-time exclusion holds the note set fixed by construction.
   const rowsUsed = dropAliases ? rows.filter((r) => r.heading !== '(aliases)') : rows;
-  if (dim != null) assertVectorWidth(rowsUsed, dim, 'query');
   const lexDocs = buildLexDocs(rowsUsed, lexMode);
   const own = (/** @type {ResultRow} */ r) =>
     isDead(r.text) || (r.heading !== '(note)' && SUPERSEDED_MARKER.test(r.text));
@@ -899,7 +840,7 @@ export function searchIn(index, q, qvec, k) {
   /** @type {Map<string, number>} */
   const rank = new Map();
   for (const r of rowsUsed) {
-    const s = cosine(qvec, new Float32Array(r.vec.buffer, r.vec.byteOffset, DIM));
+    const s = cosine(qvec, r.vec);
     if (!best.has(r.note) || /** @type {Scored} */ (best.get(r.note)).s < s)
       best.set(r.note, { r, s });
     const key = s * demote(r);

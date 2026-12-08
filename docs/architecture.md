@@ -229,13 +229,13 @@ userPromptTransformed     (Copilot CLI only: it drops UserPromptSubmit output, s
                           └─ arm keyword  ──▶ (no socket / timeout / outdated daemon:
                                                --serve spawned DETACHED from tmpdir)
                                      └▶ rankCards() — BM25 over
-                                        SELECT ... WHERE heading = ?   (binds CARD)
+                                        the index store's cards()   (binds CARD)
                                         gate MIN_SCORE 6.0   (lexical.mjs's bm25(),
                                                               shared since 2026-08-19 — H6)
 
   Every decision is logged, abstentions included, to logs/recall-<date>.jsonl. A prompt
-  must NEVER wait on this. The entry owns stdin, node:sqlite, the CLOCK and
-  stdout; every gate, score and log record above is hooks/lib/memory-recall.mjs, which
+  must NEVER wait on this. The entry owns stdin, the CLOCK and stdout, and reads the
+  index through scripts/lib/index-store.mjs; every gate, score and log record above is hooks/lib/memory-recall.mjs, which
   takes rows as values. The record carries the candidate list and elapsed ms as well as
   the top hit, and `/memory:doctor --stats` (scripts/lib/recall-stats.mjs) aggregates
   those files read-only. The appender itself is hook-io.mjs's — the same one every
@@ -410,7 +410,7 @@ exists because a comment once claimed a CI check that did not exist.
 | `lib/` modules import without side effects | **CI** — `ci.yml` "lib/ modules import without side effects" | imports each and fails on *any* output |
 | `hooks/lib/` modules import cleanly under a **bad config** too | **CI** step | added 2026-08-19; the side-effect check above runs with a valid model, so it passed a `lib/` whose import graph `console.log`+`exit(1)`s on an unknown one — onto hook stdout, above the fail-open try |
 | `node:test` imported only by `*.test.mjs` | **CI** step | a top-level import prints the whole report to stdout, which Claude Code reads |
-| `node:sqlite` imported only by entry points | **CI** step | added 2026-08-18; the side-effect check cannot catch it (it suppresses `ExperimentalWarning`) |
+| `node:sqlite` imported only by entry points and `scripts/lib/index-store.mjs` | **CI** step | added 2026-08-18, narrowed 2026-12-08 ([index store](decisions/2026-12-05-index-store.md)); the side-effect check cannot catch it (it suppresses `ExperimentalWarning`) |
 | No Python anywhere | **CI** step | `git ls-files '*.py'` + `git grep -l python -- '*.sh'` |
 | Version agrees in 6 fields / 4 files | **CI** `version` job | `release.sh` writes them; never bump by hand |
 | Bump derivation is correct | **CI** — `release.sh --selftest`, 13 cases | bash, so it cannot run under `node --test` |
@@ -419,8 +419,8 @@ exists because a comment once claimed a CI check that did not exist.
 | Formatting | **CI** `format` job — `prettier@3.6.2 --check` | **excludes `*.md`, `*.yml`, lockfile** |
 | Test concurrency is 1 | **CI** run command | shared `$CLAUDE_MEMORY_HOME`; `paths.test.mjs` asserts two writes in the same second |
 | `main` is protected | **GitHub settings** (not in this repo) | admins and force-pushes included |
-| One index per model; a wrong-model index is refused | **code** — `loadIndex()` checks `meta.model` | asked of the whole index, before any ranking |
-| Vectors are the profile's width | **code** — `assertVectorWidth()` | guards the mixed 384/1024 corruption that created the lock |
+| One index per model; a wrong-model index is refused | **code** — the index store's `vectors()` checks `meta.model` | throws for every vector reader; `cards()`, `counts()`, `notes()` still answer |
+| Vectors are the profile's width | **code** — `checkVectorWidth()` in the index store, inside `vectors()` | guards the mixed 384/1024 corruption that created the lock |
 | One `--index` writer per model | **code** — `.index-<model>.lock`, `mkdir` + stale reclaim | cross-process, and now the *only* index lock (2026-08-18) |
 | Resolution has one implementation | **code** — `vault-env.sh` cannot resolve; it `eval`s `node scripts/env.mjs` | there is nothing left to keep in step, so nothing to enforce |
 | Shell-bound values are `eval`-safe | **test** — `shellQuote()` round-trips through bash itself | a `$`, backtick or quote in a vault path is an injection otherwise |
@@ -457,7 +457,7 @@ In the three below it is still reversed:
 | [`scripts/memory-eval.mjs`](../scripts/memory-eval.mjs) | **230** | 111 | no |
 
 `hooks/memory-recall.mjs` was the fourth row — 253 lines over no lib at all. It is now 166 lines of
-stdin, the clock, `node:sqlite` and stdout over a 245-line
+stdin, the clock and stdout over a 245-line
 [`hooks/lib/memory-recall.mjs`](../hooks/lib/memory-recall.mjs) with the gates, the ranking, the
 formatting and the log-record shapes, and a test file where the prompt path had none. The entry
 itself gained one on 2026-08-20 — `hooks/memory-recall.test.mjs` runs it as a real subprocess
@@ -465,8 +465,9 @@ against an isolated `$CLAUDE_MEMORY_HOME` — because the `ms` stamp lives in th
 only the process can time what a prompt waited for.
 
 **This is not cosmetic.** The four *structural* CI invariants key off the `lib/` boundary, so code left in an
-entry is **exempt by construction** — and the `node:sqlite`-only-in-entries rule actively pushes
-database code there. The 911-line file is the least-checked file in the repo.
+entry is **exempt by construction**. Until 2026-12-08 the `node:sqlite`-only-in-entries rule
+actively pushed database code there; the schema and every statement now live in
+`scripts/lib/index-store.mjs`. The 911-line file is still the least-checked file in the repo.
 
 The *Every entry has a lib/ twin* step added on 2026-08-19 (item 11) does not change that, and the
 gap between what it checks and what this section measures is the reason it is labelled
@@ -477,8 +478,7 @@ An empty twin satisfies it. Read a green run as "the boundary exists", never as 
 thin".
 
 `scripts/memory-semantic.mjs` is a god object with seven responsibilities in one module scope: CLI
-parsing, ONNX model lifecycle (`loadEmbedder`/`unloadEmbedder`/`embed`), **sole owner of the SQLite
-schema** (`CREATE TABLE chunks`), the indexer, four analysis reports, the search engine
+parsing, ONNX model lifecycle (`loadEmbedder`/`unloadEmbedder`/`embed`), the indexer, four analysis reports, the search engine
 (`loadIndex`; `searchIn` moved to the lib on 2026-08-19), and a network daemon. Dispatch is
 straight-line `if (flag('--x')) { ... process.exit() }` — block order *is* precedence, and `flag('--serve')` is
 tested in five separate places. The file cannot be imported, only executed, which is why it has no
@@ -489,9 +489,8 @@ function that decides what you actually see — stayed on the untested side unti
 moved to `lib/` unchanged and got its first test. It was always pure (a bundle in, ranked rows out),
 so nothing but an argv-derived `--layer` binding held it there. That flag was measured-refuted and
 deleted on 2026-08-19, and the `preFiltered` parameter it had become went with it.
-`loadIndex()` stays, and stays untested: it opens the database, and `lib/` may not import
-`node:sqlite`. That is the shape of the remaining gap — what is left in the entry is left there
-*because* of a CI rule, not by accident.
+`loadIndex()` stays, now a few lines over the index store's `vectors()`; the store's reads, model
+and width refusals are tested in `scripts/lib/index-store.test.mjs`.
 
 ## B1 — `hooks/` and `scripts/` are not layers
 
@@ -539,7 +538,7 @@ imported-not-spawned, to avoid a fork), but it puts the audit module's import co
 | Service | Invoked from | Contract lives where |
 | --- | --- | --- |
 | the search daemon | four callers over a unix socket | `scripts/lib/search-daemon.mjs`, both ends, with an integer `v` (H5, closed) |
-| the SQLite index | `memory-semantic.mjs` writes, `memory-recall.mjs` reads with its own SQL | the `CREATE TABLE`, and the card heading — `CARD` in `scripts/lib/lexical.mjs` since 2026-08-19, bound as a parameter by every reader |
+| the SQLite index | `memory-semantic.mjs` writes, recall, link-lint, both MCP servers, doctor and the daemon read | nothing shared any more: `scripts/lib/index-store.mjs` owns the filename, schema, `CARD` binding, `meta.model` and vector encoding (2026-12-08) |
 | headless `claude` | `lib/distill-session.mjs` → `claude -p --model haiku` | argv, hardcoded model |
 
 ## Known hacks
@@ -715,7 +714,7 @@ These are the paths where a fault produces no error — ranked by expected cost.
 | ~~R1~~ | ~~**Full re-embed storm**~~ — **CLOSED 2026-08-19 (#27)** | mtime is now a fast-path hint, not the decision: a note whose mtime moved is read and hashed (`contentHash()`), and re-embedded only if the bytes actually changed. Synology churn costs one read per touched note and the new mtime is written back, so the next run takes the fast path again | — |
 | ~~R2~~ | ~~**Silently skipped indexing**~~ — **CLOSED 2026-08-18 (#20)** | the shell lock that produced it is deleted; the per-model `--index` lock reports contention to its log instead of `exit 0` | — |
 | R3 | **False merge deletes a lesson** | the embedding arm at `dupeMin`, or slug Jaccard when the daemon is silent, unattended, on `haiku`-generated notes; a merge writes an "Also seen" addendum and **looks like success** | one note, unrecoverable |
-| R4 | **Recall's keyword arm dies** — **CLOSED 2026-08-19** | changing the card sentinel in `chunkNote()` used to make recall's raw SQL return 0 rows → `avgdl` is `NaN` → all scores `NaN` → abstain, and **abstention is its normal behaviour**, so nothing showed. The sentinel is `CARD` and all three readers now **bind it as a SQL parameter**, recall included since its SELECT moved behind `hooks/lib/memory-recall.mjs`. A rename can no longer miss a site. The source-scan test in `memory-semantic.test.mjs` was kept and inverted: it now fails if a bare heading literal is re-inlined into the hook | was: keyword arm dead, no signal |
+| R4 | **Recall's keyword arm dies** — **CLOSED 2026-08-19** | changing the card sentinel in `chunkNote()` used to make recall's raw SQL return 0 rows → `avgdl` is `NaN` → all scores `NaN` → abstain, and **abstention is its normal behaviour**, so nothing showed. The sentinel is `CARD` and the one SQL reader, the index store, **binds it as a parameter** (2026-12-08). A rename can no longer miss a site. The source-scan test in `memory-semantic.test.mjs` fails if a bare heading literal is re-inlined into the store | was: keyword arm dead, no signal |
 | R5 | **Unbounded `$CLAUDE_MEMORY_HOME`** — **halved 2026-08-19 (#24), `logs/` closed 2026-08-21 (#53)** | growth is unchanged for `db/`, `models/` and `eval/` (no `VACUUM`; per-project × per-model `.db` files accumulate; `models/` accumulates per model; `prune-logs.mjs` touches only the vault) but it is no longer unobserved: `doctor.sh` reports the size of `$STATE` and warns past 2 GB, and the hook logs — the one component that grew without bound — are capped at 1 MB in `logBanner()`/`openLog()`, and the dated JSONL families are deleted past `logRetentionDays()` (30) by `pruneDatedLogs()` on the first append of a new day (#53). `doctor.sh --perf` (#38) now itemises the growth rather than only totalling it: the per-directory split, and one row per index with its size, chunks and whether its model is still the active one — an index on an inactive model is the accumulation this row describes, and the report names it | bounded logs; the rest is multi-GB but now **noticed early**, and attributable |
 | R6 | **Weights re-downloaded per version** | H2 breaks on a transformers rename | ~700 MB × versions |
 | R7 | **Slimming prunes nothing** | `slim-install.mjs` walks a hardcoded upstream layout and *fails safe* | 380 MB/version; only the `install` CI job notices |
@@ -729,8 +728,8 @@ to the owning user but is defence in depth rather than a guarantee, since macOS 
 unix-socket permissions uniformly; and the `haiku` call above is the only metered thing in the
 system.
 
-**Data corruption proper is well defended** — the per-model write lock, `assertVectorWidth` at read,
-and `loadIndex`'s model check. The residual irreversible-loss risk is not in SQLite. It is in the
+**Data corruption proper is well defended** — the per-model write lock and the index store's width
+and model checks on every vector read. The residual irreversible-loss risk is not in SQLite. It is in the
 vault, concentrated in the vault-mutating movers. Both were covered on 2026-08-19:
 `scripts/prune-logs.mjs` was ported out of shell and tested (backlog #9), and
 `hooks/vault-memory-sync.sh` got a characterisation test while keeping its `H4` fence (backlog
