@@ -1,9 +1,11 @@
 // Test support for scripts/lib/search-daemon.mjs: the real handler and serve() over a fake
-// embedder and an in-memory index, so no test loads the model or writes reply JSON by hand.
+// embedder and an in-memory or store-built index, so no test loads the model or writes reply JSON
+// by hand.
 // Not shipped (package.json `files`).
 import { CARD } from './lexical.mjs';
 import { DIM, DOC_PREFIX, buildBundle } from './memory-semantic.mjs';
 import { createHandler, serve } from './search-daemon.mjs';
+import { openIndex } from './index-store.mjs';
 
 /** @param {ArrayLike<number>} xs @returns {Float32Array} unit length, zero-padded to DIM */
 function unit(xs) {
@@ -46,11 +48,33 @@ export function fakeEmbedder(pins = []) {
  */
 export function cardBundle(slug, cards, embed = fakeEmbedder()) {
   const rows = cards.map((c) => {
-    const v = c.vec ? unit(c.vec) : embed.vector(DOC_PREFIX + c.text);
-    const vec = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+    const vec = c.vec ? unit(c.vec) : embed.vector(DOC_PREFIX + c.text);
     return { note: c.note, layer: c.layer, project: c.project, heading: CARD, text: c.text, vec };
   });
-  return buildBundle(slug, '', rows, { dim: DIM });
+  return buildBundle(slug, '', rows);
+}
+
+/**
+ * A real index for `slug` under the current CLAUDE_MEMORY_HOME, holding these CARD rows, written
+ * through the index store as the indexer would.
+ * @param {string} slug
+ * @param {{ note: string, layer: string, text: string }[]} cards
+ * @param {{ embed?: FakeEmbedder, model?: string }} [o]
+ */
+export function storeCards(slug, cards, { embed = fakeEmbedder(), model } = {}) {
+  const w = /** @type {import('./index-store.mjs').Index} */ (
+    openIndex(slug, { model, write: true })
+  );
+  try {
+    w.setModel();
+  } catch {
+    /* a model the profiles do not know records none; cards() still answers */
+  }
+  for (const c of cards)
+    w.replaceFile(`/fixture/${c.note}.md`, [
+      { ...c, heading: CARD, vec: embed.vector(DOC_PREFIX + c.text), mtime: 1, hash: null },
+    ]);
+  w.close();
 }
 
 /**

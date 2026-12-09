@@ -12,7 +12,6 @@ import {
   modelState,
   MODEL_RSS_THRESHOLD,
   dirUsage,
-  parseIndexName,
   indexStats,
   report,
   readPs,
@@ -79,23 +78,6 @@ test('modelState splits the two states well clear of the threshold', () => {
     'measured after a query: 370 MB',
   );
   assert.strictEqual(modelState(MODEL_RSS_THRESHOLD), 'model loaded');
-});
-
-test('parseIndexName splits on the KNOWN model, not on the last dash', () => {
-  // Both halves contain dashes; a positional split gets this wrong in both directions.
-  assert.deepStrictEqual(
-    parseIndexName('semantic-github.com-spike1292-claude-memory-bge-m3.db', MODELS),
-    {
-      slug: 'github.com-spike1292-claude-memory',
-      model: 'bge-m3',
-    },
-  );
-  assert.deepStrictEqual(parseIndexName('semantic-bench-bge-small-en.db', MODELS), {
-    slug: 'bench',
-    model: 'bge-small-en',
-  });
-  assert.strictEqual(parseIndexName('semantic-bench-unknown-model.db', MODELS), null);
-  assert.strictEqual(parseIndexName('not-an-index.db', MODELS), null);
 });
 
 test('dirUsage sums a tree, skips symlinks, and reports a missing directory', () => {

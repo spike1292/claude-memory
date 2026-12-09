@@ -146,11 +146,9 @@ async function indexed({ index = true, all, wrap } = {}) {
   fs.mkdirSync(cwd);
   const saved = process.env.CLAUDE_MEMORY_HOME;
   process.env.CLAUDE_MEMORY_HOME = home;
-  const { projectKey, stateDir } = await import('./lib/paths.mjs');
-  const { CARD } = await import('./lib/memory-recall.mjs');
-  const { DatabaseSync } = await import('node:sqlite');
+  const { projectKey } = await import('./lib/paths.mjs');
   const { socketPath } = await import('../scripts/lib/search-daemon.mjs');
-  const { cardBundle, fakeEmbedder, startDaemon } = await import(
+  const { cardBundle, fakeEmbedder, startDaemon, storeCards } = await import(
     '../scripts/lib/search-daemon-fixture.mjs'
   );
   const slug = projectKey(cwd);
@@ -168,12 +166,8 @@ async function indexed({ index = true, all, wrap } = {}) {
       text: `filler-${i}\nGardening ${i}.`,
     })),
   ];
-  const db = new DatabaseSync(path.join(stateDir('db'), `semantic-${slug}-${MODEL}.db`));
-  db.exec('CREATE TABLE chunks (note TEXT, layer TEXT, heading TEXT, text TEXT)');
-  const add = db.prepare('INSERT INTO chunks VALUES (?, ?, ?, ?)');
-  for (const c of cards) add.run(c.note, c.layer, CARD, c.text);
-  db.close();
   const embed = fakeEmbedder([[PIN, [1]]]);
+  storeCards(slug, cards, { embed, model: MODEL });
   const own = cardBundle(slug, cards, embed);
   const every = all && cardBundle('*', all, embed);
   const daemon = await startDaemon({

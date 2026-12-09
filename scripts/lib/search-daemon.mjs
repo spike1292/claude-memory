@@ -260,11 +260,7 @@ export function createHandler({ embed, index, all }) {
         const { slug, layer = '', min = sem.PROFILE.dupeMin } = msg;
         const cards = index(slug)
           .rowsUsed.filter((r) => r.heading === CARD)
-          .map((r) => ({
-            note: r.note,
-            layer: r.layer,
-            vec: new Float32Array(r.vec.buffer, r.vec.byteOffset, sem.DIM),
-          }));
+          .map((r) => ({ note: r.note, layer: r.layer, vec: r.vec }));
         const [cv] = await embed([sem.DOC_PREFIX + msg.dupe]);
         // `vec` lets the distiller compare notes written earlier in the same run, which no index
         // has seen; batching them into this request would break the batch-size-1 pin.

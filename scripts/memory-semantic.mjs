@@ -15,15 +15,13 @@
 //   node --test scripts/lib/memory-semantic.test.mjs
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import * as paths from '../hooks/lib/paths.mjs';
 import { logHook } from '../hooks/lib/hook-io.mjs';
-import { CARD } from './lib/lexical.mjs';
+import { indexDir, indexPath, isIndexedSlug, openIndex } from './lib/index-store.mjs';
 import {
   MODEL_KEY,
   PROFILE,
   MODEL,
-  DIM,
   MAX_CHARS,
   QUERY_PREFIX,
   DOC_PREFIX,
@@ -31,7 +29,6 @@ import {
   chunkNote,
   contentHash,
   cosine,
-  assertVectorWidth,
   clusterNotes,
   consolidationGaps,
   mistakesFirst,
@@ -47,7 +44,6 @@ import {
   searchIn,
   vaultSources,
   indexInput,
-  isIndexedSlug,
   tsvLines,
   parseArgs,
   projectSlugs,
@@ -57,11 +53,6 @@ import { proposeStagingNotes } from './lib/memory-promote.mjs';
 import { linkTargets } from '../hooks/lib/memory-link-lint.mjs';
 import { isManual } from './lib/memory-mark.mjs';
 import { createHandler, serve, toHits } from './lib/search-daemon.mjs';
-
-/** @typedef {import('./lib/memory-semantic.mjs').ChunkRow} ChunkRow */
-/** @typedef {{ note: string, layer: string, text: string, vec: Uint8Array }} CardRow */
-/** @typedef {{ note: string, layer: string, text: string, vec: Float32Array }} Card */
-/** @typedef {{ file: string, mtime: number, hash: string | null }} IndexedFile */
 
 // ---------------------------------------------------------------- setup
 
@@ -80,9 +71,8 @@ const val = (/** @type {string} */ n) => values.get(n);
 const VAULT = val('--vault') || paths.vault();
 const SLUG = val('--slug') || paths.projectKey(repo || process.cwd());
 const tsvDupes = flag('--tsv') && (flag('--dupes') || flag('--cross-dupes'));
-const readOnly = tsvDupes && !flag('--index');
-const DB_DIR = readOnly ? path.join(paths.memoryHome(), 'db') : paths.stateDir('db');
-const DB_PATH = path.join(DB_DIR, `semantic-${SLUG}-${MODEL_KEY}.db`);
+const DB_DIR = indexDir();
+const DB_PATH = indexPath(SLUG);
 
 if (flag('--serve')) {
   // --serve opens no project DB (see below), so every other mode would dereference a null handle
@@ -104,9 +94,8 @@ if (flag('--serve')) {
   }
 }
 
-// NOT opened for --serve. Every query goes through loadIndex(), which opens and closes its own
-// per-slug handle, so this one would be an unread fd held for the life of a 30-minute process — and
-// worse, the CREATE TABLE below would CREATE an empty index file for whichever project happened to
+// NOT opened for --serve. Every query goes through loadIndex(), which reads its own per-slug
+// index, and a write open here would CREATE an empty index file for whichever project happened to
 // spawn the server, which doctor.sh then reports as "index is empty" for a project that simply has
 // none. The server has no special relationship with its spawning project; that is the whole point.
 if (flag('--all-projects') && !argv.some((a) => a === '--query' || a === '-q')) {
@@ -114,77 +103,34 @@ if (flag('--all-projects') && !argv.some((a) => a === '--query' || a === '-q')) 
   process.exit(1);
 }
 const readsNoDb = flag('--serve') || flag('--check-embedding') || flag('--all-projects');
-if (!readsNoDb && !flag('--index') && !fs.existsSync(DB_PATH)) {
-  console.error(`no index for ${SLUG} — run --index first`);
-  process.exit(1);
-}
-if (readOnly) {
-  // SQLite can create WAL sidecars even on a read-only connection.
-  const header = Buffer.alloc(20);
-  const fd = fs.openSync(DB_PATH, 'r');
+/** @type {import('./lib/index-store.mjs').Index | null} */
+let idx = null;
+if (!readsNoDb) {
   try {
-    fs.readSync(fd, header, 0, header.length, 0);
-  } finally {
-    fs.closeSync(fd);
+    idx = openIndex(SLUG, { write: flag('--index'), noSidecars: tsvDupes && !flag('--index') });
+  } catch (e) {
+    console.error(/** @type {Error} */ (e).message);
+    process.exit(1);
   }
-  if (header[18] === 2 || header[19] === 2) {
-    console.error('cannot scan a WAL-mode index without creating sidecars');
+  if (!idx) {
+    console.error(`no index for ${SLUG} — run --index first`);
     process.exit(1);
   }
 }
-const db = readsNoDb ? null : new DatabaseSync(DB_PATH, { readOnly });
-// `hash` repeats the SAME value on every row of a file. The staleness decision is per file, so a
-// files table would be the normalised home for it — and would be a second write path that can
-// disagree with the first. Here the hash is written and deleted by the statements that already
-// write and delete a file's chunks (`DELETE FROM chunks WHERE file = ?` then re-INSERT), so a hash
-// with no chunks cannot occur and, within one version, neither can chunks with no hash.
-//
-// A NULL hash is still reachable and is treated as a repairable state, not an impossible one: an
-// index built before this column existed, or one written afterwards by an OLDER installed version
-// — Claude Code keeps every version it has ever installed and they all share
-// `$CLAUDE_MEMORY_HOME/db`. `--index` fills those in without embedding anything; see the backfill.
-// Costs 64 bytes per chunk against ~4 KB of vector — 0.2 MB on a 3400-chunk index.
-let schemaStale = false;
-if (db && !readOnly) {
-  db.exec(`CREATE TABLE IF NOT EXISTS chunks (
-  id INTEGER PRIMARY KEY, note TEXT, layer TEXT, file TEXT, mtime INTEGER,
-  heading TEXT, text TEXT, vec BLOB, hash TEXT)`);
-  // A missing `hash` column is what identifies an index built before this shipped. Detect only —
-  // the ALTER lives in --index, next to the backfill that gives the column its values. Altering
-  // here destroys the evidence: the first run of ANY mode would add the column, and the --index
-  // that followed would see a current schema, keep every NULL-hash row and report "index already
-  // current" — silently re-embedding on every mtime bump forever (2026-08-19).
-  schemaStale = !db
-    .prepare('PRAGMA table_info(chunks)')
-    .all()
-    .some((c) => c.name === 'hash');
-  db.exec('CREATE INDEX IF NOT EXISTS chunks_file ON chunks(file)');
-  db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)');
-}
+const index = /** @type {import('./lib/index-store.mjs').Index} */ (idx);
 
-// Vectors from two different models are not comparable — cosine between them is noise that looks
-// like a score. Record which model built the index; --index rebuilds on a change, everything else
-// refuses to run against a stale one rather than returning quiet nonsense.
-const hasChunks = db
-  ? /** @type {{ c: number }} */ (db.prepare('SELECT COUNT(*) c FROM chunks').get()).c > 0
-  : false;
-// An index written before this table existed records no model. Treat unknown as MISMATCHED, not as
-// "probably fine" — the first version of this guard did the latter and quietly kept serving stale
-// vectors from the previous model while reporting the index as current.
-const storedModel = hasChunks
-  ? db?.prepare("SELECT value FROM meta WHERE key = 'model'").get()?.value
-  : undefined;
-const modelChanged = hasChunks && storedModel !== MODEL;
-// An index that predates the `hash` column is NOT treated like a model change, and that asymmetry
-// is the whole migration. Its vectors were built by THIS model and answer exactly as well as they
-// did yesterday; only --index needs the column, and it can fill it by reading each note once
-// instead of re-embedding it. So there is deliberately no refusal for a missing hash and no forced
-// rebuild (2026-08-19).
-//
-// A forced rebuild instead would fire unattended on every existing install — semantic-index-refresh
-// launches --index detached with rows written outside a transaction, so an interrupted rebuild
-// leaves a PARTIAL index indistinguishable from a current one. See
-// docs/decisions/2026-08-19-hash-column-migration.md.
+/**
+ * The CARD vectors, or the store's refusal (another model, a mixed width) as a fatal CLI error.
+ * @param {string} label
+ */
+function cardVectors(label) {
+  try {
+    return index.vectors({ cardsOnly: true, label });
+  } catch (e) {
+    console.error(/** @type {Error} */ (e).message);
+    process.exit(1);
+  }
+}
 
 // `pipeline.dispose()` -> `InferenceSession.release()` returns the onnxruntime session's native
 // memory; dropping the JS reference alone would not. Socket, indexes and BM25 tokens survive an
@@ -258,27 +204,6 @@ async function embed(texts) {
   });
 }
 
-// Every mode except --index reads vectors it did not build; refuse if they came from another model
-// rather than returning scores that look plausible and mean nothing.
-//
-// --serve must never reach this, and today it cannot twice over: `modelChanged` is false for it
-// because no DB is opened at all. The explicit `!flag('--serve')` stays as the one that states the
-// INTENT, since the other is a side effect of an unrelated decision and would evaporate the moment
-// anyone reopens that handle.
-//
-// The intent: this gate reads ONE index — the spawning project's, since memory-recall.mjs spawns
-// with a cwd and no --slug. Right when a server served exactly that project; wrong now that it
-// serves all of them, where a single stale index would exit(1) the shared server and silently kill
-// recall for every OTHER project (the spawn is detached with stdio ignored, so nothing surfaces).
-// loadIndex() applies the same check per slug at request time and throws, keeping one stale index
-// to one failed request.
-if (modelChanged && !flag('--index') && !flag('--serve')) {
-  console.error(
-    `index was built with ${storedModel}, but ${MODEL} is configured — run --index to rebuild.`,
-  );
-  process.exit(1);
-}
-
 // ---------------------------------------------------------------- coverage
 
 // Is every note actually IN the index? Nobody had ever asked. A note missing from the index is
@@ -292,12 +217,7 @@ if (flag('--coverage')) {
     for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.md')))
       onDisk.set(f.slice(0, -3), [...(onDisk.get(f.slice(0, -3)) ?? []), path.join(dir, f)]);
   }
-  const indexed = new Set(
-    /** @type {DatabaseSync} */ (db)
-      .prepare('SELECT DISTINCT note n FROM chunks')
-      .all()
-      .map((r) => r.n),
-  );
+  const indexed = new Set(index.notes());
   const missing = [...onDisk.keys()].filter((n) => !indexed.has(n));
   // A stem that exists twice is worse than a missing note: the index keys by stem, so two files
   // MERGE into one entry, best-chunk scoring mixes their content, and an Obsidian [[wikilink]] to
@@ -347,7 +267,6 @@ if (flag('--check-embedding')) {
 // ---------------------------------------------------------------- index
 
 if (flag('--index')) {
-  const indexDb = /** @type {DatabaseSync} */ (db);
   // The hook log's WORKER line, written only when the SessionStart gate started THIS run — see
   // CLAUDE.md ("The indexer's line is guarded by MEMORY_INDEX_HOOK, not by the session id") for why
   // a manual `/memory:prune` and the distiller's own end-of-distillation re-index must not be filed
@@ -416,39 +335,35 @@ if (flag('--index')) {
   // --rebuild forces a full re-embed. Needed when the metadata cannot be trusted: a run that
   // recorded the model without re-embedding leaves the DB claiming one model while holding another
   // model's vectors, and no automatic check can see that.
-  if (schemaStale) {
-    indexDb.exec('ALTER TABLE chunks ADD COLUMN hash TEXT');
+  //
+  // A NULL hash is repairable, not impossible: an index built before the column existed, or written
+  // since by an OLDER installed version sharing $CLAUDE_MEMORY_HOME/db. The backfill below fills it
+  // without embedding; a missing column never forces a rebuild
+  // (docs/decisions/2026-08-19-hash-column-migration.md).
+  if (index.schemaStale) {
+    index.addHashColumn();
     console.log('index predates the content-hash column; hashing existing notes in place');
   }
+  // Unknown counts as changed: an index from before the meta table records no model.
+  const storedModel = index.storedModel;
+  const modelChanged = index.counts().chunks > 0 && storedModel !== MODEL;
   if (modelChanged || flag('--rebuild')) {
     console.log(
       modelChanged
         ? `model changed ${storedModel ?? '(unrecorded)'} → ${MODEL}; rebuilding the whole index (vectors are not comparable across models)`
         : 'rebuilding the whole index',
     );
-    indexDb.exec('DELETE FROM chunks');
+    index.clear();
   }
-  indexDb
-    .prepare(
-      'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-    )
-    .run('model', MODEL);
+  index.setModel();
 
   // Incremental, in two levels; drop rows for deleted notes.
-  // MAX(mtime)/MIN(hash) can in principle come from different rows — they cannot here, since every
-  // row of a file is written in one pass with the same pair.
-  const known = new Map(
-    /** @type {IndexedFile[]} */ (
-      indexDb
-        .prepare('SELECT file, MAX(mtime) AS mtime, MIN(hash) AS hash FROM chunks GROUP BY file')
-        .all()
-    ).map((r) => /** @type {[string, IndexedFile]} */ ([r.file, r])),
-  );
+  const known = index.fileStamps();
   const live = new Set(files.map((f) => f.full));
   let dropped = 0;
   for (const f of known.keys())
     if (!live.has(f)) {
-      indexDb.prepare('DELETE FROM chunks WHERE file = ?').run(f);
+      index.deleteFile(f);
       dropped++;
     }
   // Level 1 — mtime matches: skip WITHOUT reading the file. Unchanged, and it must stay that way;
@@ -479,23 +394,9 @@ if (flag('--index')) {
   // Write the new mtime for the notes sync only touched, and the hash for the ones migrating.
   // Without the mtime write every later run re-reads and re-hashes them forever — cheap next to
   // embedding, but it turns the fast path into the slow one for the entire vault, permanently.
-  //
-  // ONE transaction, not one per note. node:sqlite autocommits every statement, and this is the
-  // path the change exists to make fast — the storm case is "the whole vault's mtimes moved", so
-  // the loop runs once per note with nothing else in the run to hide an fsync behind. Measured
-  // 2026-08-19, 1000 files x 4 chunks: 667 ms un-transactioned against 31 ms wrapped. It is also
-  // all-or-nothing rather than a half-written mtime set.
-  if (touched.length || backfill.length) {
-    const bump = indexDb.prepare('UPDATE chunks SET mtime = ?, hash = ? WHERE file = ?');
-    indexDb.exec('BEGIN');
-    try {
-      for (const f of [...touched, ...backfill]) bump.run(f.mtime, f.hash, f.full);
-      indexDb.exec('COMMIT');
-    } catch (e) {
-      indexDb.exec('ROLLBACK');
-      throw e;
-    }
-  }
+  // One transaction: the storm case is "the whole vault's mtimes moved".
+  if (touched.length || backfill.length)
+    index.stampFiles([...touched, ...backfill].map((f) => ({ ...f, file: f.full })));
 
   console.log(
     `${files.length} notes · ${stale.length} to (re)embed · ${touched.length} mtime-only (content unchanged) · ${backfill.length} hashed in place · ${dropped} removed`,
@@ -505,59 +406,42 @@ if (flag('--index')) {
     process.exit(0);
   }
 
-  const del = indexDb.prepare('DELETE FROM chunks WHERE file = ?');
-  const ins = indexDb.prepare(
-    'INSERT INTO chunks (note, layer, file, mtime, heading, text, vec, hash) VALUES (?,?,?,?,?,?,?,?)',
-  );
-  const pending = [];
-  for (const f of stale) {
-    del.run(f.full);
-    for (const c of chunkNote(f.note, f.raw))
-      pending.push({
-        ...c,
-        note: f.note,
-        layer: f.layer,
-        file: f.full,
-        mtime: f.mtime,
-        hash: f.hash,
-      });
-  }
-
+  const work = stale.map((f) => ({ f, parts: chunkNote(f.note, f.raw) }));
+  const total = work.reduce((n, w) => n + w.parts.length, 0);
   const BATCH = PROFILE.batch ?? 1; // embed() slices to the same size; keep them equal
   const t0 = Date.now();
-  for (let i = 0; i < pending.length; i += BATCH) {
-    const batch = pending.slice(i, i + BATCH);
-    const vecs = await embed(batch.map((b) => DOC_PREFIX + b.text));
-    batch.forEach((b, j) =>
-      // mtime 0 / hash NULL on the way in, and the real pair only once the file is FINISHED, a
-      // few lines down. Rows are autocommitted per batch and the SIGINT handler exits without a
-      // rollback, so a run killed part way through a file used to leave that file carrying its
-      // current mtime and hash over only the chunks that had landed — after which level 1 skipped
-      // it on every later run and the missing chunks were never searchable again, invisibly
-      // (--coverage passes on one surviving chunk). With the sentinel a half-written file fails
-      // both levels next run and is simply re-embedded (2026-08-19).
-      ins.run(b.note, b.layer, b.file, 0, b.heading, b.text, new Uint8Array(vecs[j].buffer), null),
-    );
-    try {
-      fs.utimesSync(lockDir, new Date(), new Date());
-    } catch {} // heartbeat: a slow model's build outlives the 30-min stale window
-    if ((i / BATCH) % 10 === 0)
-      console.log(`  ${Math.min(i + BATCH, pending.length)}/${pending.length} chunks`);
-  }
-  // Commit the identity of every file whose chunks all landed. One transaction: this is what makes
-  // the run's result visible as a whole rather than as a half-finished state that looks finished.
-  const seal = indexDb.prepare('UPDATE chunks SET mtime = ?, hash = ? WHERE file = ?');
-  indexDb.exec('BEGIN');
-  try {
-    for (const f of stale) seal.run(f.mtime, f.hash, f.full);
-    indexDb.exec('COMMIT');
-  } catch (e) {
-    indexDb.exec('ROLLBACK');
-    throw e;
+  let done = 0;
+  for (const { f, parts } of work) {
+    /** @type {import('./lib/index-store.mjs').WriteRow[]} */
+    const rows = [];
+    for (let i = 0; i < parts.length; i += BATCH) {
+      const batch = parts.slice(i, i + BATCH);
+      const vecs = await embed(batch.map((b) => DOC_PREFIX + b.text));
+      batch.forEach((b, j) =>
+        rows.push({
+          note: f.note,
+          layer: f.layer,
+          heading: b.heading,
+          text: b.text,
+          vec: vecs[j],
+          mtime: f.mtime,
+          hash: f.hash,
+        }),
+      );
+      try {
+        fs.utimesSync(lockDir, new Date(), new Date());
+      } catch {} // heartbeat: a slow model's build outlives the 30-min stale window
+      if ((done / BATCH) % 10 === 0)
+        console.log(`  ${Math.min(done + BATCH, total)}/${total} chunks`);
+      done += batch.length;
+    }
+    // Whole file or nothing: a run killed mid-file used to leave it stamped current over only the
+    // chunks that had landed, invisibly unsearchable after (2026-08-19). replaceFile is one transaction.
+    index.replaceFile(f.full, rows);
   }
 
   console.log(
-    `indexed ${pending.length} chunks from ${stale.length} notes in ${((Date.now() - t0) / 1000).toFixed(1)}s → ${DB_PATH}`,
+    `indexed ${total} chunks from ${stale.length} notes in ${((Date.now() - t0) / 1000).toFixed(1)}s → ${DB_PATH}`,
   );
   process.exit(0);
 }
@@ -569,18 +453,7 @@ if (flag('--clusters') || flag('--propose')) {
   // --size revives the flag deleted 2026-08-19 (no caller had ever set it) — --propose (#96) needs
   // its candidate rule to be configuration, not a literal, so the default it inherits must be one.
   const minSize = Number(val('--size') || 4);
-  const cards = /** @type {(CardRow & { mtime: number, file: string })[]} */ (
-    /** @type {DatabaseSync} */ (db)
-      .prepare('SELECT note, layer, text, vec, mtime, file FROM chunks WHERE heading = ?')
-      .all(CARD)
-  ).map((r) => ({
-    note: r.note,
-    layer: r.layer,
-    text: r.text,
-    vec: new Float32Array(r.vec.buffer, r.vec.byteOffset, DIM),
-    mtime: r.mtime,
-    file: r.file,
-  }));
+  const cards = cardVectors('clusters');
   if (!cards.length) {
     console.log('empty index — run --index first');
     process.exit(1);
@@ -656,16 +529,7 @@ if (flag('--cross-dupes')) {
   const linkMin = Number(val('--min') || PROFILE.clusterMin);
   const dupeMin = Number(val('--dupe-min') || PROFILE.dupeMin);
   const minSize = Number(val('--size') || 4); // same clustering step as --clusters/--propose
-  const cards = /** @type {CardRow[]} */ (
-    /** @type {DatabaseSync} */ (db)
-      .prepare('SELECT note, layer, text, vec FROM chunks WHERE heading = ?')
-      .all(CARD)
-  ).map((r) => ({
-    note: r.note,
-    layer: r.layer,
-    text: r.text,
-    vec: new Float32Array(r.vec.buffer, r.vec.byteOffset, DIM),
-  }));
+  const cards = cardVectors('cross-dupes');
   const working = cards.filter((c) => c.layer !== 'permanent');
   const clusters = clusterNotes(working, linkMin).filter((g) => g.length >= minSize);
   let found = 0;
@@ -696,23 +560,12 @@ if (flag('--dupes')) {
   // One vector per note: the '(card)' chunk carries title + description + the opening body, which
   // for a short Insight note is effectively the whole note. Comparing cards keeps this O(notes²)
   // (~165k pairs, well under a second) instead of O(chunks²).
-  const rawCards = /** @type {(CardRow & { file: string })[]} */ (
-    /** @type {DatabaseSync} */ (db)
-      .prepare('SELECT note, layer, file, text, vec FROM chunks WHERE heading = ?')
-      .all(CARD)
-  );
-  assertVectorWidth(rawCards, DIM, 'dupes');
-  const cards = rawCards.map((r) => ({
-    note: r.note,
-    layer: r.layer,
-    text: r.text,
-    vec: new Float32Array(r.vec.buffer, r.vec.byteOffset, DIM),
-  }));
+  const cards = cardVectors('dupes');
   if (!cards.length && !tsvDupes) {
     console.log('empty index — run --index first');
     process.exit(1);
   }
-  const fileOf = new Map(rawCards.map((r) => [r.note, r.file]));
+  const fileOf = new Map(cards.map((r) => [r.note, r.file]));
   const pairs = reportPairs(cards, min, (n) => isManual(fileOf.get(n) ?? ''));
   if (flag('--tsv')) {
     for (const p of pairs)
@@ -727,7 +580,7 @@ if (flag('--dupes')) {
     console.log(`${p.s.toFixed(3)} [${p.layer}]`);
     for (const n of [p.a, p.b])
       console.log(
-        `   ${n}\n      ${/** @type {Card} */ (byNote.get(n)).text.replace(/\s+/g, ' ').slice(0, 130)}…`,
+        `   ${n}\n      ${/** @type {{ text: string }} */ (byNote.get(n)).text.replace(/\s+/g, ' ').slice(0, 130)}…`,
       );
   }
   console.log('\nJudge each pair: merge when it adds coverage, keep when it only removes a file.');
@@ -754,17 +607,7 @@ if (flag('--dupe-eval')) {
     console.log('usage: --dupe-eval --truth <file.jsonl> [--bars 0.75,0.70]');
     process.exit(1);
   }
-  const rawCards = /** @type {CardRow[]} */ (
-    /** @type {DatabaseSync} */ (db)
-      .prepare('SELECT note, layer, text, vec FROM chunks WHERE heading = ?')
-      .all(CARD)
-  );
-  assertVectorWidth(rawCards, DIM, 'dupe-eval');
-  const cards = rawCards.map((r) => ({
-    note: r.note,
-    layer: r.layer,
-    vec: new Float32Array(r.vec.buffer, r.vec.byteOffset, DIM),
-  }));
+  const cards = cardVectors('dupe-eval');
   if (!cards.length) {
     console.log('empty index, run --index first');
     process.exit(1);
@@ -855,39 +698,16 @@ const LEX_MODE = process.env.MEMORY_FUSE_LEX ?? DEFAULT_FUSE_LEX;
  * @returns {import('./lib/memory-semantic.mjs').Bundle}
  */
 function loadIndex(slug) {
-  if (!isIndexedSlug(DB_DIR, slug)) throw new Error(`no index for ${slug} — run --index first`);
-  const dbPath = path.join(DB_DIR, `semantic-${slug}-${MODEL_KEY}.db`);
-  // Closed in the finally: `.all()` materialises every row, so nothing below needs the handle, and
-  // node:sqlite does NOT free it on GC. Measured 2026-08-17 — 200 unclosed DatabaseSync opens held
-  // 201 fds, unchanged after an explicit global.gc(). In a 30-minute server that reopens on every
-  // mtime bump, for every project, that is an fd leak ending in EMFILE. The same reason
-  // unloadEmbedder() calls dispose() rather than trusting the garbage collector.
-  const idb = new DatabaseSync(dbPath);
-  try {
-    // Same guard the CLI applies, per index: vectors from another model are noise that looks like a
-    // score, and in a multi-project server one stale index must not be answered from.
-    //
-    const stored = idb.prepare("SELECT value FROM meta WHERE key = 'model'").get()?.value;
-    const total = /** @type {{ c: number }} */ (idb.prepare('SELECT COUNT(*) c FROM chunks').get())
-      .c;
-    if (total && stored !== MODEL)
-      throw new Error(`index for ${slug} was built with ${stored}, not ${MODEL} — run --index`);
-    const rows = /** @type {ChunkRow[]} */ (
-      idb.prepare('SELECT note, layer, heading, text, vec, file, mtime FROM chunks').all()
-    );
-    if (!rows.length) throw new Error('empty index — run --index first');
-    return buildBundle(slug, dbPath, rows, {
-      dropAliases: process.env.MEMORY_NO_ALIAS_CHUNKS === '1',
-      lexMode: LEX_MODE,
-      dim: DIM,
-    });
-  } finally {
-    try {
-      idb.close();
-    } catch {
-      /* already closed, or never opened cleanly — nothing left to release */
-    }
-  }
+  const store = isIndexedSlug(slug) ? openIndex(slug) : null;
+  if (!store) throw new Error(`no index for ${slug} — run --index first`);
+  // Throws on another model's vectors: in a multi-project server one stale index must fail one
+  // request, not be answered from.
+  const rows = store.vectors({ label: 'query' });
+  if (!rows.length) throw new Error('empty index — run --index first');
+  return buildBundle(slug, store.path, rows, {
+    dropAliases: process.env.MEMORY_NO_ALIAS_CHUNKS === '1',
+    lexMode: LEX_MODE,
+  });
 }
 
 /** Each skip is logged once: `--serve` calls this on every `all` request. */
@@ -901,7 +721,7 @@ const skipped = new Set();
 function allProjects(load) {
   /** @type {import('./lib/memory-semantic.mjs').Bundle[]} */
   const parts = [];
-  for (const slug of projectSlugs(DB_DIR, VAULT)) {
+  for (const slug of projectSlugs(VAULT)) {
     try {
       parts.push(load(slug));
     } catch (e) {
@@ -914,7 +734,6 @@ function allProjects(load) {
   const merged = () =>
     buildBundle('*', DB_DIR, mergeProjectRows(parts.map((b) => [b.slug, b.rowsUsed])), {
       lexMode: LEX_MODE,
-      dim: DIM,
     });
   return { sig, merged };
 }
@@ -940,10 +759,10 @@ if (flag('--serve')) {
     return fresh;
   });
   function indexFor(/** @type {string} */ slug) {
-    if (!isIndexedSlug(DB_DIR, slug)) throw new Error(`no index for ${slug} — run --index first`);
+    if (!isIndexedSlug(slug)) throw new Error(`no index for ${slug} — run --index first`);
     let mtime = NaN; // a failed stat must RELOAD, not serve a cached index forever
     try {
-      mtime = fs.statSync(path.join(DB_DIR, `semantic-${slug}-${MODEL_KEY}.db`)).mtimeMs;
+      mtime = fs.statSync(indexPath(slug)).mtimeMs;
     } catch {
       /* gone or unreadable — let loadIndex() report it properly */
     }

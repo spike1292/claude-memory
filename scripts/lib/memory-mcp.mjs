@@ -1,9 +1,8 @@
 // Read-only stdio MCP server with one tool, memory_search: the hybrid ranking of
 // `memory-semantic.mjs --query`, answered by the shared --serve process. Why stdio beside the HTTP
 // vault-mcp, and why one tool: docs/decisions/2026-12-03-memory-mcp.md.
-import path from 'node:path';
 import readline from 'node:readline';
-import { MODEL_KEY, indexedSlugs, isIndexedSlug } from './memory-semantic.mjs';
+import { indexedSlugs, isIndexedSlug, openIndex } from './index-store.mjs';
 import { search, shownHits } from './search-daemon.mjs';
 
 export const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -39,9 +38,7 @@ export function formatHits(hits) {
 
 /**
  * @typedef {{
- *   dbDir: string,
  *   defaultSlug: () => string,
- *   readCards: (dbFile: string) => import('./search-daemon.mjs').Card[],
  *   sockPath?: string,
  *   spawn?: () => unknown,
  *   version?: string,
@@ -49,7 +46,7 @@ export function formatHits(hits) {
  */
 
 /** @param {McpOptions} o */
-export function createRpc({ dbDir, defaultSlug, readCards, sockPath, spawn, version = '0.0.0' }) {
+export function createRpc({ defaultSlug, sockPath, spawn, version = '0.0.0' }) {
   /** @param {string} text */
   const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
 
@@ -59,9 +56,9 @@ export function createRpc({ dbDir, defaultSlug, readCards, sockPath, spawn, vers
     if (typeof query !== 'string' || !query.trim()) return fail('query must be a non-empty string');
     if (!Number.isInteger(k) || k < 1 || k > 20) return fail('k must be an integer from 1 to 20');
     const slug = args.slug ?? defaultSlug();
-    if (!isIndexedSlug(dbDir, slug))
-      return fail(`no index for ${slug}. Indexed: ${indexedSlugs(dbDir).join(', ') || 'none'}`);
-    const cards = () => readCards(path.join(dbDir, `semantic-${slug}-${MODEL_KEY}.db`));
+    if (!isIndexedSlug(slug))
+      return fail(`no index for ${slug}. Indexed: ${indexedSlugs().join(', ') || 'none'}`);
+    const cards = () => openIndex(slug)?.cards() ?? [];
     const found = await search(
       { q: query, k, slug },
       { timeoutMs: 1500, cards, sock: sockPath, spawn },

@@ -3,54 +3,65 @@ import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { projectKey, stateDir } from './paths.mjs';
 import { dupeReport } from './dupe-report.mjs';
 import { activeModel } from '../../scripts/lib/model-default.mjs';
 import { MODELS } from '../../scripts/lib/models.mjs';
+import { CARD } from '../../scripts/lib/lexical.mjs';
+import { indexPath, openIndex } from '../../scripts/lib/index-store.mjs';
 
 const KEY = activeModel();
-const { id: MODEL, dim: DIM } = MODELS[KEY];
+const { dim: DIM } = MODELS[KEY];
 
 /** A unit vector along `axis`, nudged toward axis+1 by `tilt` — same axis ⇒ near-duplicate. */
 const vec = (/** @type {number} */ axis, tilt = 0) => {
   const v = new Float32Array(DIM);
   v[axis] = 1;
   v[axis + 1] = tilt;
-  return new Uint8Array(v.buffer);
+  return v;
 };
 
 /**
- * What the entry's node:sqlite reader returns, by DB path. lib/ may not import node:sqlite (CI),
- * so the tests stand in for the handle; a `fail` index throws like a busy or broken read.
- * @type {Map<string, { model: string, rows: import('./dupe-report.mjs').CardRow[], fail?: boolean }>}
- */
-const indexes = new Map();
-/** @type {import('./dupe-report.mjs').ReadIndex} */
-const read = (dbPath) => {
-  const i = indexes.get(dbPath);
-  if (!i || i.fail) throw new Error('unreadable index');
-  return { model: i.model, rows: i.rows };
-};
-const dbOf = (/** @type {string} */ cwd) =>
-  path.join(stateDir('db'), `semantic-${projectKey(cwd)}-${KEY}.db`);
-
-/**
- * A project dir, a vault folder of notes, and an index of their CARD vectors.
+ * A project dir, a vault folder of notes, and a real index of their CARD vectors built through the
+ * store. `model` rewrites the recorded model afterwards, as an index built by another one reads.
  * @param {{ note: string, layer: string, axis: number, tilt?: number, manual?: boolean }[]} notes
  * @param {{ model?: string }} [opts]
  */
-const project = (notes, { model = MODEL } = {}) => {
+const project = (notes, { model } = {}) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'dupe-proj-'));
   const notesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dupe-notes-'));
-  const rows = notes.map((n) => {
+  const slug = projectKey(cwd);
+  const w = /** @type {import('../../scripts/lib/index-store.mjs').Index} */ (
+    openIndex(slug, { model: KEY, write: true })
+  );
+  w.setModel();
+  for (const n of notes) {
     const file = path.join(notesDir, `${n.note}.md`);
     const fm = n.manual ? 'reconcile: manual\n' : '';
     fs.writeFileSync(file, `---\nname: ${n.note}\n${fm}---\n\nbody of ${n.note}\n`);
-    return { note: n.note, layer: n.layer, file, vec: vec(n.axis, n.tilt) };
-  });
-  fs.writeFileSync(dbOf(cwd), '');
-  indexes.set(dbOf(cwd), { model, rows });
+    w.replaceFile(file, [
+      {
+        note: n.note,
+        layer: n.layer,
+        heading: CARD,
+        text: n.note,
+        vec: vec(n.axis, n.tilt),
+        mtime: 1,
+        hash: null,
+      },
+    ]);
+  }
+  w.close();
+  if (model) sql(cwd, 'UPDATE meta SET value = ? WHERE key = ?', model, 'model');
   return { cwd, notesDir };
+};
+
+/** @param {string} cwd @param {string} q @param {...any} args */
+const sql = (cwd, q, ...args) => {
+  const d = new DatabaseSync(indexPath(projectKey(cwd), KEY));
+  d.prepare(q).run(...args);
+  d.close();
 };
 
 /** @param {string} dir */
@@ -84,17 +95,13 @@ test(
     ]);
     const before = snapshot(notesDir);
 
-    const text = await dupeReport(cwd, read, NOW);
+    const text = await dupeReport(cwd, NOW);
     assert.match(text, /1 same-folder duplicate pair/);
     assert.match(text, /\[Patterns\] a \/ b/);
     assert.doesNotMatch(text, / c\b| d\b/);
 
-    assert.equal(
-      await dupeReport(cwd, read, NOW),
-      '',
-      'second session, same day: already reported',
-    );
-    assert.match(await dupeReport(cwd, read, new Date('2026-10-11T09:00:00Z')), /1 same-folder/);
+    assert.equal(await dupeReport(cwd, NOW), '', 'second session, same day: already reported');
+    assert.match(await dupeReport(cwd, new Date('2026-10-11T09:00:00Z')), /1 same-folder/);
     assert.deepEqual(snapshot(notesDir), before);
   }),
 );
@@ -110,8 +117,8 @@ test(
       { note: 'x', layer: 'P', axis: 3 },
       { note: 'y', layer: 'P', axis: 3 },
     ]);
-    assert.match(await dupeReport(one.cwd, read, NOW), /\[P\] a \/ b/);
-    assert.match(await dupeReport(two.cwd, read, NOW), /\[P\] x \/ y/);
+    assert.match(await dupeReport(one.cwd, NOW), /\[P\] a \/ b/);
+    assert.match(await dupeReport(two.cwd, NOW), /\[P\] x \/ y/);
   }),
 );
 
@@ -124,7 +131,7 @@ test(
       { note: 'c', layer: 'P', axis: 5 },
       { note: 'd', layer: 'P', axis: 5 },
     ]);
-    const text = await dupeReport(cwd, read, NOW);
+    const text = await dupeReport(cwd, NOW);
     assert.match(text, /1 same-folder duplicate pair/);
     assert.match(text, /c \/ d/);
     assert.doesNotMatch(text, /a \/ b/);
@@ -138,7 +145,7 @@ test(
       { note: 'a', layer: 'P', axis: 0 },
       { note: 'b', layer: 'P', axis: 5 },
     ]);
-    assert.equal(await dupeReport(cwd, read, NOW), '');
+    assert.equal(await dupeReport(cwd, NOW), '');
     assert.equal(
       fs.readdirSync(stateDir('logs')).filter((f) => f.startsWith('.dupes-')).length,
       1,
@@ -151,7 +158,7 @@ test(
   'no index, or one built by another model, reports nothing and spends no claim',
   isolated(async () => {
     const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'dupe-proj-'));
-    assert.equal(await dupeReport(bare, read, NOW), '');
+    assert.equal(await dupeReport(bare, NOW), '');
 
     const { cwd } = project(
       [
@@ -160,7 +167,7 @@ test(
       ],
       { model: 'some/other-model' },
     );
-    assert.equal(await dupeReport(cwd, read, NOW), '');
+    assert.equal(await dupeReport(cwd, NOW), '');
     assert.deepEqual(
       fs.readdirSync(stateDir('logs')).filter((f) => f.startsWith('.dupes-')),
       [],
@@ -175,11 +182,12 @@ test(
       { note: 'a', layer: 'P', axis: 0 },
       { note: 'b', layer: 'P', axis: 0 },
     ]);
-    const idx = /** @type {{ fail?: boolean }} */ (indexes.get(dbOf(cwd)));
-    idx.fail = true;
-    assert.equal(await dupeReport(cwd, read, NOW), '');
-    idx.fail = false;
-    assert.match(await dupeReport(cwd, read, NOW), /1 same-folder duplicate pair/);
+    const file = indexPath(projectKey(cwd), KEY);
+    const good = fs.readFileSync(file);
+    fs.writeFileSync(file, 'not a database');
+    assert.equal(await dupeReport(cwd, NOW), '');
+    fs.writeFileSync(file, good);
+    assert.match(await dupeReport(cwd, NOW), /1 same-folder duplicate pair/);
   }),
 );
 
@@ -190,7 +198,12 @@ test(
       { note: 'a', layer: 'P', axis: 0 },
       { note: 'b', layer: 'P', axis: 0 },
     ]);
-    indexes.get(dbOf(cwd))?.rows.push({ note: 'c', layer: 'P', file: '', vec: new Uint8Array(4) });
-    assert.equal(await dupeReport(cwd, read, NOW), '');
+    // Wider, not narrower: a too-short blob fails to decode anyway; a too-long one decodes "fine".
+    sql(
+      cwd,
+      'INSERT INTO chunks (note, layer, file, heading, text, vec, mtime) VALUES (?,?,?,?,?,?,?)',
+      ...['c', 'P', '', CARD, 'c', new Uint8Array(DIM * 4 + 4), 1],
+    );
+    assert.equal(await dupeReport(cwd, NOW), '');
   }),
 );

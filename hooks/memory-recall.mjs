@@ -7,8 +7,8 @@
 // OBSERVABLE every decision — inject or abstain, with the reason — appends one JSONL line, so the
 //            abstention rate is measurable later instead of assumed.
 // FAIL-OPEN  any error inside the try exits 0 silently. Recall must never break a prompt. The
-//            static imports below are the exception and cannot be made to fail open: a missing
-//            `node:sqlite` (Node < 22.5, or Bun) or a typo'd module path exits 1 with a stack
+//            static imports below are the exception and cannot be made to fail open: a typo'd
+//            module path exits 1 with a stack
 //            trace, which hooks.json's trailing `|| exit 0` masks into transcript noise rather
 //            than a blocked prompt. Adding an import here adds one more of those.
 //
@@ -21,10 +21,10 @@
 // exists to amortise. If the socket is missing or slow the hook spawns it for next time and answers
 // this prompt from keyword search, so a prompt never waits on infrastructure.
 //
-// This file owns argv/stdin/stdout and `node:sqlite`, and nothing else; the daemon client is
-// scripts/lib/search-daemon.mjs. The gates, the
-// ranking, the formatting and the log-record shapes live in hooks/lib/memory-recall.mjs with their
-// tests — `node:sqlite` stays HERE precisely so that module can be imported by a test without one.
+// This file owns argv/stdin/stdout, and nothing else; the daemon client is
+// scripts/lib/search-daemon.mjs and the index file is scripts/lib/index-store.mjs, both imported
+// inside the try. The gates, the ranking, the formatting and the log-record shapes live in
+// hooks/lib/memory-recall.mjs with their tests.
 //
 // That twin's own import graph must not reach scripts/lib/memory-semantic.mjs — the guard and the
 // why are at hooks/lib/memory-recall.mjs:1, with docs/architecture.md B1 (~line 432) behind it.
@@ -32,7 +32,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import {
   CHILD_RUN,
   appendJsonl,
@@ -41,15 +40,8 @@ import {
   logHook,
   setHarness,
 } from './lib/hook-io.mjs';
+import { crossProjectRecall, fileQuery, projectKey, recallEnabled } from './lib/paths.mjs';
 import {
-  crossProjectRecall,
-  fileQuery,
-  projectKey,
-  stateDir,
-  recallEnabled,
-} from './lib/paths.mjs';
-import {
-  CARD,
   MAX_NOTES,
   MIN_PROMPT,
   keywordArm,
@@ -129,15 +121,14 @@ try {
   }
 
   const slug = projectKey(cwd);
-  // Indexes are per-model, so the DB name depends on the active model. Recall reads chunk TEXT and
-  // never the vectors, but the path must still resolve — and a missing DB exits 0 silently, so a
-  // drifted default here would turn recall off with no error. Hence the shared constant.
-  const { activeModel } = await import(
+  // Indexes are per-model; the store resolves the path from the active model, and a missing DB
+  // exits 0 silently, so a drifted default here would turn recall off with no error.
+  /** @type {typeof import('../scripts/lib/index-store.mjs')} */
+  const store = await import(
     // @ts-expect-error Node accepts a URL specifier for a dynamic import; TypeScript wants a string.
-    new URL('../scripts/lib/model-default.mjs', import.meta.url)
+    new URL('../scripts/lib/index-store.mjs', import.meta.url)
   );
-  const model = activeModel();
-  const dbPath = path.join(stateDir('db'), `semantic-${slug}-${model}.db`);
+  const dbPath = store.indexPath(slug);
 
   const daemon = await import('../scripts/lib/search-daemon.mjs');
   // The appender is shared with every other hook (hooks/lib/hook-io.mjs) and stamps `t` and `slug`;
@@ -175,17 +166,8 @@ try {
   if (!all && !fs.existsSync(dbPath)) noIndex();
 
   // MRR 0.158 keyword-only vs 0.547 via the resident daemon — why this hook asks it first. The
-  // keyword fallback stays on this project's own index, opened only once the daemon has failed to
-  // answer and never closed: process exit collects it.
-  const cards = () => {
-    if (!fs.existsSync(dbPath)) noIndex();
-    const db = new DatabaseSync(dbPath);
-    return /** @type {import('./lib/memory-recall.mjs').Card[]} */ (
-      /** @type {unknown} */ (
-        db.prepare('SELECT note, layer, text FROM chunks WHERE heading = ?').all(CARD)
-      )
-    );
-  };
+  // keyword fallback stays on this project's own index, read only once the daemon has failed.
+  const cards = () => store.openIndex(slug)?.cards() ?? noIndex();
   const found = await daemon.search(
     { q: prompt, k: MAX_NOTES, slug, all },
     { timeoutMs: 700, cards },

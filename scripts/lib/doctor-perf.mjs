@@ -16,10 +16,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { probe, socketPath } from './search-daemon.mjs';
+import { parseIndexName } from './index-store.mjs';
 
 /** @typedef {{ pid: number, rss: number, elapsed: string }} ServerRow */
 /** @typedef {{ bytes: number, files: number, missing: boolean }} DirUsage */
-/** @typedef {{ slug: string, model: string }} IndexName */
 /**
  * @typedef {{
  *   slug: string,
@@ -152,34 +152,10 @@ export function dirUsage(dir) {
 }
 
 /**
- * `semantic-<slug>-<model>.db` -> its two parts.
- *
- * Both halves contain dashes (`bge-small-en`, `github.com-spike1292-claude-memory`), so the split
- * cannot be positional — it is driven by the KNOWN model keys, longest first, since `bge-m3` and
- * `bge-small-en` share a prefix. The keys come from MODELS in models.mjs; a second list here would
- * drift and silently mislabel every row.
- *
- * @param {string} file
- * @param {readonly string[]} modelKeys
- * @returns {IndexName | null}
- */
-export function parseIndexName(file, modelKeys) {
-  if (!file.startsWith('semantic-')) return null;
-  for (const model of [...modelKeys].sort((a, b) => b.length - a.length)) {
-    const tail = `-${model}.db`;
-    if (!file.endsWith(tail)) continue;
-    const slug = file.slice('semantic-'.length, -tail.length);
-    if (slug) return { slug, model };
-  }
-  return null;
-}
-
-/**
  * One row per index on this machine: size, chunks, notes, and when it was last written.
  *
- * `counts(file)` is injected: `node:sqlite` belongs to the entry point, which owns the handle, so
- * this module takes the numbers as values and stays testable without a database. Enforced by CI.
- * A db it cannot read comes back null and is REPORTED as unreadable rather than skipped — that is
+ * `counts(file)` is injected so a test can drive it without building indexes. A db it cannot read
+ * comes back null and is REPORTED as unreadable rather than skipped — that is
  * precisely the state that makes recall go quiet.
  *
  * @param {string} dbDir

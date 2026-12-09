@@ -43,7 +43,7 @@ test('CLI dry run leaves cold state and an older index untouched', (t) => {
   const file = path.join(dir, 'semantic-repo-bge-m3.db');
   const db = new DatabaseSync(file);
   db.exec(
-    'CREATE TABLE chunks (file TEXT, heading TEXT, note TEXT, layer TEXT, text TEXT, vec BLOB)',
+    'CREATE TABLE chunks (file TEXT, heading TEXT, note TEXT, layer TEXT, text TEXT, vec BLOB, mtime INTEGER)',
   );
   db.close();
   const before = fs.readFileSync(file);

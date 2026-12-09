@@ -2,23 +2,7 @@
 // Read-only MCP server over the vault. Usage:
 //   node scripts/vault-mcp.mjs --port <n> [--host <addr>] [--token-file <path>]
 // The token comes from --token-file, else $CREDENTIALS_DIRECTORY/vault-mcp-token, never from env.
-import { DatabaseSync } from 'node:sqlite';
-import { CARD } from './lib/lexical.mjs';
 import { readToken, startServer } from './lib/vault-mcp.mjs';
-
-/** @param {string} dbFile */
-function readCards(dbFile) {
-  const db = new DatabaseSync(dbFile, { readOnly: true });
-  try {
-    return /** @type {import('./lib/search-daemon.mjs').Card[]} */ (
-      /** @type {unknown} */ (
-        db.prepare('SELECT note, layer, text FROM chunks WHERE heading = ?').all(CARD)
-      )
-    );
-  } finally {
-    db.close();
-  }
-}
 
 const argv = process.argv.slice(2);
 const val = (/** @type {string} */ n) => {
@@ -42,7 +26,7 @@ try {
   process.exit(1);
 }
 const host = val('--host') ?? '127.0.0.1';
-const server = startServer({ host, port, token, readCards });
+const server = startServer({ host, port, token });
 server.on('listening', () => console.error(`vault-mcp listening on ${host}:${port}`));
 server.on('error', (e) => {
   console.error(`vault-mcp: ${e.message}`);

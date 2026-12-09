@@ -388,23 +388,21 @@ echo
 echo "index"
 # activeModel(), via vault-env.sh — never a default of our own. "?" only when node could not be asked.
 model="${MEMORY_ENV_MODEL:-?}"
-db="$STATE/db/semantic-$slug-$model.db"
 echo "  project: $slug  model: $model"
-if [ -f "$db" ]; then
-  if command -v node >/dev/null 2>&1; then
-    n=$(node -e '
-      const {DatabaseSync}=require("node:sqlite");
-      try{const d=new DatabaseSync(process.argv[1],{readOnly:true});
-        console.log(d.prepare("select count(*) c from chunks").get().c);}catch(e){console.log("err")}' "$db" 2>/dev/null)
-    case "$n" in
-      err|"") warn "index unreadable: $(basename "$db")" "run /memory:prune to rebuild, or delete it and let the SessionStart hook re-index." ;;
-      0)      warn "index is empty" "nothing to recall. Check Memory/$slug exists in the vault, then start a new session." ;;
-      *)      ok "index has $n chunks" ;;
-    esac
-  fi
-else
-  warn "no index for this project" "recall abstains silently. It builds on the next SessionStart if $VAULT/Memory/$slug exists."
-fi
+# Asked of the index store, which owns the filename and the table; prints none | err | <chunks>.
+n=nonode
+command -v node >/dev/null 2>&1 && n=$(node --disable-warning=ExperimentalWarning -e '
+  import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) => {
+    try { const i = m.openIndex(process.argv[2], { model: process.argv[3] });
+      console.log(i ? i.counts().chunks : "none"); } catch { console.log("err") }
+  }, () => console.log("err"))' "$ROOT/scripts/lib/index-store.mjs" "$slug" "$model" 2>/dev/null)
+case "$n" in
+  nonode) warn "cannot read the index without node" "see the runtime section above." ;;
+  none)   warn "no index for this project" "recall abstains silently. It builds on the next SessionStart if $VAULT/Memory/$slug exists." ;;
+  err|"") warn "index unreadable for $slug ($model)" "run /memory:prune to rebuild, or delete it and let the SessionStart hook re-index." ;;
+  0)      warn "index is empty" "nothing to recall. Check Memory/$slug exists in the vault, then start a new session." ;;
+  *)      ok "index has $n chunks" ;;
+esac
 # One server per MODEL, serving every project — not per slug+model, which held one ~1.3GB model
 # per indexed repo. The path is socketPath()'s, so it cannot drift from the clients'.
 sock=$(node -e 'import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) => console.log(m.socketPath(process.argv[2], process.argv[3])))' \

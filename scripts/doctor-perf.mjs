@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// CLI entry for the /memory:doctor --perf, --stats and --hooks reports. Owns argv, the database
-// handles and stdout; the logic is in scripts/lib/doctor-perf.mjs, scripts/lib/recall-stats.mjs and
+// CLI entry for the /memory:doctor --perf, --stats and --hooks reports. Owns argv and stdout; the logic is in scripts/lib/doctor-perf.mjs, scripts/lib/recall-stats.mjs and
 // scripts/lib/hook-stats.mjs.
 //
 // `--stats` is the read side of the recall log: what recall decided, how often it abstained and
@@ -14,23 +13,15 @@ import { MODELS } from './lib/models.mjs';
 import { report } from './lib/doctor-perf.mjs';
 import { report as recallReport } from './lib/recall-stats.mjs';
 import { report as hookReport } from './lib/hook-stats.mjs';
-import { DatabaseSync } from 'node:sqlite';
+import { openIndex, parseIndexName } from './lib/index-store.mjs';
 import path from 'node:path';
 
-// The entry owns the database handle; lib/ takes the numbers as values. Read-only, and null on
-// anything unreadable so the report can say so rather than drop the row.
+// Read-only, and null on anything unreadable so the report can say so rather than drop the row.
 /** @type {import('./lib/doctor-perf.mjs').CountsReader} */
 const counts = (file) => {
   try {
-    const db = new DatabaseSync(file, { readOnly: true });
-    const r = {
-      chunks: /** @type {{ c: number }} */ (db.prepare('select count(*) c from chunks').get()).c,
-      notes: /** @type {{ c: number }} */ (
-        db.prepare('select count(distinct file) c from chunks').get()
-      ).c,
-    };
-    db.close();
-    return r;
+    const name = parseIndexName(path.basename(file), Object.keys(MODELS));
+    return name ? (openIndex(name.slug, { model: name.model })?.counts() ?? null) : null;
   } catch {
     return null;
   }
@@ -38,15 +29,10 @@ const counts = (file) => {
 
 // The note set of THIS project's index, for the never-injected list. A missing or unreadable db is
 // null — that one line then reports "not measured" and the rest of the report stands.
-/** @param {string} file @returns {string[] | null} */
-const indexNotes = (file) => {
+/** @param {string} slug @returns {string[] | null} */
+const indexNotes = (slug) => {
   try {
-    const db = new DatabaseSync(file, { readOnly: true });
-    const rows = /** @type {{ note: string }[]} */ (
-      /** @type {unknown} */ (db.prepare('select distinct note from chunks').all())
-    );
-    db.close();
-    return rows.map((r) => r.note);
+    return openIndex(slug, { model })?.notes() ?? null;
   } catch {
     return null;
   }
@@ -100,7 +86,7 @@ if (statsArg)
     recallReport({
       logDir: path.join(state, 'logs'),
       days: windowOf(statsArg),
-      indexNotes: slug ? indexNotes(path.join(state, 'db', `semantic-${slug}-${model}.db`)) : null,
+      indexNotes: slug ? indexNotes(slug) : null,
       // The logs are machine-wide and the index is not, so the report is scoped to THIS project —
       // otherwise one project's never-injected notes would be measured against every project's
       // retrievals. doctor.sh runs this from $PWD for exactly that reason.
