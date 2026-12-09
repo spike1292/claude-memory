@@ -97,7 +97,7 @@ Exercising the real pipeline:
 node scripts/memory-semantic.mjs --index [dir]        # idempotent; --rebuild forces re-embed
 node scripts/memory-semantic.mjs --query "..." [-k 5]
 node scripts/memory-semantic.mjs --coverage | --dupes | --clusters | --check-embedding
-DISTILL_DRYRUN=1 node hooks/distill-session.mjs <transcript> <cwd>    # no LLM call
+node hooks/distill-session.mjs --dry-run <transcript> <cwd>    # no LLM call, no index
 ```
 
 Never point a test at the real vault. Generate a deterministic synthetic one and pass

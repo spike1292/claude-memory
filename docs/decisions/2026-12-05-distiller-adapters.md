@@ -1,6 +1,6 @@
 # The distiller takes its LLM and its index as adapters
 
-**Date:** 2026-12-05 · **Status:** accepted, not built · Closes architecture.md H9 when built
+**Date:** 2026-12-05 · **Status:** shipped 2026-12-09 (#259) · Closed architecture.md H9
 
 ## Decision
 
@@ -19,7 +19,7 @@ a `TypeError`, not a billed `claude -p` call or a 600 s indexer spawn.
   exists; a fake that models it tests that arm, and split ports would let a fake hide it.
 - Adapters: `cliLlm()` / `scriptedLlm()` (`--dry-run` is the same canned factory);
   `daemonIndex()` over the search daemon / `fakeIndex()` / `silentIndex()`.
-- `DISTILL_DRYRUN` and `DISTILL_VAULT` are deleted. `requireVault()` stays inside `distill()` as
+- The dry-run and vault env-var seams are deleted. `requireVault()` stays inside `distill()` as
   the default for `vault`, so the write-path guard cannot be lost by a second caller.
 
 Found by four independent interface designs (minimal, flexible, common-caller, ports); all four
