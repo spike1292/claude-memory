@@ -329,17 +329,17 @@ SessionEnd AND Stop  ──▶ hooks/distill-session.mjs   ONE FILE, TWO MODES
                             │    else: recordRun() (time + lines markers)
                             │          + detach() the worker below
                             │
-                            └─ argv ────▶ WORKER: distill(transcript, cwd)
+                            └─ argv ────▶ WORKER: distill(transcript, cwd, { llm, index })
                                    │
                                    ├─ projectKey(cwd), fall back to legacy_key if the
                                    │  vault has not been migrated yet
                                    ├─ transcriptToText(); < 200 chars -> stop
-                                   ├─ runExtractor():  claude -p --model haiku
-                                   │     150 s timeout, 16 MB buffer,
+                                   ├─ runExtractor(): llm.complete — cliLlm() runs
+                                   │     claude -p --model haiku, 150 s timeout, 16 MB buffer,
                                    │     env CLAUDE_DISTILL_CHILD=1  ◀── the ONLY thing
                                    │     stopping the child's own Stop hook recursing
-                                   │     (DISTILL_DRYRUN=1 returns canned data — H9)
-                                   ├─ writeNotes(): per note, the daemon's dupe request
+                                   │     (--dry-run passes cannedLlm() + silentIndex())
+                                   ├─ writeNotes(): per note, index.dupe — daemonIndex()
                                    │     (cosine over cards >= dupeMin), then this run's
                                    │     notes; slug Jaccard only if the daemon is silent.
                                    │     A hit merges instead of writing a new file.
@@ -348,7 +348,7 @@ SessionEnd AND Stop  ──▶ hooks/distill-session.mjs   ONE FILE, TWO MODES
                                    │     pairs; a proved reversal marks the old claim
                                    │     (superseded <date> by [[note#Update <date>]]) and
                                    │     appends the new one to the same note (#156, #221)
-                                   └─ refreshOwnIndex(): memory-semantic.mjs --index
+                                   └─ index.refresh(): memory-semantic.mjs --index
                                         (600 s) — the dupe check reads that one
 
   Note the timeout arithmetic: a 15 s hook wrapping work budgeted to 600 s. Correct only
@@ -639,8 +639,11 @@ reached from the same statically-imported path.
 daemon it means an edit to `config.json` is invisible until the process idles out, with nothing
 surfacing that.
 
-**H9 — the LLM seam is an env var, not an injection.** `DISTILL_DRYRUN=1` branches around
-`runExtractor()` and returns canned data. The extractor is not replaceable; it is branched past.
+**H9 — the LLM seam is an env var, not an injection. — CLOSED 2026-12-09 (#259).** `distill()`
+takes its LLM and its index as required adapters (`hooks/lib/distill-adapters.mjs`), so the
+dedup-arm order (R3) is tested in-process against `fakeIndex()` + `scriptedLlm()`.
+`DISTILL_DRYRUN` and `DISTILL_VAULT` are gone; the entry's `--dry-run` passes the canned
+adapter. [Decision record](decisions/2026-12-05-distiller-adapters.md).
 
 **H10 — mean pooling on a CLS-documented model.** `bge-small-en` is configured `pool: 'mean'`
 *against its own model card*, because on the 28-case EN set cls scores @1 21.4% versus mean's 32.1%.

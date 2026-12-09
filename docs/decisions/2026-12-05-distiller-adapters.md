@@ -1,6 +1,6 @@
 # The distiller takes its LLM and its index as adapters
 
-**Date:** 2026-12-05 · **Status:** accepted, not built · Closes architecture.md H9 when built
+**Date:** 2026-12-05 · **Status:** shipped 2026-12-09 (#259) · Closed architecture.md H9
 
 ## Decision
 

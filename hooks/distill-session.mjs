@@ -3,12 +3,15 @@
 //
 //   no argv  -> GATE. Reads the hook payload on stdin, decides, and detaches the worker below.
 //   argv     -> WORKER. Distils one transcript into Obsidian Insight notes.
+//               `--dry-run` first: canned insights, no LLM call, no index.
 //
 // The gate re-invokes this same path, so the argv form is a contract — keep it.
 import { readStdin, payload, hookCwd, logHook } from './lib/hook-io.mjs';
 import { distill, gate, gateOutcome, reconcileFields } from './lib/distill-session.mjs';
+import { cannedLlm, cliLlm, daemonIndex, silentIndex } from './lib/distill-adapters.mjs';
 
-const argv = process.argv.slice(2);
+const dryRun = process.argv[2] === '--dry-run';
+const argv = process.argv.slice(dryRun ? 3 : 2);
 
 if (argv.length >= 2) {
   // WORKER. It logs its own line rather than being wrapped by a supervisor process: the gate's
@@ -37,7 +40,12 @@ if (argv.length >= 2) {
     }),
   );
   try {
-    r = await distill(argv[0], argv[1], argv[2]);
+    r = await distill(argv[0], argv[1], {
+      key: argv[2],
+      llm: dryRun ? cannedLlm() : cliLlm(),
+      index: dryRun ? silentIndex() : daemonIndex(),
+      session: process.env.MEMORY_HOOK_SESSION,
+    });
   } catch (e) {
     // Caught only to RECORD it, then rethrown: the exit code and the stack in distill.log are
     // unchanged. Without this an `error` row printed no reason at all, in the same report round
@@ -57,9 +65,9 @@ if (argv.length >= 2) {
         (r.declined ? `, declined ${r.declined} (reconcile: manual)` : '') +
         `, for ${r.slug}`,
     );
-} else if (argv.length === 1) {
+} else if (argv.length === 1 || dryRun) {
   console.error(
-    'usage: distill-session.mjs <transcript> <cwd> [project-key]   (or no args to gate on stdin)',
+    'usage: distill-session.mjs [--dry-run] <transcript> <cwd> [project-key]   (or no args to gate on stdin)',
   );
   process.exit(1);
 } else {

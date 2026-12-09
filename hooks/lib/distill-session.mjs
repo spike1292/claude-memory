@@ -8,32 +8,27 @@
 //
 // Tests:       node --test hooks/lib/distill-session.test.mjs
 // Dry run (no LLM call, canned insights):
-//   DISTILL_DRYRUN=1 node hooks/distill-session.mjs <transcript> <cwd> [project-key]
+//   node hooks/distill-session.mjs --dry-run <transcript> <cwd> [project-key]
 //
 // Ported from distill-session.py on 2026-08-16: macOS ships Python 3.9, which could not parse
 // this file's `str | None` annotations, so distillation was silently dead on a stock Mac. Why
 // Python was removed entirely: CLAUDE.md "no Python", docs/decisions/2026-08-17-bun.md. Imports
 // paths.mjs for project-key resolution rather than re-deriving it.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import crypto from 'node:crypto';
 import * as paths from './paths.mjs';
 // Imports nothing but node:fs and node:path, so it is safe above the entry guard — unlike
 // scripts/lib/memory-semantic.mjs, which process.exit()s at module scope on an unknown model
 // and is therefore reached only through an await import() inside a function.
 import { isManual } from '../../scripts/lib/memory-mark.mjs';
 import { REDACTED, redactDeep, redactSecrets } from './redact-secrets.mjs';
-import { dupe } from '../../scripts/lib/search-daemon.mjs';
 import {
   COST_EVENT,
   appendJsonl,
   countLines,
   detach,
   logHook,
-  findClaude,
-  headlessArgv,
   markerPath,
   nowSeconds,
   readMarker,
@@ -42,18 +37,9 @@ import {
   writeMarker,
   CHILD_RUN,
   isChildRun,
-  harness,
   copilotHome,
-  findCopilot,
-  findCodex,
 } from './hook-io.mjs';
 
-// DISTILL_VAULT stays supported for dry runs against a throwaway vault; otherwise this is
-// paths.requireVault() — env or config.json, never the built-in default. Resolved lazily, inside
-// distill(), so importing this module (tests, the gate) never resolves a vault at all — only the
-// write path does, and only when it is about to write.
-/** @type {string} */
-let VAULT;
 const MAX_CHARS = 50_000; // tail of the conversation fed to the extractor
 
 const EXTRACT_PROMPT = `You are distilling a coding session into durable lessons. From the transcript below, extract only genuinely reusable insights — skip anything trivial or one-off. Return STRICT JSON (no prose, no code fences) with this shape:
@@ -604,9 +590,6 @@ export function todayStr(d = new Date()) {
 
 // ---------------------------------------------------------------- environment
 
-// findClaude lives in hook-io.mjs: graph-staleness-check probes the same locations, and while one
-// list was here and the other was in bash they drifted without anything noticing.
-
 /** project_key via paths.mjs, the one resolver. Falls back to the cwd-slug when git is
  *  unavailable — a hook must get an answer, never an exception.
  *
@@ -622,339 +605,93 @@ export function projectKey(cwd) {
 }
 
 /**
- * One `distill-<date>.jsonl` line per headless call: the only record of what the model saw and
- * answered, since `distill.log` keeps counts and a rerun answers differently.
+ * @typedef {import('./distill-adapters.mjs').Llm} Llm
+ * @typedef {import('./distill-adapters.mjs').Index} Index
+ * @typedef {import('./distill-adapters.mjs').Attempt} Attempt
+ * @typedef {{ cwd: string, slug: string, session: string | undefined }} CallLog
+ */
+
+/**
+ * One `distill-<date>.jsonl` line per attempt — the only record of what the model saw and answered,
+ * since `distill.log` keeps counts and a rerun answers differently — and a cost line when the
+ * attempt carried usage. A failed attempt is recorded too: the money was spent either way, but
+ * `ran` beside a cost would fold a failure into the average of the runs that produced something.
+ * No usage, no cost line: a cost field is never a zero standing in for "not measured".
  *
  * @param {'extract' | 'judge'} call
- * @param {string | undefined} cwd
- * @param {string | undefined} slug
- * @param {string | undefined} session
+ * @param {CallLog} log `slug` is the resolved key; `cwd` may be gone, so the log must not re-derive it
  * @param {string} prompt the exact stdin
- * @param {string} out raw stdout
+ * @param {Attempt} a
  */
-function recordCall(call, cwd, slug, session, prompt, out) {
-  const envelope = parseEnvelope(out);
-  appendJsonl('distill', cwd, {
-    ...(slug && { slug }),
-    session,
+function recordCall(call, log, prompt, a) {
+  const slug = log.slug && { slug: log.slug };
+  appendJsonl('distill', log.cwd, {
+    ...slug,
+    session: log.session,
     call,
     prompt,
-    output: envelope ? envelope.text : out,
-    ...envelope?.usage,
+    output: a.text,
+    ...a.usage,
   });
-}
-
-/**
- * Run the headless extractor, and record what it cost.
- *
- * `--output-format json` is asked for so the usage figures exist at all; the model's own answer is
- * then the envelope's `result` string, which the same brace extractor reads as before. An envelope
- * that does not parse falls back to reading raw stdout — the insights are the point, the cost line
- * is not, and a CLI that stops wrapping its output must not cost a night's distillation.
- *
- * The usage is logged as its OWN line (`event: 'extract'`) rather than being folded into the worker
- * line the entry writes on exit. The two measure two different things: the worker line is the whole
- * background run — extraction, note writing and the re-index after it — while this one is the single
- * API call inside it, which is the only part that costs money. A run that never reaches the call —
- * no CLI, a throw, a dry run — writes no line at all, so a cost field is never a zero standing in
- * for "not measured".
- *
- * @param {string} convo
- * @param {string} [cwd]
- * @param {string} [slug] the resolved key; `cwd` may be gone, so the log must not re-derive it
- * @param {string} [session] defaults to MEMORY_HOOK_SESSION, which the gate exports, so this line
- *   and the worker line around it read as one background run
- * @returns {Insights}
- */
-function runExtractor(convo, cwd, slug, session = process.env.MEMORY_HOOK_SESSION) {
-  if (process.env.DISTILL_DRYRUN) {
-    return {
-      patterns: [{ title: 'Dry run pattern', description: 'canned' }],
-      mistakes: [{ title: 'Dry run mistake', error: 'e', fix: 'f' }],
-      decisions: [{ title: 'Dry run decision', decision: 'd', why: 'w' }],
-    };
-  }
-  const cli = headlessCli();
-  if (!cli) {
-    console.error(`distill: ${harness()} CLI not found`);
-    return {};
-  }
-  try {
-    return extractWith(cli, convo, cwd, slug, session);
-  } finally {
-    cli.done();
-  }
-}
-
-/**
- * @param {HeadlessCli} cli
- * @param {string} convo
- * @param {string | undefined} cwd
- * @param {string | undefined} slug
- * @param {string | undefined} session
- * @returns {Insights}
- */
-function extractWith(cli, convo, cwd, slug, session) {
-  /**
-   * Read one attempt's stdout: log what it cost, and hand back the insights in it.
-   *
-   * Called for a FAILED attempt too, and deliberately. A `--output-format json` run that hits an
-   * execution error still prints its whole envelope, usage and dollars included, and then exits
-   * non-zero — `execFileSync` throws with that envelope sitting on `e.stdout`. Discarding it meant
-   * the report under-reported the bill by exactly the runs that failed, which are the ones anyone
-   * would most want to find.
-   *
-   * @param {string} out
-   * @param {boolean} failed
-   * @returns {Insights}
-   */
-  const readAttempt = (out, failed) => {
-    recordCall('extract', cwd, slug, session, input, out);
-    const envelope = parseEnvelope(out);
-    if (envelope?.usage)
-      logHook({
-        hook: 'distill-session',
-        event: COST_EVENT.extract,
-        cwd,
-        session,
-        // The money was spent either way, so the line is written either way — but an envelope that
-        // says `is_error`, or an attempt that threw, is not a run that produced insights, and
-        // `ran` beside a cost would fold it into the average of the ones that did.
-        outcome: failed || envelope.isError ? 'error' : 'ran',
-        extra: { ...envelope.usage, ...(slug && { slug }) },
-      });
-    return extractJson(envelope ? envelope.text : out);
-  };
-
-  const input = EXTRACT_PROMPT + fence('transcript', convo);
-  try {
-    return readAttempt(
-      execFileSync(cli.bin, cli.argv('--output-format', 'json'), {
-        input,
-        encoding: 'utf8',
-        timeout: 150_000,
-        maxBuffer: 16 * 1024 * 1024,
-        // Never the target project's cwd: it can vanish out from under a detached worker
-        // (a worktree torn down mid-run by an external tool) and the CLI refuses to even
-        // start in a missing directory. The extractor only reads stdin, so any real
-        // directory does.
-        cwd: os.tmpdir(),
-        env: { ...process.env, CLAUDE_DISTILL_CHILD: '1' }, // guard against recursive Stop hook
-      }),
-      false,
-    );
-  } catch (e) {
-    const err =
-      /** @type {NodeJS.ErrnoException & { stdout?: string, stderr?: string, signal?: string }} */ (
-        e
-      );
-    console.error(`distill: extractor failed: ${err.message}`);
-
-    // Whatever it managed to print, first: an envelope on a non-zero exit carries both the cost and
-    // the answer, and even plain text may hold the JSON.
-    const out = String(err.stdout ?? '');
-    const envelope = parseEnvelope(out);
-    const salvaged = readAttempt(out, true);
-    if (Object.keys(salvaged).length) return salvaged;
-
-    // Retry gate: refires WITHOUT --output-format only when the first attempt produced neither a
-    // parsed envelope nor `total_cost_usd` anywhere in stdout/stderr — either one proves the CLI
-    // understood the flag, so retrying it would silently double-bill an already-billed call.
-    // Rationale + stub reproductions: docs/architecture.md "Known hacks".
-    const billed =
-      envelope || /total_cost_usd/.test(out) || /total_cost_usd/.test(String(err.stderr ?? ''));
-    // Codex takes no --output-format, so a retry would be the same billed call again.
-    if (billed || harness() === 'codex') return {};
-    if (err.code === 'ETIMEDOUT' || err.signal) return {};
-    try {
-      console.error('distill: retrying without --output-format (no cost figure for this run)');
-      const out = execFileSync(cli.bin, cli.argv(), {
-        input,
-        encoding: 'utf8',
-        timeout: 150_000,
-        maxBuffer: 16 * 1024 * 1024,
-        cwd: os.tmpdir(),
-        env: { ...process.env, CLAUDE_DISTILL_CHILD: '1' },
-      });
-      recordCall('extract', cwd, slug, session, input, out);
-      return extractJson(out);
-    } catch (e2) {
-      console.error(`distill: retry failed: ${/** @type {NodeJS.ErrnoException} */ (e2).message}`);
-      return {};
-    }
-  }
-}
-
-// ponytail: one fixed model; a config key when an account's Copilot catalog lacks it.
-export const COPILOT_MODEL = 'claude-haiku-5.5';
-
-/** @typedef {{ bin: string, argv: (...rest: string[]) => string[], done: () => void }} HeadlessCli */
-
-/**
- * `codex exec` on the user's own model, reading the prompt from stdin. `--ephemeral` writes no
- * rollout, `--disable hooks` keeps every hook out of the child, and it has no `--output-format`:
- * stdout is the answer alone and there is no cost figure.
- */
-export const CODEX_ARGV = [
-  'exec',
-  '--ephemeral',
-  '--disable',
-  'hooks',
-  '--skip-git-repo-check',
-  '--sandbox',
-  'read-only',
-  '--color',
-  'never',
-  '-c',
-  'model_reasoning_effort=low',
-  '-',
-];
-
-/**
- * The headless CLI of the harness the session ran in. Copilot has no `--no-session-persistence`, so
- * every call gets a fresh session id (reusing one would resume it) and done() deletes them (#201).
- * `--sync-session=off` keeps the transcript out of the account's history.
- *
- * @returns {HeadlessCli | null}
- */
-export function headlessCli() {
-  if (harness() === 'copilot') {
-    const bin = findCopilot();
-    if (!bin) return null;
-    /** @type {string[]} */
-    const ids = [];
-    return {
-      bin,
-      argv: (...rest) => {
-        const id = crypto.randomUUID();
-        ids.push(id);
-        return [
-          '-s',
-          '--no-color',
-          '--model',
-          COPILOT_MODEL,
-          '--session-id',
-          id,
-          '--sync-session=off',
-          // An unknown name leaves the model no tools; an empty list leaves it all of them.
-          '--available-tools=none',
-          '--disable-builtin-mcps',
-          ...rest,
-        ];
-      },
-      done: () => {
-        for (const id of ids)
-          fs.rmSync(path.join(copilotHome(), 'session-state', id), {
-            recursive: true,
-            force: true,
-          });
-      },
-    };
-  }
-  if (harness() === 'codex') {
-    const bin = findCodex();
-    if (!bin) return null;
-    return { bin, argv: () => CODEX_ARGV, done: () => {} };
-  }
-  const bin = findClaude();
-  if (!bin) return null;
-  return { bin, argv: (...rest) => headlessArgv('--model', 'haiku', ...rest), done: () => {} };
-}
-
-/**
- * One headless call that labels every merge pair of the run. Null when there is no answer at all;
- * the caller then merges every pair exactly as before. Its cost is its own line, as the extractor's.
- *
- * @param {{ old: string, new: string }[]} pairs
- * @param {string} cwd
- * @param {string} slug
- * @returns {{ answers: Record<string, any> } | null}
- */
-function runJudge(pairs, cwd, slug) {
-  if (process.env.DISTILL_DRYRUN) return null;
-  const cli = headlessCli();
-  if (!cli) return null;
-  const items = pairs.map((p, i) => `[${i}]\nEXISTING: ${p.old}\nNEW: ${p.new}`).join('\n\n');
-  const input = `${JUDGE_PROMPT}\n${fence('pairs', items)}`;
-  let out;
-  let failed = false;
-  try {
-    out = execFileSync(cli.bin, cli.argv('--output-format', 'json'), {
-      input,
-      encoding: 'utf8',
-      timeout: 150_000,
-      maxBuffer: 16 * 1024 * 1024,
-      cwd: os.tmpdir(),
-      env: { ...process.env, CLAUDE_DISTILL_CHILD: '1' },
-    });
-  } catch (e) {
-    console.error(`distill: judge failed: ${/** @type {Error} */ (e).message}`);
-    out = String(/** @type {{ stdout?: string }} */ (e).stdout ?? '');
-    failed = true;
-  } finally {
-    cli.done();
-  }
-  recordCall('judge', cwd, slug, process.env.MEMORY_HOOK_SESSION, input, out);
-  const envelope = parseEnvelope(out);
-  if (envelope?.usage)
+  if (a.usage)
     logHook({
       hook: 'distill-session',
-      event: COST_EVENT.judge,
-      cwd,
-      session: process.env.MEMORY_HOOK_SESSION,
-      outcome: failed || envelope.isError ? 'error' : 'ran',
-      extra: { ...envelope.usage, slug },
+      event: COST_EVENT[call],
+      cwd: log.cwd,
+      session: log.session,
+      outcome: a.failed ? 'error' : 'ran',
+      extra: { ...a.usage, ...slug },
     });
-  const answers = failed || envelope?.isError ? {} : extractJson(envelope ? envelope.text : out);
-  return Object.keys(answers).length ? { answers } : null;
 }
 
-// ---------------------------------------------------------------- reconcile client
-
-// How long a distillation waits for a cold search server. The recall hook allows 700ms because a
-// human is waiting on the prompt; nothing waits on this one — it is detached at SessionEnd and has
-// already spent tens of seconds in a headless `claude` call. Falling through immediately would mean
-// the first distillation after a reboot dedups at its worst, on the machine most likely to be
-// restating old lessons.
-const SERVER_WAIT_MS = 60_000;
-const SERVER_REQ_MS = 10_000;
+/**
+ * One extract call. The first attempt whose answer parses wins; `usable` lets the adapter decline a
+ * retry when the failed attempt already held the insights.
+ *
+ * @param {Llm} llm
+ * @param {string} convo
+ * @param {CallLog} log
+ * @returns {Promise<Insights>}
+ */
+async function runExtractor(llm, convo, log) {
+  const prompt = EXTRACT_PROMPT + fence('transcript', convo);
+  const usable = (/** @type {string} */ text) => Object.keys(extractJson(text)).length > 0;
+  for (const a of await llm.complete({ call: 'extract', prompt, usable })) {
+    recordCall('extract', log, prompt, a);
+    const insights = extractJson(a.text);
+    if (Object.keys(insights).length) return insights;
+  }
+  return {};
+}
 
 /**
- * Asks the resident search daemon for the nearest same-layer note to a candidate card. A null
- * answer degrades to the slug arm and is final for the run: one slow start is one slow start, and a
- * second note should not pay another minute for it.
+ * One call that labels every merge pair of the run. Null when there is no usable answer; the caller
+ * then merges every pair exactly as before.
  *
- * @param {string} slug
- * @returns {(req: { dupe: string, slug: string, layer?: string, min?: number }) => Promise<any>}
+ * @param {Llm} llm
+ * @param {{ old: string, new: string }[]} pairs
+ * @param {CallLog} log
+ * @returns {Promise<{ answers: Record<string, any> } | null>}
  */
-export function dupeClient(slug) {
-  let dead = false;
-  return async (req) => {
-    // No index for this project means nothing to compare against, and spawning a daemon to load a
-    // database that does not exist would buy a minute of waiting for a guaranteed null. This is
-    // also what keeps a test vault off the daemon: the fixtures have no index.
-    // Lazy: the store loads node:sqlite, which the SessionEnd gate never needs.
-    const { indexPath } = await import('../../scripts/lib/index-store.mjs');
-    dead ||= !fs.existsSync(indexPath(slug));
-    if (dead) return null;
-    const r = await dupe(req, { waitMs: SERVER_WAIT_MS, reqMs: SERVER_REQ_MS });
-    if (!r) dead = true;
-    return r;
-  };
+async function runJudge(llm, pairs, log) {
+  const items = pairs.map((p, i) => `[${i}]\nEXISTING: ${p.old}\nNEW: ${p.new}`).join('\n\n');
+  const prompt = `${JUDGE_PROMPT}\n${fence('pairs', items)}`;
+  const [a] = await llm.complete({ call: 'judge', prompt });
+  if (!a) return null;
+  recordCall('judge', log, prompt, a);
+  const answers = a.failed ? {} : extractJson(a.text);
+  return Object.keys(answers).length ? { answers } : null;
 }
 
 // ---------------------------------------------------------------- notes
 
 /**
  * @param {Insights} insights
- * @param {string} slug
- * @param {string} cwd
- * @param {string} logSlug the key the cost lines are filed under, as the extractor's
+ * @param {{ vault: string, slug: string, today: string, llm: Llm, index: Index, log: CallLog }} run
  * @returns {Promise<{ written: number, merged: number, declined: number, arms: Arms, scores: number[], notes: WrittenNote[], judge: Record<string, number> }>}
  */
-async function writeNotes(insights, slug, cwd, logSlug) {
-  const today = todayStr();
-  const base = path.join(VAULT, 'Insights', slug);
+async function writeNotes(insights, { vault, slug, today, llm, index, log }) {
+  const base = path.join(vault, 'Insights', slug);
   let declined = 0;
   /** @type {Arms} */
   const arms = { embedding: 0, slugFallback: 0, inRun: 0 };
@@ -963,7 +700,6 @@ async function writeNotes(insights, slug, cwd, logSlug) {
   /** @type {WrittenNote[]} */
   const notes = [];
 
-  const ask = dupeClient(slug);
   // Notes written earlier in THIS run are invisible to the (stale) index — closes the same-run
   // dupe gap; see docs/decisions/2026-08-23-embedding-reconcile.md "Same-run comparison".
   /** @type {{ note: string, layer: string, vec: number[], file: string }[]} */
@@ -1026,18 +762,17 @@ async function writeNotes(insights, slug, cwd, logSlug) {
     /** @type {number | null} */
     let top = null;
     if (card) {
-      // Asked for any positive score and gated here, so a written note still logs how close it came.
-      const r = await ask({ dupe: card, slug, layer: folder, min: Number.MIN_VALUE });
+      const r = await index.dupe({ card, slug, layer: folder });
       if (r) {
         vec = r.vec ?? null;
         // The index is a snapshot: a note merged or renamed by /memory:prune since the last
         // --index is still in it. reconcile() reads the file with no guard, so an unchecked hit
         // here throws ENOENT and takes the whole distillation with it — and hooks never fail a
-        // session. Before this change every candidate came from readdirSync and existed by
-        // construction.
-        top = r.best?.s ?? null;
-        const file = r.best?.s >= sem.PROFILE.dupeMin ? path.join(d, `${r.best.note}.md`) : null;
-        if (file && fs.existsSync(file)) hit = { file, s: r.best.s };
+        // session.
+        const best = r.best;
+        top = best?.s ?? null;
+        const file = best && best.s >= sem.PROFILE.dupeMin ? path.join(d, `${best.note}.md`) : null;
+        if (best && file && fs.existsSync(file)) hit = { file, s: best.s };
         const inRun = vec && sem.bestDupe(thisRun, { layer: folder, vec }, sem.PROFILE.dupeMin);
         if (inRun && (!hit || inRun.s > hit.s)) {
           const f = thisRun.find((x) => x.note === inRun.note);
@@ -1109,13 +844,13 @@ async function writeNotes(insights, slug, cwd, logSlug) {
       );
   }
   const verdict = pending.length
-    ? runJudge(
+    ? await runJudge(
+        llm,
         pending.map((p) => ({
           old: fs.readFileSync(p.file, 'utf8').replace(FRONTMATTER, '').trim(),
           new: p.body,
         })),
-        cwd,
-        logSlug,
+        log,
       )
     : null;
   /** @type {Record<string, number>} */
@@ -1169,7 +904,7 @@ export function reconcileFields({ arms, scores, judge }) {
 
 /** 10s: local, fast git operations — the bound exists only to stop a stale index.lock or a gpg
  *  pinentry prompt (commit.gpgsign, on the vault's ambient identity) from hanging the detached
- *  distill worker forever and skipping refreshOwnIndex() right after it. */
+ *  distill worker forever and skipping the index refresh right after it. */
 const GIT_TIMEOUT_MS = 10_000;
 
 /**
@@ -1181,13 +916,14 @@ const GIT_TIMEOUT_MS = 10_000;
  * vault not a git work tree, no git identity configured, nothing to commit — degrades to a
  * silent no-op, exactly like every other hook here. A session must never fail because of this.
  *
+ * @param {string} vault
  * @param {WrittenNote[]} notes
  * @param {number} merged count of `notes` merged into an existing file — writeNotes() already
  *   computed this from the same partition; re-filtering here would just be a second copy of it
  * @param {string} slug
  * @returns {void}
  */
-function autoCommit(notes, merged, slug) {
+function autoCommit(vault, notes, merged, slug) {
   if (!paths.gitAutoCommitEnabled() || notes.length === 0) return;
   const opts = { stdio: /** @type {const} */ ('ignore'), timeout: GIT_TIMEOUT_MS };
   /** @type {string[] | undefined} */
@@ -1199,19 +935,19 @@ function autoCommit(notes, merged, slug) {
     // "any depth" report, but committing here would silently write private note content into
     // THAT repo's history, where the user's own workflow for it could push it: the exact leak
     // "never pushes" is meant to prevent, just one hop removed.
-    const top = execFileSync('git', ['-C', VAULT, 'rev-parse', '--show-toplevel'], {
+    const top = execFileSync('git', ['-C', vault, 'rev-parse', '--show-toplevel'], {
       timeout: GIT_TIMEOUT_MS,
       encoding: 'utf8',
     }).trim();
-    if (fs.realpathSync(top) !== fs.realpathSync(VAULT)) return;
-    rel = notes.map((n) => path.relative(VAULT, n.file));
-    execFileSync('git', ['-C', VAULT, 'add', '--', ...rel], { ...opts, cwd: VAULT });
+    if (fs.realpathSync(top) !== fs.realpathSync(vault)) return;
+    rel = notes.map((n) => path.relative(vault, n.file));
+    execFileSync('git', ['-C', vault, 'add', '--', ...rel], { ...opts, cwd: vault });
     const writtenTitles = notes.filter((n) => n.action === 'written').map((n) => n.title);
     const msg =
       `distill(${slug}): wrote ${writtenTitles.length} note(s)` +
       (writtenTitles.length ? ` — ${writtenTitles.join(', ')}` : '') +
       (merged ? `; merged ${merged} into existing` : '');
-    execFileSync('git', ['-C', VAULT, 'commit', '-q', '-m', msg], opts);
+    execFileSync('git', ['-C', vault, 'commit', '-q', '-m', msg], opts);
   } catch {
     // `add` may have already staged `rel` before `commit` failed (no identity, a pre-commit
     // hook, an index.lock) — leaving that behind is not the no-op this degrades to everywhere
@@ -1220,7 +956,7 @@ function autoCommit(notes, merged, slug) {
     // the diff actually contains. Best-effort unstage; guarded so a failure here can't escape.
     if (rel) {
       try {
-        execFileSync('git', ['-C', VAULT, 'reset', '--', ...rel], { ...opts, cwd: VAULT });
+        execFileSync('git', ['-C', vault, 'reset', '--', ...rel], { ...opts, cwd: vault });
       } catch {
         /* nothing more this can do */
       }
@@ -1228,52 +964,36 @@ function autoCommit(notes, merged, slug) {
   }
 }
 
-/**
- * Refresh the index this plugin owns — the one the write-time dupe check queries — so the notes
- * just written are retrievable now rather than at the next SessionStart. --index is idempotent,
- * compares mtimes and exits before loading the model when nothing changed, and takes its own lock,
- * so racing the SessionStart refresh is safe.
- *
- * @param {string} cwd
- * @param {string} slug
- * @returns {void}
- */
-function refreshOwnIndex(cwd, slug) {
-  const script = path.join(paths.scriptsDir, 'memory-semantic.mjs');
-  if (!fs.existsSync(script)) return;
-  try {
-    execFileSync(process.execPath, [script, '--index', cwd, '--slug', slug], {
-      encoding: 'utf8',
-      timeout: 600_000,
-      stdio: 'pipe',
-      // Same reason as the extractor: an inherited, deleted cwd kills the child at process.cwd().
-      cwd: os.tmpdir(),
-    });
-    console.error('distill: refreshed the plugin semantic index');
-  } catch (e) {
-    console.error(
-      `distill: semantic index refresh failed: ${/** @type {NodeJS.ErrnoException} */ (e).message}`,
-    );
-  }
-}
-
-// ---------------------------------------------------------------- selftest
+// ---------------------------------------------------------------- the interface
 
 /**
- * Distil one transcript into notes. Returns what happened; prints nothing.
- *
- * Split out of main() so the orchestration is importable: the CLI entry only parses argv.
+ * Distil one transcript into notes. Returns what happened; prints nothing. `llm` and `index` are
+ * required and never defaulted, so a caller that forgets one gets a TypeError rather than a billed
+ * CLI call or a 600 s indexer spawn.
  *
  * @param {string} transcript
  * @param {string} cwd
- * @param {string} [key] resolved by the gate while `cwd` still existed; absent from an older gate
- * @returns {Promise<{ written: number, merged: number, declined: number, arms: Arms, scores: number[], judge: Record<string, number>, slug: string, redacted: number } | null>}
+ * @param {{
+ *   key?: string,
+ *   llm: Llm,
+ *   index: Index,
+ *   now?: Date,
+ *   vault?: string,
+ *   session?: string,
+ * }} opts `key` is resolved by the gate while `cwd` still existed, absent from an older gate;
+ *   `vault` defaults to paths.requireVault(), here, so no caller can skip the write-path guard
+ * @returns {Promise<{ written: number, merged: number, declined: number, arms: Arms, scores: number[], judge: Record<string, number>, slug: string, redacted: number, notes: WrittenNote[] } | null>}
  */
-export async function distill(transcript, cwd, key) {
+export async function distill(transcript, cwd, opts = /** @type {any} */ ({})) {
+  const { key, llm, index, now = new Date(), session } = opts;
+  if (typeof llm?.complete !== 'function')
+    throw new TypeError('distill: an llm adapter is required');
+  if (typeof index?.dupe !== 'function' || typeof index?.refresh !== 'function')
+    throw new TypeError('distill: an index adapter is required');
   // Both checked before anything is read or written: a write whose scope can't be resolved must
   // write nothing, not a partial note under a guessed vault or project.
   if (!cwd) throw new Error('distill: missing cwd — refusing to infer scope for a write');
-  VAULT = process.env.DISTILL_VAULT || paths.requireVault();
+  const vault = opts.vault ?? paths.requireVault();
   const resolved = key || projectKey(cwd);
   let slug = resolved;
   // Pre-migration fallback: vault-memory-sync.sh renames the folders at SessionStart, but this
@@ -1281,26 +1001,30 @@ export async function distill(transcript, cwd, key) {
   const legacy = paths.legacyKey(cwd);
   if (
     slug !== legacy &&
-    !fs.existsSync(path.join(VAULT, 'Insights', slug)) &&
-    fs.existsSync(path.join(VAULT, 'Insights', legacy))
+    !fs.existsSync(path.join(vault, 'Insights', slug)) &&
+    fs.existsSync(path.join(vault, 'Insights', legacy))
   ) {
     slug = legacy;
   }
-  slug = paths.requireProjectKey(slug, VAULT);
+  slug = paths.requireProjectKey(slug, vault);
   if (!fs.existsSync(transcript) || !fs.statSync(transcript).isFile()) return null;
   const { text: convo, redacted: inTranscript } = flattenTranscript(transcript);
   if (convo.length < 200) return null;
   // The last line of defence: a model can reconstruct a secret the transcript no longer holds.
-  const { value: insights, count: inAnswer } = redactDeep(runExtractor(convo, cwd, resolved));
-  const { written, merged, declined, arms, scores, notes, judge } = await writeNotes(
-    insights,
+  /** @type {CallLog} */
+  const log = { cwd, slug: resolved, session };
+  const { value: insights, count: inAnswer } = redactDeep(await runExtractor(llm, convo, log));
+  const { written, merged, declined, arms, scores, notes, judge } = await writeNotes(insights, {
+    vault,
     slug,
-    cwd,
-    resolved,
-  );
-  autoCommit(notes, merged, slug);
+    today: todayStr(now),
+    llm,
+    index,
+    log,
+  });
+  autoCommit(vault, notes, merged, slug);
   // Unconditionally: Memory/Logs can change without new Insights (e.g. /remember, manual edits).
-  refreshOwnIndex(cwd, slug);
+  await index.refresh({ cwd, slug });
   return {
     written,
     merged,
@@ -1310,6 +1034,7 @@ export async function distill(transcript, cwd, key) {
     judge,
     slug,
     redacted: inTranscript + inAnswer,
+    notes,
   };
 }
 
