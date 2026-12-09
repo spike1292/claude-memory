@@ -642,7 +642,7 @@ surfacing that.
 **H9 — the LLM seam is an env var, not an injection. — CLOSED 2026-12-09 (#259).** `distill()`
 takes its LLM and its index as required adapters (`hooks/lib/distill-adapters.mjs`), so the
 dedup-arm order (R3) is tested in-process against `fakeIndex()` + `scriptedLlm()`.
-`DISTILL_DRYRUN` and `DISTILL_VAULT` are gone; the entry's `--dry-run` passes the canned
+Both env-var seams are gone; the entry's `--dry-run` passes the canned
 adapter. [Decision record](decisions/2026-12-05-distiller-adapters.md).
 
 **H10 — mean pooling on a CLS-documented model.** `bge-small-en` is configured `pool: 'mean'`

@@ -5,7 +5,16 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cliLlm, daemonIndex, fakeIndex, scriptedLlm, silentIndex } from './distill-adapters.mjs';
+import {
+  CODEX_ARGV,
+  COPILOT_MODEL,
+  cliLlm,
+  daemonIndex,
+  fakeIndex,
+  headlessCli,
+  scriptedLlm,
+  silentIndex,
+} from './distill-adapters.mjs';
 
 /**
  * A stand-in CLI named `bin` first on PATH, under `harness`. Every call appends to `calls`.
@@ -194,4 +203,57 @@ test('silentIndex and fakeIndex answer null by default; fakeIndex counts refresh
   await f.refresh({ cwd: '/c', slug: 's' });
   assert.deepStrictEqual(await f.dupe(req), { best: null, vec: [1] });
   assert.deepStrictEqual(f.calls, [req, req]);
+});
+
+test('under Copilot the headless CLI is copilot, one fresh session per call, deleted after (#217)', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-home-'));
+  const bin = path.join(home, 'copilot');
+  fs.writeFileSync(bin, '', { mode: 0o755 });
+  const prev = { ...process.env };
+  Object.assign(process.env, { COPILOT_HOME: home, MEMORY_HARNESS: 'copilot', PATH: home });
+  t.after(() => {
+    for (const k of ['COPILOT_HOME', 'MEMORY_HARNESS', 'PATH'])
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const cli = /** @type {import('./distill-adapters.mjs').HeadlessCli} */ (headlessCli());
+  assert.strictEqual(cli.bin, bin);
+  const a = cli.argv('--output-format', 'json');
+  const b = cli.argv();
+  const id = (/** @type {string[]} */ argv) => argv[argv.indexOf('--session-id') + 1];
+  assert.notStrictEqual(id(a), id(b), 'a reused id resumes the earlier call');
+  assert.ok(a.includes('--sync-session=off') && a.includes(COPILOT_MODEL));
+  assert.ok(
+    a.includes('--available-tools=none'),
+    'a closed tool list, as the claude regen argv has',
+  );
+  assert.ok(!a.includes('-p'), 'the prompt goes in on stdin');
+  for (const argv of [a, b])
+    fs.mkdirSync(path.join(home, 'session-state', id(argv)), { recursive: true });
+  cli.done();
+  assert.deepStrictEqual(fs.readdirSync(path.join(home, 'session-state')), []);
+});
+
+test('under Codex the headless CLI is codex exec: stdin prompt, no rollout, no hooks', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-bin-'));
+  const bin = path.join(home, 'codex');
+  fs.writeFileSync(bin, '', { mode: 0o755 });
+  const prev = { ...process.env };
+  Object.assign(process.env, { MEMORY_HARNESS: 'codex', PATH: home });
+  t.after(() => {
+    for (const k of ['MEMORY_HARNESS', 'PATH'])
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const cli = /** @type {import('./distill-adapters.mjs').HeadlessCli} */ (headlessCli());
+  assert.strictEqual(cli.bin, bin);
+  const argv = cli.argv('--output-format', 'json');
+  assert.deepStrictEqual(argv, CODEX_ARGV, 'codex exec has no --output-format');
+  assert.strictEqual(argv[0], 'exec');
+  assert.strictEqual(argv.at(-1), '-', 'the prompt goes in on stdin');
+  assert.ok(argv.includes('--ephemeral'), 'no rollout file per distillation');
+  assert.strictEqual(argv[argv.indexOf('--disable') + 1], 'hooks', 'no hook fires in the child');
+  assert.strictEqual(argv[argv.indexOf('--sandbox') + 1], 'read-only');
 });
