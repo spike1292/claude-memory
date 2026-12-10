@@ -93,7 +93,7 @@ export function providerBlobs(binDir) {
 // --- unused packages ------------------------------------------------------------------------
 // sharp + onnxruntime-web (147 MB) are stubbed, never deleted — both are static imports in
 // transformers.node.mjs, so removing them fails resolution before any code runs; full rationale
-// in CLAUDE.md's "node_modules is slimmed after install" section.
+// in docs/rules-explained.md's "node_modules is slimmed after install" section.
 export const STUBBED = ['sharp', 'onnxruntime-web'];
 
 // sharp's libvips binaries; nothing else depends on them once sharp itself is a stub.

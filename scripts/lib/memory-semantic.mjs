@@ -11,10 +11,10 @@
 //
 // Model choice: DEFAULT bge-m3 (cls pooling, batch 1, alias chunks) — see the export below for
 // why it's the default, and docs/decisions/2026-08-15-model-choice.md for the full EN/NL
-// comparison against bge-small-en and e5-multi. Wrong pooling is silent (CLAUDE.md "Model
+// comparison against bge-small-en and e5-multi. Wrong pooling is silent (docs/rules-explained.md "Model
 // profiles are not interchangeable").
 //
-// Usage: CLAUDE.md's "Exercising the real pipeline" section (--index/--query/--dupes/--clusters).
+// Usage: docs/rules-explained.md's "Exercising the real pipeline" section (--index/--query/--dupes/--clusters).
 //
 // ponytail: linear cosine scan over a few thousand 384-d vectors is ~5ms. No ANN index, no server.
 
@@ -402,7 +402,7 @@ export const LINK_COVERAGE = 0.6;
 // permanent/ note links to LINK_COVERAGE, whose centroid sits further from its best permanent/
 // match than a typical member does. Links come first because a broad note covering two topics sits
 // far from each in embedding space. ONE computation for both callers — a second scoring path here
-// is the same failure CLAUDE.md names for dupeScore() below. Bar = 25th percentile of member
+// is the same failure docs/rules-explained.md names for dupeScore() below. Bar = 25th percentile of member
 // distances, not the median or an absolute threshold — a synthesis note only needs to be as
 // central as a typical member; calibration in docs/decisions/2026-08-31-consolidation-gap-percentile.md.
 
@@ -604,7 +604,7 @@ export function indexInput(vault, slug) {
 // Cross-layer pairs score 0 by construction: a Pattern and a Mistake on one topic are
 // complementary by design. `layer` IS the folder — see vaultSources().
 // The single shared duplicate predicate (write-time reconcile and --dupes both call this) and
-// why searchIn()'s fused score is NOT this quantity: CLAUDE.md "Architecture" § Retrieval,
+// why searchIn()'s fused score is NOT this quantity: docs/rules-explained.md "Architecture" § Retrieval,
 // docs/decisions/2026-08-23-embedding-reconcile.md.
 /**
  * @param {{ layer: string, vec: ArrayLike<number> }} a

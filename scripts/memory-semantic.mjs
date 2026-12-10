@@ -134,7 +134,7 @@ function cardVectors(label) {
 
 // `pipeline.dispose()` -> `InferenceSession.release()` returns the onnxruntime session's native
 // memory; dropping the JS reference alone would not. Socket, indexes and BM25 tokens survive an
-// unload — see CLAUDE.md ("modelIdleMs"/"serveIdleMs") and docs/architecture.md "Flow 3 — the
+// unload — see docs/rules-explained.md ("modelIdleMs"/"serveIdleMs") and docs/architecture.md "Flow 3 — the
 // search daemon" for the measured numbers (~1.4GB idle vs ~150MB unloaded).
 async function unloadEmbedder() {
   // take() returns null while a request is mid-inference; the next idle tick retries.
@@ -157,7 +157,7 @@ async function loadEmbedder() {
   return transformers.pipeline('feature-extraction', MODEL, {
     dtype: 'q8',
     // onnxruntime's BFCArena grows to the largest shapes it has seen and never returns them — the
-    // only bound that survives an input the clamp below fails to anticipate; see CLAUDE.md
+    // only bound that survives an input the clamp below fails to anticipate; see docs/rules-explained.md
     // (enableCpuMemArena) and docs/architecture.md "THREE memory bounds". A single long query left a
     // resident server holding 8.8G of dirty MALLOC_LARGE (2026-08-17); arena numbers in CHANGELOG.
     session_options: { enableCpuMemArena: false },
@@ -190,7 +190,7 @@ async function embed(texts) {
     // which is the source of the 8.8G MALLOC_LARGE arena growth (2026-08-17). This clamp bounds what
     // is ASKED FOR; `enableCpuMemArena: false` in loadEmbedder() bounds the allocator — belt and
     // braces, since only the allocator bound survives an input this clamp fails to anticipate. Full
-    // sweep: CLAUDE.md ("embed() clamps to MAX_CHARS") and docs/architecture.md "THREE memory bounds".
+    // sweep: docs/rules-explained.md ("embed() clamps to MAX_CHARS") and docs/architecture.md "THREE memory bounds".
     const clamped = texts.map((t) => (t.length > MAX_CHARS ? t.slice(0, MAX_CHARS) : t));
     const vecs = [];
     for (let i = 0; i < clamped.length; i += B) {
@@ -268,7 +268,7 @@ if (flag('--check-embedding')) {
 
 if (flag('--index')) {
   // The hook log's WORKER line, written only when the SessionStart gate started THIS run — see
-  // CLAUDE.md ("The indexer's line is guarded by MEMORY_INDEX_HOOK, not by the session id") for why
+  // docs/rules-explained.md ("The indexer's line is guarded by MEMORY_INDEX_HOOK, not by the session id") for why
   // a manual `/memory:prune` and the distiller's own end-of-distillation re-index must not be filed
   // under this one.
   //
@@ -592,7 +592,7 @@ if (flag('--dupes')) {
 // The acceptance check for the write-time reconcile — the arm this replaced shipped on a measurement
 // taken against the wrong distribution (11/16 on the pairs the slug arm had missed, 0/25 on the
 // corpus) and reports CAUGHT/total with the FALSE count beside it, swept over every same-folder pair
-// rather than only the truth set. See CLAUDE.md ("dupe-eval") and
+// rather than only the truth set. See docs/rules-explained.md ("dupe-eval") and
 // docs/decisions/2026-08-23-embedding-reconcile.md (the fires/caught/false sweep table).
 //
 // Truth file is JSONL, one record per judged pair: {"a": note, "b": note, "verdict": "dupe"|"keep"}.

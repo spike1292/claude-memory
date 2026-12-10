@@ -7,7 +7,7 @@
 //     files. The fixture below is a temp vault plus a temp HOME and a temp CLAUDE_MEMORY_HOME, and
 //     assertIsolated() refuses to run if any of the three points outside the scratch root.
 //   - NEVER an empty vault — an empty one understates note-count-dependent hooks by orders of
-//     magnitude (CLAUDE.md: the shell link lint measured 74 ms empty vs 10.9 s on 49 notes).
+//     magnitude (docs/rules-explained.md: the shell link lint measured 74 ms empty vs 10.9 s on 49 notes).
 //
 // Every hook is measured on the path where it decides there is nothing to do — no detached
 // indexer, no headless `claude`. That is the path a session pays on every event, and it is the only

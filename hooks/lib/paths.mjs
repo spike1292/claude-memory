@@ -82,7 +82,7 @@ export function vaultSource() {
  * Vault root for a WRITE path: env var or config.json only, never the built-in default.
  *
  * A write that falls through to the default scaffolds an empty vault and can move one project's
- * notes into another's — the 2026-08-15 incident CLAUDE.md's "One deliberate, scoped exception"
+ * notes into another's — the 2026-08-15 incident docs/rules-explained.md's "One deliberate, scoped exception"
  * note records. A read that falls back gives a bad answer; a write that falls back writes to the
  * wrong place, so only writers call this.
  *
@@ -161,7 +161,7 @@ const positiveMs = (envName, configKey, fallback) => {
 
 /**
  * How long a resident --serve sits idle before dropping the MODEL (but staying alive).
- * See CLAUDE.md's "modelIdleMs (5 min) unloads the model" note for the two-timer rationale.
+ * See docs/rules-explained.md's "modelIdleMs (5 min) unloads the model" note for the two-timer rationale.
  */
 export function modelIdleMs() {
   return positiveMs('MEMORY_MODEL_IDLE_MS', 'modelIdleMs', 5 * 60 * 1000);
@@ -377,7 +377,7 @@ export function projectKey(dir = process.cwd()) {
   if (cfg === undefined) {
     stamp = '0'; // no repo: key is a pure function of the path
   } else if (typeof cfg === 'string') {
-    // "<whole seconds>:<size>:<inode>" — all three load-bearing; see CLAUDE.md's
+    // "<whole seconds>:<size>:<inode>" — all three load-bearing; see docs/rules-explained.md's
     // "project-key cache ... is now Node's alone" note, and the derivation in
     // docs/decisions/2026-08-17-shell-vs-node-hooks.md.
     try {
@@ -424,7 +424,7 @@ export function claudeProjectsKey(dir = process.cwd()) {
 
 /**
  * Points transformers.js at $CLAUDE_MEMORY_HOME/models rather than its default cache inside the
- * plugin dir (see CLAUDE.md's "paths.useModelCache() exists because..." note — v4 ignores
+ * plugin dir (see docs/rules-explained.md's "paths.useModelCache() exists because..." note — v4 ignores
  * HF_HOME/TRANSFORMERS_CACHE, so mutating `env.cacheDir` is the only way). Call before pipeline().
  * @param {{ env: { cacheDir: string|null } }} transformers
  * @returns {string}

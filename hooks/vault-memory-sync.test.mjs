@@ -2,7 +2,7 @@
 //
 // PLACEMENT, deliberately off-pattern. The repo convention is `<name>.test.mjs` beside the `lib/`
 // module it tests, but this module is a *shell script with no lib twin* — the standing rule in
-// CLAUDE.md is that it stays bash, because it moves files and repoints symlinks in a live
+// docs/rules-explained.md is that it stays bash, because it moves files and repoints symlinks in a live
 // cloud-synced vault and has cost 24 notes once (2026-08-08). So the test sits beside the script it
 // drives, `hooks/vault-memory-sync.test.mjs`, and drives it as a black box: spawn bash, feed it a
 // hook payload on stdin, then assert on the filesystem it left behind. `node --test` discovers

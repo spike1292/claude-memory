@@ -43,6 +43,7 @@ Dated, and superseded rather than edited when the answer changes.
 | --- | --- |
 | [Usage](usage.md) | For a user, not a contributor: what lands in each layer, which command to run when, turning recall on, and the failures you will hit. |
 | [Vision](vision.md) | What this is for, what it refuses to be, the principles behind the repeated decisions, the admitted gaps, and where the open issues point. Sourced; edited in place, not dated. |
+| [Rules explained](rules-explained.md) | The reasoning, measurements and incidents behind each one-line rule in `CLAUDE.md`, kept out of it because `CLAUDE.md` loads into every session. |
 | [Architecture](architecture.md) | The shape of the system, the flows, the invariants and who enforces them — plus a "how things really work" half for the gaps between the two. |
 | [Retrieval](retrieval.md) | Why retrieval is shaped as it is: the two arms, rank fusion, the two gates, chunking and its silent traps, model profiles, the duplicate predicate, the server, and how it is evaluated. |
 | [Comparison](comparison.md) | Against Claude Code's auto memory and the systems in the research notes: store, write trigger, retrieval, locality, weight, licences, and where ours loses. Dated. |

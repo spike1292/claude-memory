@@ -2,7 +2,7 @@
 // The CLI entry is scripts/doctor-perf.mjs.
 //
 // doctor.sh answers "is this wired up". It cannot answer "why is this slow" or "what is eating my
-// RAM" — the multi-server RSS problem this exists to diagnose is in CLAUDE.md's "One `--serve` for
+// RAM" — the multi-server RSS problem this exists to diagnose is in docs/rules-explained.md's "One `--serve` for
 // the whole machine" section.
 //
 // Read-only, and that is a hard rule, not a preference: this must never start a server, load a
