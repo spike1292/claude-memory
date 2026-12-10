@@ -160,7 +160,7 @@ follows is how the code and the doc start disagreeing without anyone noticing. W
 real ceiling, the line is a `ponytail:` marker naming that ceiling and its upgrade path; 14 in the
 scope above already read that way, 17 across tracked `.mjs` and `.sh` (2026-08-23).
 
-**Pointers run the other way too, and moving a block breaks them silently.** `CLAUDE.md:271` reads
+**Pointers run the other way too, and moving a block breaks them silently.** `CLAUDE.md:271` (a line number from before CLAUDE.md was split into `docs/rules-explained.md` on 2026-12-10) reads
 "the numbers are in `hook-io.mjs` — do not replace this one without reading them". Move those
 numbers and that sentence points at nothing, which is the same failure as a bare `// see docs/...`
 with the arrow reversed. Before a block moves, grep for the file and the subject across `CLAUDE.md`,
