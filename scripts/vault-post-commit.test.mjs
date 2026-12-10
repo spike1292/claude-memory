@@ -221,11 +221,11 @@ function vaultWithLocalCommit() {
 test('hook skips the sync and deletes nothing for any rebase-apply or rebase-merge folder', () => {
   const w = vaultWithLocalCommit();
   try {
-    for (const [name, files] of [
+    for (const [name, files] of /** @type {[string, string[]][]} */ ([
       ['rebase-apply', []],
       ['rebase-merge', ['git-rebase-todo']],
       ['rebase-merge', ['head-name', 'autostash']],
-    ]) {
+    ])) {
       const dir = path.join(w.vault, '.git', name);
       fs.mkdirSync(dir);
       for (const f of files) fs.writeFileSync(path.join(dir, f), 'x\n');
