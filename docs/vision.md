@@ -130,15 +130,15 @@ Each of these is stated, not inferred.
 
 | Refusal | Source |
 | --- | --- |
-| **Not a home for your notes.** "This is the engine. Your vault is not in it and must never be." Notes carry colleague names, account IDs, hostnames. Eval case sets too, because they are generated *from* the vault. | [README.md "Sharing"](../README.md#sharing), [CLAUDE.md](../CLAUDE.md), [docs/architecture.md "What this is"](architecture.md#what-this-is) |
+| **Not a home for your notes.** "This is the engine. Your vault is not in it and must never be." Notes carry colleague names, account IDs, hostnames. Eval case sets too, because they are generated *from* the vault. | [README.md "Sharing"](../README.md#sharing), [rules-explained.md](rules-explained.md), [docs/architecture.md "What this is"](architecture.md#what-this-is) |
 | **Not a shared vault, and never a server.** "Multi-user or team vault sharing" is a stated non-goal, and nothing here syncs between people. Team knowledge travels a different way: "check the facts into the *project's own* repo under `docs/`… Personal vault, shared project docs." Today that advice is manual; §5.C makes it a mechanism, and it still never shares the vault. | [README.md "Sharing"](../README.md#sharing), and the design spec's non-goals (`git show 4d1fb12:docs/superpowers/specs/2026-08-15-claude-memory-plugin-design.md`) |
 | **Not on by default in your prompts.** "Per-prompt recall ships inert on purpose. Injecting retrieved notes into every prompt changes how every session reads; that should be your decision, not a default." | [README.md "Configuration"](../README.md#configuration) |
-| **Not a blocker.** "Hooks are best-effort and must never block." `validate-note` "warns; it never blocks." | [CLAUDE.md](../CLAUDE.md), [README.md "While you work"](../README.md#while-you-work) |
+| **Not a blocker.** "Hooks are best-effort and must never block." `validate-note` "warns; it never blocks." | [rules-explained.md](rules-explained.md), [README.md "While you work"](../README.md#while-you-work) |
 | **Not a guesser.** Recall "abstains when nothing scores well enough — silence is the default, not a guess." | [README.md "While you work"](../README.md#while-you-work) |
 | **Not a database.** Plain Markdown on disk is the source of truth; the index is a derived cache. | [README.md, opening](../README.md), [docs/architecture.md](architecture.md) (the three homes) |
 | **No Python.** Ported out 2026-08-16; CI fails if a `.py` file or a shell script calling `python` reappears. The reason is stated as one runtime fewer to be the wrong version. | [README.md "Requirements"](../README.md#requirements), [docs/architecture.md "Invariants"](architecture.md#invariants-and-who-actually-enforces-them) |
 | **No Bun.** Blocked on `node:sqlite`, not on native deps; evaluated with numbers. | [docs/decisions/2026-08-17-bun.md](decisions/2026-08-17-bun.md), [README.md "Development"](../README.md#development) |
-| **No build step.** "The deliverables are the files." Types are JSDoc checked by `tsc --noEmit`. | [docs/architecture.md "What this is"](architecture.md#what-this-is), [CLAUDE.md](../CLAUDE.md) |
+| **No build step.** "The deliverables are the files." Types are JSDoc checked by `tsc --noEmit`. | [docs/architecture.md "What this is"](architecture.md#what-this-is), [rules-explained.md](rules-explained.md) |
 | **No Windows.** bash and POSIX paths throughout. | [README.md "Known gaps"](../README.md#known-gaps) |
 | **No linter, absent new numbers.** Two of three candidate rules were already covered free. | [docs/decisions/2026-08-20-types-and-linting.md](decisions/2026-08-20-types-and-linting.md) |
 | **Not an agentic OS, but the layer one is built on.** A "Claude Code plus Obsidian OS" is three layers — a visual wrapper, a skill and automation backbone, and a memory layer. This is the third, and it commits to being a good one: plain Markdown anyone can read, a documented layer model, and a vault that can be queried. The wrapper and the automations belong to whoever builds them. Growing into the other two would reopen the same judgement that turned down a 46-command personal-knowledge toolkit: "different product, not a missing feature." | [docs/research/2026-08-21-obsidian-second-brain.md](research/2026-08-21-obsidian-second-brain.md), [README.md "Commands"](../README.md#commands) |
@@ -158,12 +158,12 @@ Some are stated as rules; others I have inferred from a pattern of decisions. Bo
   produced "0.94 / 1.00" where the versioned set measured **0.46**, "and the inflated figure reached
   five artefacts including a public README before anything caught it."
   — [skills/protocol/SKILL.md "No retrieval number without a case-set run behind it"](../skills/protocol/SKILL.md#no-retrieval-number-without-a-case-set-run-behind-it), [README.md "Retrieval"](../README.md#retrieval),
-  [CLAUDE.md](../CLAUDE.md). Corroborated in the vault by the L3 decision note *"Every retrieval
+  [rules-explained.md](rules-explained.md). Corroborated in the vault by the L3 decision note *"Every retrieval
   number must have a case-set run behind it"* and the patterns *"Case-set measurements must reuse
   existing questions"* and *"Verify the instrument before quoting a metric"*.
 - **Every measurement names its conditions.** A hook timing is meaningless without saying whether
   the vault was cloud-backed or local — 166 ms vs 131 ms on that difference alone.
-  — [docs/README.md "Conventions for these documents"](README.md#conventions-for-these-documents), [CLAUDE.md](../CLAUDE.md). Vault pattern note: *"State
+  — [docs/README.md "Conventions for these documents"](README.md#conventions-for-these-documents), [rules-explained.md](rules-explained.md). Vault pattern note: *"State
   measurement conditions with the numbers."*
 - **Record what was tried and rejected, with the numbers**, so nobody re-derives it. The Bun record
   exists for exactly this. — [docs/README.md "Conventions for these documents"](README.md#conventions-for-these-documents)
@@ -173,7 +173,7 @@ Some are stated as rules; others I have inferred from a pattern of decisions. Bo
   — [docs/README.md "Decision records"](README.md#decision-records)
 - **Estimates are never printed like measurements.** Cost fields are "optional and omitted, never
   zero"; injected-context tokens are labelled estimates (`bytes / 4`), while the distiller's
-  dollars come from `--output-format json`. — [CLAUDE.md](../CLAUDE.md), [CHANGELOG.md](../CHANGELOG.md)
+  dollars come from `--output-format json`. — [rules-explained.md](rules-explained.md), [CHANGELOG.md](../CHANGELOG.md)
 - **A rule nobody enforces is a rule that drifts.** The invariants table's middle column is "the
   point", and it exists "because a comment once claimed a CI check that did not exist."
   — [docs/architecture.md "Invariants"](architecture.md#invariants-and-who-actually-enforces-them)
@@ -183,12 +183,12 @@ Some are stated as rules; others I have inferred from a pattern of decisions. Bo
 - **A review loop ends on a clean round, not a fixed count.** Five of thirteen rounds found a defect
   introduced by the previous round's fix.
   — [docs/decisions/2026-08-19-orchestrated-change.md](decisions/2026-08-19-orchestrated-change.md),
-  [CLAUDE.md](../CLAUDE.md). Vault L1 fact: *"Test the round trip, not each half."*
+  [rules-explained.md](rules-explained.md). Vault L1 fact: *"Test the round trip, not each half."*
 - **A known defect gets a fix, or a code comment and a test — never a bullet in the PR body**,
   because "a PR body is the one artefact nobody re-reads after merge."
   — [docs/decisions/2026-08-19-orchestrated-change.md](decisions/2026-08-19-orchestrated-change.md)
 - **State precisely what degrades.** An earlier warning claimed the vault "stops being searchable"
-  without `context-mode`, "which was never true." — [CLAUDE.md](../CLAUDE.md)
+  without `context-mode`, "which was never true." — [rules-explained.md](rules-explained.md)
 - **Simplicity outranks capability.** The ponytail audit cut 683 lines across 17 files, and the one
   declined item is kept with its reason "so it is not rediscovered as a good idea."
   — [docs/2026-08-19-ponytail-audit.md](2026-08-19-ponytail-audit.md)
@@ -209,23 +209,23 @@ Some are stated as rules; others I have inferred from a pattern of decisions. Bo
   loudly instead of falling back to WASM; `/memory:doctor` hard-fails on an empty-but-readable vault
   rather than passing an "is the directory there?" check; the Python distiller's death on macOS 3.9
   was silent and is cited as the reason Python is gone; `findClaude()` on Linux no-opped
-  indistinguishably from having nothing to do. — [CLAUDE.md](../CLAUDE.md),
+  indistinguishably from having nothing to do. — [rules-explained.md](rules-explained.md),
   [README.md "Requirements"](../README.md#requirements), [README.md "Configuration"](../README.md#configuration), [CHANGELOG.md](../CHANGELOG.md)
 - `[inferred]` **Cost is a first-class design constraint, not an afterthought.** Three separate
   memory bounds on the `--serve` process, a hook-startup-cost decision record, `bench-hooks.mjs` as
   the only sanctioned timing instrument, and an open issue measuring the recall brief's byte cost
-  all point the same way. — [CLAUDE.md](../CLAUDE.md),
+  all point the same way. — [rules-explained.md](rules-explained.md),
   [docs/decisions/2026-08-20-hook-startup-cost.md](decisions/2026-08-20-hook-startup-cost.md),
   [#72](https://github.com/spike1292/claude-memory/issues/72)
 - `[inferred]` **Single implementation, no mirrors.** Resolution in one module, one JSONL appender,
   one model default, timeouts only in `hooks.json`, one lock. Each is justified separately by the
-  same failure mode: two copies drift in silence. — [CLAUDE.md](../CLAUDE.md),
+  same failure mode: two copies drift in silence. — [rules-explained.md](rules-explained.md),
   [docs/decisions/2026-08-18-single-resolver.md](decisions/2026-08-18-single-resolver.md)
 - `[inferred]` **The engine/content boundary is the project's central privacy stance**, and it is
   enforced socially rather than mechanically — by the Sharing section, the gitignore on eval sets,
   and review habit. The vault itself corroborates this as a live risk: an L3 mistake note records
   vault note paths leaking into a report, and a pattern note covers sanitising vault content for
-  user-facing output. — [README.md "Sharing"](../README.md#sharing), [CLAUDE.md](../CLAUDE.md)
+  user-facing output. — [README.md "Sharing"](../README.md#sharing), [rules-explained.md](rules-explained.md)
 
 ---
 
@@ -269,7 +269,7 @@ because a stated gap with no source is the thing this file exists to avoid.
 - **Shell vs Node in hooks.** [2026-08-17-shell-vs-node-hooks.md](decisions/2026-08-17-shell-vs-node-hooks.md)
   established a "do not port" list; [2026-08-18-node-hooks.md](decisions/2026-08-18-node-hooks.md)
   supersedes it — "the floors were right; they were quoted about hooks that never ran at them."
-  One fence survives: `vault-memory-sync.sh` stays in shell, and CLAUDE.md notes the *reason* has
+  One fence survives: `vault-memory-sync.sh` stays in shell, and docs/rules-explained.md notes the *reason* has
   itself shifted (risk, not language — the missing characterisation test now exists).
 - **Two resolvers → one.** [2026-08-18-single-resolver.md](decisions/2026-08-18-single-resolver.md)
   retires the earlier "change one, check the other" rule.
@@ -474,20 +474,20 @@ writer.
 
 Some of this is already built, and it was not built speculatively — each piece came from a real
 failure. One `--serve` for the whole machine, keyed by model rather than by project
-([CLAUDE.md](../CLAUDE.md)). One `--index` writer per model, enforced by a cross-process lock that
+([rules-explained.md](rules-explained.md)). One `--index` writer per model, enforced by a cross-process lock that
 is "now the *only* index lock" — it exists because of the mixed 384/1024-dim corruption that
 `assertVectorWidth()` also guards
 ([docs/architecture.md "Invariants"](architecture.md#invariants-and-who-actually-enforces-them)).
 `/memory:save` filenames carry seconds and never overwrite, because minute precision let two
 concurrent sessions compute the same name and one silently lost a session log
 ([commands/save.md](../commands/save.md)). Log retention is claimed with an atomic `wx` so exactly
-one process per day runs the pass ([CLAUDE.md](../CLAUDE.md)).
+one process per day runs the pass ([rules-explained.md](rules-explained.md)).
 
 The sharpest precedent is an attribution bug that a fan-out would multiply: a session id is
 **inherited down the process tree**, so the indexer the distiller runs at the end of its own work was
 logged as the SessionStart hook's worker — SessionEnd work filed under SessionStart. It took a
 separate marker to say "this indexer is *that* hook's worker" rather than "this belongs to that run"
-([CLAUDE.md](../CLAUDE.md), observed 2026-08-21). With N agents descending from one session, every
+([rules-explained.md](rules-explained.md), observed 2026-08-21). With N agents descending from one session, every
 log line, every lock and every note has that same question to answer.
 
 So the requirement is three things, and none of them needs an orchestrator to exist first.

@@ -76,7 +76,7 @@ live `~/.claude/projects/*/memory` symlink.
 - Read a hook payload with `readStdin()` + `payload()`, never `Response`. Do not hand-time hooks — use `bench-hooks.mjs`; quote no timing without vault backing and real note counts.
 - Exactly one JSONL appender: `appendJsonl()` in `hook-io.mjs`. Dated filenames are the rotation; no size cap. Every headless `claude -p` argv comes from `headlessArgv()`.
 - `MEMORY_MACHINE_RUN` is a label, never a guard — it stamps `machine: true` and `--hooks` leaves those lines out; recursion guards are the `*_CHILD` variables.
-- Log retention: size cap for free-form logs, age cap (`pruneDatedLogs()`, UTC, day claim with `wx`) for dated JSONL. Do not replace the day-claim guard without reading its decision record.
+- Log retention: size cap for free-form logs, age cap (`pruneDatedLogs()`, UTC, day claim with `wx`) for dated JSONL. Do not replace the day-claim guard without reading `docs/decisions/2026-08-21-log-retention-day-claim.md`.
 - Hook timeouts live in `hooks.json` only. A gate logs its decision; the work logs itself. The indexer's worker line is guarded by `MEMORY_INDEX_HOOK`. A detaching gate decides its outcome on `detach()`'s pid.
 - Cost fields are optional and omitted, never zero; never print an estimate like a measurement; never estimate distiller cost from transcript length.
 - `MEMORY.md` load cap is `AUTO_MEMORY_CAP` in `hooks/lib/memory-link-lint.mjs` — report it, never trim the MOC, never copy the number. `/memory:doctor` names only the current project; other slugs are private remotes.
