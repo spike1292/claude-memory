@@ -232,13 +232,8 @@ if [ -d "$VAULT" ]; then
     for rb in rebase-merge rebase-apply; do
       rbdir=$(git -C "$VAULT" rev-parse --path-format=absolute --git-path "$rb" 2>/dev/null)
       [ -d "$rbdir" ] || continue
-      if [ "$rb" = rebase-merge ] && [ "$(ls -A "$rbdir")" = autostash ]; then
-        fail "vault git: stale rebase-merge folder holding only an autostash, so every pull fails and nothing syncs" \
-          "git -C $VAULT update-ref refs/keep/autostash-manual \$(cat $rbdir/autostash), then rm -rf $rbdir. The post-commit hook scripts/vault-post-commit.sh does both on the next commit."
-      else
-        fail "vault git: a rebase or am is in progress ($rb)" \
-          "in progress: finish or abort it yourself in $VAULT (git rebase --continue / --abort, or git am --continue / --abort). The hook skips the sync until then."
-      fi
+      fail "vault git: $rb folder found, so the post-commit hook does not sync" \
+        "if a rebase or am is really running, finish or abort it. If not: first check no git process runs (pgrep -x git), then, if $rbdir/autostash exists, git -C $VAULT update-ref refs/keep/autostash-\$(date +%F) \$(cat $rbdir/autostash), then rm -rf $rbdir. This script never deletes."
     done
     # #116: the local tracking ref only — no fetch, so it works offline and never touches auth.
     if ahead=$(git -C "$VAULT" rev-list --count '@{u}..HEAD' 2>/dev/null); then

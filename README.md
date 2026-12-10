@@ -257,10 +257,9 @@ The hook is a copy of the plugin's `scripts/vault-post-commit.sh`; copy it again
 runs in the background. A failed pull or push (offline, a locked SSH agent) is retried by the next
 commit, and its stderr is appended with a timestamp to `$CLAUDE_MEMORY_HOME/logs/vault-sync.log`
 (default `~/.claude-memory/logs/`). A pull that dies halfway can leave `.git/rebase-merge/` holding
-only an `autostash` file, which makes every later pull and `rebase --abort` fail; before pulling,
-the hook removes a `rebase-merge` folder whose only entry is `autostash`, saves the autostash commit as
-`refs/keep/autostash-<date>` and logs it. It takes `flock -n .git/vault-sync.lock` (the lock the 5-minute sync timers use) and skips with one log line when it is held, so its `rebase --abort` never kills a timer's rebase; with no `flock` on PATH it runs unlocked. It does not push while `git ls-files -u` lists unmerged paths. `/memory:doctor` FAILs on a leftover `rebase-merge` /
-`rebase-apply` folder and on a vault more than 20 commits ahead or behind. It
+only an `autostash` file, which makes every later pull and `rebase --abort` fail; while any
+`rebase-merge` or `rebase-apply` folder exists the hook logs "rebase state found, not syncing; run
+/memory:doctor" and exits. It never deletes one: `/memory:doctor` prints the manual fix. It takes `flock -n .git/vault-sync.lock` (the lock the 5-minute sync timers use) and skips with one log line when it is held, so its `rebase --abort` never kills a timer's rebase; with no `flock` on PATH it runs unlocked. It does not push while `git ls-files -u` lists unmerged paths. `/memory:doctor` FAILs on a rebase folder and on a vault more than 20 commits ahead or behind. It
 pulls the current branch with rebase first (`origin HEAD` would pull the remote's default branch)
 because a second machine that pushes first makes every later plain push a non-fast-forward
 rejection, silently, forever. `.git/hooks` is not versioned, so each clone needs

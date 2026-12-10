@@ -10,7 +10,7 @@ import { execFileSync, spawn } from 'node:child_process';
 const HOOK = fileURLToPath(new URL('./vault-post-commit.sh', import.meta.url));
 const DOCTOR = fileURLToPath(new URL('./doctor.sh', import.meta.url));
 
-test('hook clears a stale rebase-merge, keeps the autostash, pushes and logs; doctor fails on it', () => {
+test('stale rebase-merge: hook skips and logs, doctor fails with the fix, nothing is deleted', () => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vault-sync-')));
   const vault = path.join(tmp, 'vault');
   const remote = path.join(tmp, 'remote.git');
@@ -49,26 +49,24 @@ test('hook clears a stale rebase-merge, keeps the autostash, pushes and logs; do
     const stale = path.join(vault, '.git', 'rebase-merge');
     fs.mkdirSync(stale);
     fs.writeFileSync(path.join(stale, 'autostash'), stash + '\n');
-    const old = new Date(Date.now() - 120_000);
-    fs.utimesSync(stale, old, old);
 
     const doctor = () => execFileSync('bash', [DOCTOR], { env, encoding: 'utf8' });
-    assert.match(doctor(), /FAIL vault git: stale rebase-merge folder/);
-
-    // git itself refuses to pull while the folder is there — the symptom this hook must cure.
-    assert.throws(() => git(vault, 'pull', '-q', '--rebase', 'origin', 'main'));
-    assert.ok(fs.existsSync(stale));
+    const out = doctor();
+    assert.match(out, /FAIL vault git: rebase-merge folder found/);
+    assert.match(out, /pgrep -x git/);
+    assert.match(out, /update-ref refs\/keep\/autostash-/);
 
     execFileSync('sh', [HOOK], { cwd: vault, env: { ...env, VAULT_SYNC_FG: '1' } });
 
-    assert.ok(!fs.existsSync(stale), 'stale folder removed');
-    const kept = git(vault, 'for-each-ref', '--format=%(objectname)', 'refs/keep/');
-    assert.strictEqual(kept, stash, 'autostash saved under refs/keep/autostash-*');
-    assert.match(git(vault, 'for-each-ref', 'refs/keep/'), /refs\/keep\/autostash-\d{4}-\d\d-\d\d/);
-    assert.strictEqual(git(remote, 'log', '-1', '--format=%s', 'main'), 'local', 'pushed');
+    assert.ok(fs.existsSync(path.join(stale, 'autostash')), 'nothing deleted');
+    assert.strictEqual(git(vault, 'for-each-ref', 'refs/keep/'), '', 'no ref written');
+    assert.strictEqual(git(remote, 'log', '-1', '--format=%s', 'main'), 'base', 'no push');
     const log = fs.readFileSync(path.join(state, 'logs', 'vault-sync.log'), 'utf8');
-    assert.match(log, /^\d{4}-\d\d-\d\dT[\d:+-]+ cleared stale .*rebase-merge/m);
-    assert.doesNotMatch(doctor(), /FAIL vault git/);
+    assert.match(
+      log,
+      /^\d{4}-\d\d-\d\dT[\d:+-]+ rebase state found, not syncing; run \/memory:doctor/m,
+    );
+    assert.match(doctor(), /FAIL vault git: rebase-merge folder found/, 'still reported');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -220,7 +218,7 @@ function vaultWithLocalCommit() {
   return { tmp, vault, remote, env, git, log };
 }
 
-test('hook leaves a rebase-apply and any non-autostash rebase-merge alone and skips the sync', () => {
+test('hook skips the sync and deletes nothing for any rebase-apply or rebase-merge folder', () => {
   const w = vaultWithLocalCommit();
   try {
     for (const [name, files] of [
@@ -236,31 +234,14 @@ test('hook leaves a rebase-apply and any non-autostash rebase-merge alone and sk
       assert.strictEqual(w.git(w.remote, 'log', '-1', '--format=%s', 'main'), 'base', 'no push');
       fs.rmSync(dir, { recursive: true });
     }
-    assert.match(w.log(), /skipped: a rebase or am is in progress/);
+    assert.match(w.log(), /rebase state found, not syncing/);
     assert.doesNotMatch(w.log(), /rebase --abort|git pull/);
   } finally {
     fs.rmSync(w.tmp, { recursive: true, force: true });
   }
 });
 
-test('hook keeps the stale folder and skips when the autostash cannot be saved', () => {
-  const w = vaultWithLocalCommit();
-  try {
-    const dir = path.join(w.vault, '.git', 'rebase-merge');
-    fs.mkdirSync(dir);
-    fs.writeFileSync(path.join(dir, 'autostash'), 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\n');
-    const old = new Date(Date.now() - 120_000);
-    fs.utimesSync(dir, old, old);
-    assert.throws(() => execFileSync('sh', [HOOK], { cwd: w.vault, env: w.env, stdio: 'pipe' }));
-    assert.ok(fs.existsSync(dir), 'folder kept');
-    assert.match(w.log(), /skipped: stale .* could not be saved/);
-    assert.strictEqual(w.git(w.remote, 'log', '-1', '--format=%s', 'main'), 'base');
-  } finally {
-    fs.rmSync(w.tmp, { recursive: true, force: true });
-  }
-});
-
-test('doctor reports rebase-apply as in progress, with no delete advice', () => {
+test('doctor reports rebase-apply and never deletes it', () => {
   const w = vaultWithLocalCommit();
   try {
     fs.mkdirSync(path.join(w.vault, '.git', 'rebase-apply'));
@@ -268,8 +249,8 @@ test('doctor reports rebase-apply as in progress, with no delete advice', () => 
       env: { ...w.env, CLAUDE_VAULT: w.vault },
       encoding: 'utf8',
     });
-    assert.match(out, /FAIL vault git: a rebase or am is in progress \(rebase-apply\)/);
-    assert.doesNotMatch(out, /rm -rf [^\n]*rebase-apply/);
+    assert.match(out, /FAIL vault git: rebase-apply folder found/);
+    assert.ok(fs.existsSync(path.join(w.vault, '.git', 'rebase-apply')));
   } finally {
     fs.rmSync(w.tmp, { recursive: true, force: true });
   }
@@ -298,20 +279,6 @@ test('with the real flock, a held .git/vault-sync.lock makes the hook skip', (t)
     assert.strictEqual(w.git(w.remote, 'log', '-1', '--format=%s', 'main'), 'local', 'lock free');
   } finally {
     release();
-    fs.rmSync(w.tmp, { recursive: true, force: true });
-  }
-});
-
-test('hook leaves a fresh autostash-only rebase-merge alone (a pull may be starting)', () => {
-  const w = vaultWithLocalCommit();
-  try {
-    const dir = path.join(w.vault, '.git', 'rebase-merge');
-    fs.mkdirSync(dir);
-    fs.writeFileSync(path.join(dir, 'autostash'), 'x\n');
-    execFileSync('sh', [HOOK], { cwd: w.vault, env: w.env });
-    assert.ok(fs.existsSync(dir));
-    assert.match(w.log(), /skipped: a rebase or am is in progress/);
-  } finally {
     fs.rmSync(w.tmp, { recursive: true, force: true });
   }
 });
