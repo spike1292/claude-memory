@@ -1,0 +1,51 @@
+docs/rules-explained.md
+  s_a5fb48376aa73f::t_ef4e0170dc7ec3 1-549
+hooks/lib/distill-session.mjs
+  s_a5fb48376aa73f::t_1a1abc495835e1 15
+hooks/lib/hook-io.mjs
+  s_a5fb48376aa73f::t_dfc7d68fdd360c 123,163,434,482,493,513,521,539,653
+hooks/lib/paths.mjs
+  s_a5fb48376aa73f::t_c4e8c8f8212246 85,164,380,427
+hooks/lib/semantic-index-refresh.mjs
+  s_a5fb48376aa73f::t_901926aa48dd2d 13,106,133
+hooks/session-context.mjs
+  s_a5fb48376aa73f::t_6db9ac0070da40 4
+hooks/vault-memory-sync.test.mjs
+  s_a5fb48376aa73f::t_89612e8fa0ef04 5
+scripts/lib/bench-hooks.mjs
+  s_a5fb48376aa73f::t_741cee9cdac9ae 10
+scripts/lib/doctor-perf.mjs
+  s_a5fb48376aa73f::t_294bb5e8364eb2 5
+scripts/lib/hook-stats.mjs
+  s_a5fb48376aa73f::t_88107971e12c55 3-4,768
+scripts/lib/memory-semantic.mjs
+  s_a5fb48376aa73f::t_24f7a4dd9bc5ae 14,17,405,607
+scripts/lib/model-default.mjs
+  s_a5fb48376aa73f::t_557edd273ffecd 1
+scripts/lib/prune-logs.mjs
+  s_a5fb48376aa73f::t_e299cd78567d59 23
+scripts/lib/slim-install.mjs
+  s_a5fb48376aa73f::t_5e66fa7423a323 96
+scripts/memory-mark.mjs
+  s_a5fb48376aa73f::t_96ddaafefe1b10 7
+scripts/memory-semantic.mjs
+  s_a5fb48376aa73f::t_2651db049bd680 137,160,193,271,595
+CLAUDE.md
+  s_a5fb48376aa73f::t_4d74b619843021 5-9,13-14,16-18,21,26-27,29,33-34,37,43-44,47-96,107,109-113,117-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a4f72e85e8f13c97a2b921d03e490269f2c5c16b",
+  "prompts": {},
+  "sessions": {
+    "s_a5fb48376aa73f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f34be721-3fae-468a-8977-9d394ad52307",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
