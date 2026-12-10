@@ -229,10 +229,24 @@ if [ -d "$VAULT" ]; then
   # will ever commit, so a vault nested in an unrelated repo never gets written to.
   if command -v git >/dev/null 2>&1 && git -C "$VAULT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     ok "vault kind: git-backed"
+    for rb in rebase-merge rebase-apply; do
+      rbdir=$(git -C "$VAULT" rev-parse --path-format=absolute --git-path "$rb" 2>/dev/null)
+      [ -d "$rbdir" ] || continue
+      if [ -e "$rbdir/head-name" ]; then
+        fail "vault git: a rebase is in progress ($rb)" \
+          "finish it in $VAULT (git rebase --continue) or git rebase --abort. A running pull is fine; one that died is not."
+      else
+        fail "vault git: stale $rb folder, so every pull fails and nothing syncs" \
+          "git -C $VAULT update-ref refs/keep/autostash-manual \$(cat $rbdir/autostash) (if that file exists), then rm -rf $rbdir. The post-commit hook scripts/vault-post-commit.sh does both on the next commit."
+      fi
+    done
     # #116: the local tracking ref only — no fetch, so it works offline and never touches auth.
     if ahead=$(git -C "$VAULT" rev-list --count '@{u}..HEAD' 2>/dev/null); then
       behind=$(git -C "$VAULT" rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)
-      if [ "$ahead" -gt 0 ] && [ "$behind" -gt 0 ]; then
+      if [ "$ahead" -gt 20 ] || [ "$behind" -gt 20 ]; then
+        fail "vault git: $ahead ahead and $behind behind upstream (last fetch)" \
+          "sync has stopped. Run git pull --rebase --autostash in $VAULT, then git push; see $STATE/logs/vault-sync.log for why the hook did not."
+      elif [ "$ahead" -gt 0 ] && [ "$behind" -gt 0 ]; then
         warn "vault git: diverged, $ahead ahead and $behind behind upstream" \
           "a push is rejected until the two sides are merged, so nothing pushes again. Run git pull --rebase in $VAULT and fix any conflict (README, \"Pushing a git-backed vault\")."
       elif [ "$ahead" -ge 20 ]; then

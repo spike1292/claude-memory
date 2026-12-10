@@ -250,12 +250,17 @@ is 20 or more commits ahead of its upstream (counted on the local tracking ref, 
 on every commit — the distiller's and your own — add a `post-commit` hook to the vault repo:
 
 ```sh
-#!/bin/sh
-(git pull -q --rebase --autostash origin "$(git branch --show-current)" >/dev/null 2>&1 || git rebase --abort >/dev/null 2>&1; git push -q origin HEAD >/dev/null 2>&1) &
+cp "$(cat ~/.claude-memory/plugin-root)/scripts/vault-post-commit.sh" <vault>/.git/hooks/post-commit
 ```
 
-Save it as `<vault>/.git/hooks/post-commit` and `chmod +x` it. It uses your own git and SSH setup;
-a failed pull or push (offline, a locked SSH agent) is silent and retried by the next commit. It
+The hook is a copy of the plugin's `scripts/vault-post-commit.sh`; copy it again after an update. It uses your own git and SSH setup and
+runs in the background. A failed pull or push (offline, a locked SSH agent) is retried by the next
+commit, and its stderr is appended with a timestamp to `$CLAUDE_MEMORY_HOME/logs/vault-sync.log`
+(default `~/.claude-memory/logs/`). A pull that dies halfway can leave `.git/rebase-merge/` holding
+only an `autostash` file, which makes every later pull and `rebase --abort` fail; before pulling,
+the hook removes such a folder (one without `head-name`), saves the autostash commit as
+`refs/keep/autostash-<date>` and logs it. It takes `flock -n .git/vault-sync.lock` (the lock the 5-minute sync timers use) and skips with one log line when it is held, so its `rebase --abort` never kills a timer's rebase; with no `flock` on PATH it runs unlocked. It does not push while `git ls-files -u` lists unmerged paths. `/memory:doctor` FAILs on a leftover `rebase-merge` /
+`rebase-apply` folder and on a vault more than 20 commits ahead or behind. It
 pulls the current branch with rebase first (`origin HEAD` would pull the remote's default branch)
 because a second machine that pushes first makes every later plain push a non-fast-forward
 rejection, silently, forever. `.git/hooks` is not versioned, so each clone needs
