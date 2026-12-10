@@ -1,0 +1,21 @@
+.github/workflows/claude-review.yml
+  s_a5fb48376aa73f::t_17a7251a07b119 55-56
+docs/decisions/2026-08-23-comment-reader-distance.md
+  s_a5fb48376aa73f::t_022d95656d1258 163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57b38c540e42698862b82f37ea5c3cac4b1d0b7b",
+  "prompts": {},
+  "sessions": {
+    "s_a5fb48376aa73f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f34be721-3fae-468a-8977-9d394ad52307",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
