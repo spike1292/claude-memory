@@ -1,0 +1,23 @@
+CLAUDE.md
+  s_a5fb48376aa73f::t_e0765184269ef9 79
+docs/README.md
+  s_a5fb48376aa73f::t_24981439f7f5c1 46
+docs/vision.md
+  s_a5fb48376aa73f::t_92531700be0a35 133,136,141,161,166,176,186,191,212,217,222,228,272,477,484,490
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "518f870d8e93d40fe216c117aafabcd4dba1e456",
+  "prompts": {},
+  "sessions": {
+    "s_a5fb48376aa73f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f34be721-3fae-468a-8977-9d394ad52307",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
