@@ -1,6 +1,4 @@
 // Run: node --test scripts/vault-post-commit.test.mjs
-// The 2026-12-03 failure: a pull died halfway and left .git/rebase-merge/autostash alone, after
-// which every pull and `rebase --abort` failed, silently, for 7 days.
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -51,6 +49,8 @@ test('hook clears a stale rebase-merge, keeps the autostash, pushes and logs; do
     const stale = path.join(vault, '.git', 'rebase-merge');
     fs.mkdirSync(stale);
     fs.writeFileSync(path.join(stale, 'autostash'), stash + '\n');
+    const old = new Date(Date.now() - 120_000);
+    fs.utimesSync(stale, old, old);
 
     const doctor = () => execFileSync('bash', [DOCTOR], { env, encoding: 'utf8' });
     assert.match(doctor(), /FAIL vault git: stale rebase-merge folder/);
@@ -249,6 +249,8 @@ test('hook keeps the stale folder and skips when the autostash cannot be saved',
     const dir = path.join(w.vault, '.git', 'rebase-merge');
     fs.mkdirSync(dir);
     fs.writeFileSync(path.join(dir, 'autostash'), 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\n');
+    const old = new Date(Date.now() - 120_000);
+    fs.utimesSync(dir, old, old);
     assert.throws(() => execFileSync('sh', [HOOK], { cwd: w.vault, env: w.env, stdio: 'pipe' }));
     assert.ok(fs.existsSync(dir), 'folder kept');
     assert.match(w.log(), /skipped: stale .* could not be saved/);
@@ -296,6 +298,32 @@ test('with the real flock, a held .git/vault-sync.lock makes the hook skip', (t)
     assert.strictEqual(w.git(w.remote, 'log', '-1', '--format=%s', 'main'), 'local', 'lock free');
   } finally {
     release();
+    fs.rmSync(w.tmp, { recursive: true, force: true });
+  }
+});
+
+test('hook leaves a fresh autostash-only rebase-merge alone (a pull may be starting)', () => {
+  const w = vaultWithLocalCommit();
+  try {
+    const dir = path.join(w.vault, '.git', 'rebase-merge');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'autostash'), 'x\n');
+    execFileSync('sh', [HOOK], { cwd: w.vault, env: w.env });
+    assert.ok(fs.existsSync(dir));
+    assert.match(w.log(), /skipped: a rebase or am is in progress/);
+  } finally {
+    fs.rmSync(w.tmp, { recursive: true, force: true });
+  }
+});
+
+test('an offline pull logs one error, not a second one for rebase --abort', () => {
+  const w = vaultWithLocalCommit();
+  try {
+    w.git(w.vault, 'remote', 'set-url', 'origin', path.join(w.tmp, 'gone.git'));
+    assert.throws(() => execFileSync('sh', [HOOK], { cwd: w.vault, env: w.env, stdio: 'pipe' }));
+    assert.doesNotMatch(w.log(), /rebase --abort/);
+    assert.match(w.log(), /failed \(exit \d+\): git pull/);
+  } finally {
     fs.rmSync(w.tmp, { recursive: true, force: true });
   }
 });

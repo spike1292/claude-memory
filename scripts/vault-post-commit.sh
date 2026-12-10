@@ -1,8 +1,9 @@
 #!/bin/sh
 # Vault post-commit hook: pull --rebase, then push. Install: README, "Pushing a git-backed vault".
 # Every git error goes to $CLAUDE_MEMORY_HOME/logs/vault-sync.log with a timestamp. A pull that dies
-# halfway leaves .git/rebase-merge/ holding only `autostash`; every later pull and `rebase --abort`
-# then fail, so exactly that folder is cleared first (autostash kept under refs/keep/).
+# halfway leaves .git/rebase-merge/ holding only `autostash`, which makes every later pull and
+# `rebase --abort` fail (CHANGELOG, Unreleased). Exactly that folder is cleared first; the autostash
+# is kept under refs/keep/.
 [ -n "$VAULT_SYNC_FG" ] || { VAULT_SYNC_FG=1 "$0" "$@" >/dev/null 2>&1 & exit 0; }
 
 LOG="${CLAUDE_MEMORY_HOME:-$HOME/.claude-memory}/logs/vault-sync.log"
@@ -27,7 +28,8 @@ fi
 rm_dir=$(git rev-parse --git-path rebase-merge)
 ra_dir=$(git rev-parse --git-path rebase-apply)
 # The one stale shape seen: rebase-merge/ whose only entry is `autostash`. Nothing else is cleared.
-if [ -d "$rm_dir" ] && [ "$(ls -A "$rm_dir")" = autostash ]; then
+# Older than a minute: without flock a pull that is just starting also has a bare rebase-merge/.
+if [ -d "$rm_dir" ] && [ "$(ls -A "$rm_dir")" = autostash ] && [ -n "$(find "$rm_dir" -maxdepth 0 -mmin +1)" ]; then
   sha=$(cat "$rm_dir/autostash")
   ref="refs/keep/autostash-$(date +%F-%H%M%S)"
   if git cat-file -e "$sha^{commit}" 2>/dev/null && run git update-ref "$ref" "$sha"; then
@@ -44,7 +46,10 @@ if [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then
 fi
 
 branch=$(git branch --show-current)
-run git pull -q --rebase --autostash origin "$branch" || run git rebase --abort
+if ! run git pull -q --rebase --autostash origin "$branch"; then
+  # Abort only a rebase our own pull left behind; offline, there is none.
+  if [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then run git rebase --abort; fi
+fi
 if ! unmerged=$(git ls-files -u 2>&1); then
   log "not pushing: git ls-files -u failed: $unmerged"
   exit 1
