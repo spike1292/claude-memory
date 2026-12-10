@@ -1,0 +1,27 @@
+CHANGELOG.md
+  s_0b9ba5561e2f8d::t_22b9305114d4e2 14
+README.md
+  s_0b9ba5561e2f8d::t_f5b9116440f97a 261
+scripts/doctor.sh
+  s_0b9ba5561e2f8d::t_927166da57d740 235-237,239-240
+scripts/vault-post-commit.sh
+  s_0b9ba5561e2f8d::t_798823936bc236 5,27-37,39-44,48-52
+scripts/vault-post-commit.test.mjs
+  s_0b9ba5561e2f8d::t_b163b2857c4b57 10,101-107,113,118-124,177-301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30848d3e86ec1c174e8452c09371205b69d723f2",
+  "prompts": {},
+  "sessions": {
+    "s_0b9ba5561e2f8d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5dc56a73-3c78-4128-85de-fbdeb03a1cb1",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
