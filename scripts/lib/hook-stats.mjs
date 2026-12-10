@@ -1,7 +1,7 @@
 // The `--hooks` half of /memory:doctor: what every hook did, and how long it took. The CLI entry
 // is scripts/doctor-perf.mjs. It is the continuous version of the one-off hand measurements
-// CLAUDE.md quotes for the ported gates (43-58 ms) and the shell link lint (74 ms vs 10.9 s) —
-// see CLAUDE.md's hook-cost section.
+// docs/rules-explained.md quotes for the ported gates (43-58 ms) and the shell link lint (74 ms vs 10.9 s) —
+// see docs/rules-explained.md's hook-cost section.
 //
 // Read-only, and the same hard rule as its two siblings: no server, no model, no index write, no
 // file written at all.
@@ -765,7 +765,7 @@ export function report({ logDir, manifest, days = DEFAULT_DAYS, slug = null }) {
   const recallLines = /** @type {RecallSize[]} */ (readLines(logFiles(logDir, days, 'recall')));
   const recall = recallLines.filter((r) => !slug || r.slug === slug);
   // `pruned` is unscoped by project like the sum inside summarize() and for the same reason
-  // (CLAUDE.md's retention section) — it rides on whichever line the day's first append happened
+  // (docs/rules-explained.md's retention section) — it rides on whichever line the day's first append happened
   // to be, which can be a RECALL line for a session that crosses UTC midnight with recall armed.
   //
   // Bounded by the HOOKS window's oldest day: `logFiles()` slices by file COUNT and the recall

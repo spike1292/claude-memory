@@ -12,7 +12,7 @@
 //
 // Ported from distill-session.py on 2026-08-16: macOS ships Python 3.9, which could not parse
 // this file's `str | None` annotations, so distillation was silently dead on a stock Mac. Why
-// Python was removed entirely: CLAUDE.md "no Python", docs/decisions/2026-08-17-bun.md. Imports
+// Python was removed entirely: docs/rules-explained.md "no Python", docs/decisions/2026-08-17-bun.md. Imports
 // paths.mjs for project-key resolution rather than re-deriving it.
 import fs from 'node:fs';
 import path from 'node:path';

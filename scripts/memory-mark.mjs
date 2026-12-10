@@ -4,7 +4,7 @@
 //   node scripts/memory-mark.mjs <note-name-or-path> [...]
 //   node scripts/memory-mark.mjs --unmark <note-name-or-path> [...]
 //
-// A script rather than instructions in /memory:prune — CLAUDE.md's Retrieval section (the
+// A script rather than instructions in /memory:prune — docs/rules-explained.md's Retrieval section (the
 // `reconcile: manual` bullet) has why: the instruction version produced four unmarked keeps.
 //
 // Entry only: argv, stdout, exit code. The logic and its tests live in lib/memory-mark.mjs.

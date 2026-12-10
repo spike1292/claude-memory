@@ -120,7 +120,7 @@ export function requireHookCwd(p) {
 
 /**
  * Debounce markers, and the timestamps in them. Live under $CLAUDE_MEMORY_HOME/cache/, not
- * ~/.cache/claude-* — CLAUDE.md's "all mutable state lives in $CLAUDE_MEMORY_HOME" rule.
+ * ~/.cache/claude-* — docs/rules-explained.md's "all mutable state lives in $CLAUDE_MEMORY_HOME" rule.
  * @param {string} name
  * @returns {string}
  */
@@ -160,7 +160,7 @@ const CLAIM = /^\.(?:retention-(\d{4}-\d{2}-\d{2})|dupes-(\d{4}-\d{2}-\d{2})-.+)
 
 /**
  * True once per marker name: `wx` create-if-absent; any error (EEXIST too) means don't run.
- * See CLAUDE.md's retention section and docs/decisions/2026-08-21-log-retention-day-claim.md.
+ * See docs/rules-explained.md's retention section and docs/decisions/2026-08-21-log-retention-day-claim.md.
  * @param {string} dir
  * @param {string} name
  * @returns {boolean}
@@ -431,7 +431,7 @@ export function detach(cmd, args, { env, cwd, logFile } = {}) {
   }
 }
 
-// The only unbounded appends: semantic-index.log, distill.log, graphgen.log (CLAUDE.md's logging
+// The only unbounded appends: semantic-index.log, distill.log, graphgen.log (docs/rules-explained.md's logging
 // section). Two doors write to them, so both call trimLog() below — neither alone is enough.
 const LOG_MAX_BYTES = 1024 * 1024;
 const LOG_KEEP_BYTES = 256 * 1024;
@@ -479,7 +479,7 @@ export function logBanner(file, label, iso) {
 }
 
 // One JSONL appender, two families — shape, retention and error-swallowing contract are in
-// CLAUDE.md's logging section. The `logHook()` cost sweep (adding this call, six hooks, before
+// docs/rules-explained.md's logging section. The `logHook()` cost sweep (adding this call, six hooks, before
 // and after medians) is in docs/decisions/2026-08-20-hook-startup-cost.md.
 //
 // ponytail: `projectKey()` is left uncached for a checkout whose `.git` is a FILE (worktree or
@@ -490,7 +490,7 @@ export function logBanner(file, label, iso) {
 
 /**
  * Append one record to a daily-dated log family under `$CLAUDE_MEMORY_HOME/logs/`. Stamps `t` and
- * the project slug, then writes the caller's record verbatim after them (CLAUDE.md's "exactly one
+ * the project slug, then writes the caller's record verbatim after them (docs/rules-explained.md's "exactly one
  * JSONL appender" note). `slug` is the scoping key: the logs are MACHINE-WIDE, every project
  * appends to the same daily file. An unresolvable key logs `null` rather than throwing.
  *
@@ -510,7 +510,7 @@ export function appendJsonl(family, cwd, record) {
     }
     const dir = stateDir('logs');
     const file = path.join(dir, `${family}-${t.slice(0, 10)}.jsonl`);
-    // One atomic wx claim per day, taken BEFORE the pass — CLAUDE.md's retention section and
+    // One atomic wx claim per day, taken BEFORE the pass — docs/rules-explained.md's retention section and
     // docs/decisions/2026-08-21-log-retention-day-claim.md have the fail-closed reasoning.
     const day = t.slice(0, 10);
     /** @type {number | undefined} */
@@ -518,7 +518,7 @@ export function appendJsonl(family, cwd, record) {
     if (claim(dir, `.retention-${day}`)) {
       pruned = pruneDatedLogs(new Date(t)).length;
     }
-    // Deleting is work, so it logs itself, AFTER the caller's own fields (CLAUDE.md's "a pass that
+    // Deleting is work, so it logs itself, AFTER the caller's own fields (docs/rules-explained.md's "a pass that
     // deleted anything reports it" note) — omitted when nothing was deleted, never zero.
     fs.appendFileSync(
       file,
@@ -536,7 +536,7 @@ const DATED_LOG = /^(recall|hooks|distill)-(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 /**
  * Retention for the dated JSONL families: keep `logRetentionDays()` days, delete the rest.
- * DELETES, where the vault's log prune only moves — see CLAUDE.md's retention section for why.
+ * DELETES, where the vault's log prune only moves — see docs/rules-explained.md's retention section for why.
  *
  * Cutoff is UTC, from `toISOString()`, the same producer that writes the filenames — the vault
  * pruner's local-by-design `cutoffDate()` was wrong here: `TZ=Pacific/Kiritimati` with retention 0
@@ -650,7 +650,7 @@ export const COST_EVENT = /** @type {const} */ ({ extract: 'extract', judge: 'ju
 
 /**
  * One line per hook invocation. `extra` is one generic slot, always optional and omitted (never
- * zero) when not measured. `ms` is PROCESS START (CLAUDE.md's "logHook()'s ms" note).
+ * zero) when not measured. `ms` is PROCESS START (docs/rules-explained.md's "logHook()'s ms" note).
  * @param {HookLogInput} input
  */
 export function logHook({ hook, event = '', cwd, session, outcome, reason, extra }) {

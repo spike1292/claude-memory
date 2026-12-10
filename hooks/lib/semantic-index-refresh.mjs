@@ -10,7 +10,7 @@ import path from 'node:path';
 import { vault, projectKey, legacyKey, stateDir, scriptsDir, pluginRoot } from './paths.mjs';
 import { detach, logBanner } from './hook-io.mjs';
 
-// Constants, not literals — outcomeOf() below decides on them too; see CLAUDE.md's
+// Constants, not literals — outcomeOf() below decides on them too; see docs/rules-explained.md's
 // "reason string that an outcome mapper decides on" rule.
 export const REASONS = {
   noVault: 'no vault memory for this project',
@@ -103,7 +103,7 @@ export function plan(cwd, { vaultRoot = vault() } = {}) {
 /**
  * The environment the detached indexer runs under.
  * Two variables, not one — the session id alone is inherited by the distiller's own re-index too;
- * see CLAUDE.md's "indexer's line is guarded by MEMORY_INDEX_HOOK" note.
+ * see docs/rules-explained.md's "indexer's line is guarded by MEMORY_INDEX_HOOK" note.
  * @param {string} [session]
  * @returns {Record<string, string | undefined>}
  */
@@ -130,7 +130,7 @@ export function refresh(cwd, now = new Date(), session) {
     return p;
   }
   logBanner(p.logFile, p.slug, now.toISOString().replace(/\.\d+Z$/, 'Z'));
-  // Null pid is the only signal the spawn failed (it fails async) — see CLAUDE.md's
+  // Null pid is the only signal the spawn failed (it fails async) — see docs/rules-explained.md's
   // "gate that detaches decides its outcome on detach()'s pid" note.
   const pid = detach(process.execPath, p.args, {
     cwd,
