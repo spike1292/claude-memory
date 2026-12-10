@@ -1,0 +1,19 @@
+scripts/vault-post-commit.test.mjs
+  s_0b9ba5561e2f8d::t_b015752ef4e79a 224,228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e37ac3e237a4a58e97342bd67a988cffc35e63ef",
+  "prompts": {},
+  "sessions": {
+    "s_0b9ba5561e2f8d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5dc56a73-3c78-4128-85de-fbdeb03a1cb1",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
