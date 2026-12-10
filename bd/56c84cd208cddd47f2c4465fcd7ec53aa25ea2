@@ -1,0 +1,25 @@
+CHANGELOG.md
+  s_a5fb48376aa73f::t_45edb6e1def1b2 19
+CLAUDE.md
+  s_a5fb48376aa73f::t_1be8e76113057e 6-8,70,78,82
+commands/install.md
+  s_a5fb48376aa73f::t_03f3e63a29eb29 74
+docs/decisions/2026-08-15-model-choice.md
+  s_a5fb48376aa73f::t_1e2b7833429250 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bd56c84cd208cddd47f2c4465fcd7ec53aa25ea2",
+  "prompts": {},
+  "sessions": {
+    "s_a5fb48376aa73f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f34be721-3fae-468a-8977-9d394ad52307",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
