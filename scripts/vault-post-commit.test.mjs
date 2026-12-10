@@ -294,3 +294,16 @@ test('an offline pull logs one error, not a second one for rebase --abort', () =
     fs.rmSync(w.tmp, { recursive: true, force: true });
   }
 });
+
+test('hook does nothing on a detached HEAD but log it', () => {
+  const w = vaultWithLocalCommit();
+  try {
+    w.git(w.vault, 'checkout', '-q', '--detach');
+    execFileSync('sh', [HOOK], { cwd: w.vault, env: w.env });
+    assert.match(w.log(), /detached HEAD, not syncing/);
+    assert.doesNotMatch(w.log(), /git pull|git push/);
+    assert.strictEqual(w.git(w.remote, 'log', '-1', '--format=%s', 'main'), 'base', 'no push');
+  } finally {
+    fs.rmSync(w.tmp, { recursive: true, force: true });
+  }
+});

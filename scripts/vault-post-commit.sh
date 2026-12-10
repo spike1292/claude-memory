@@ -34,8 +34,9 @@ if [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then
 fi
 
 branch=$(git branch --show-current)
-# ponytail: a manual rebase started during this pull would be aborted too; the vault is not
-# rebased by hand, so no re-check. Add one if that changes.
+[ -n "$branch" ] || { log "detached HEAD, not syncing"; exit 0; }
+# ponytail: after a failed pull any rebase folder is taken for ours, so a manual rebase started
+# during the pull gets aborted too. The vault is not rebased by hand; add a marker check if it is.
 if ! run git pull -q --rebase --autostash origin "$branch"; then
   if [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then run git rebase --abort; fi
 fi
