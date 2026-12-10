@@ -52,8 +52,8 @@ jobs:
 
             Review this pull request. The PR branch is already checked out.
 
-            Read CLAUDE.md first — it holds the invariants below and the reasoning behind
-            them. A comment's home is decided by reader distance, never by its length: it
+            Read CLAUDE.md first — it holds the invariants below as one-line rules — and
+            docs/rules-explained.md for the reasoning behind them. A comment's home is decided by reader distance, never by its length: it
             stays if whoever edits that function needs the fact now, with the number at
             the reader's eye — one line is the target, not a cap, so do not flag a
             three-line mechanism that cannot be said in one. It moves to
