@@ -71,7 +71,7 @@ MEM="${CLAUDE_PLUGIN_ROOT:-}"; [ -f "$MEM/scripts/memory-semantic.mjs" ] || MEM=
    - **share** — inside a plugin cache, `share-modules.mjs` points installed versions at one
      `node_modules` in `$STATE`. Report reclaimed space from its output. Skipped elsewhere.
    - **slim** — `slim-install.mjs` removes unused dependencies and binaries. Run
-     `(cd "$MEM" && du -shL node_modules)` to verify the result against the size in `CLAUDE.md`.
+     `(cd "$MEM" && du -shL node_modules)` to verify the result against the size in `docs/rules-explained.md`.
    - **model** — `memory-semantic.mjs --check-embedding` fetches the weights into `$STATE/models`
      and checks that repeated embeddings, alone and in a batch, give the same vector.
    - **vault** — the resolved vault (env → config → default) must exist. Setup can create an

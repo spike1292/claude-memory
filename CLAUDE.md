@@ -3,8 +3,9 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 Each rule here is one line. The reasoning, measurements and incidents behind it are in
-[docs/rules-explained.md](docs/rules-explained.md) under the same heading — **read the matching
-section there before changing a rule or the code it guards.** The module map, flows and known hacks
+[docs/rules-explained.md](docs/rules-explained.md) — tooling rules under its `Commands`, architecture rules
+under `Architecture`, process rules under `Conventions` and `Working on this repo`. **Read the
+matching section there before changing a rule or the code it guards.** The module map, flows and known hacks
 are in [docs/architecture.md](docs/architecture.md).
 
 ## What this is
@@ -66,7 +67,7 @@ live `~/.claude/projects/*/memory` symlink.
 - All mutable state lives in `$CLAUDE_MEMORY_HOME/` (`db/ models/ logs/ run/ eval/`), never in the plugin dir.
 - Never resolve an absolute install path (`BASH_SOURCE`, `import.meta.url`). `${CLAUDE_PLUGIN_ROOT}` is reliable only in `hooks.json`; command bodies use the `plugin-root` breadcrumb.
 - Project identity is the normalised git remote (`project_key`), not the checkout path.
-- Retrieval: model profiles are not interchangeable (pooling is silent when wrong); batch size stays 1; one duplicate predicate (`dupeScore()`/`bestDupe()`) for both callers; dedup changes re-run `--dupe-eval` and quote caught/total with false count; `reconcile: manual` blocks both dedup arms.
+- Retrieval: model profiles are not interchangeable — dim, chunk size, prefixes, pooling and dupe/cluster thresholds are per-model, and wrong pooling is silent; batch size stays 1; one duplicate predicate (`dupeScore()`/`bestDupe()`) for both callers; dedup changes re-run `--dupe-eval` and quote caught/total with false count; `reconcile: manual` blocks both dedup arms.
 - Indexes are keyed per model; the active model comes only from `scripts/lib/model-default.mjs`.
 - `memory-recall.mjs` must never make a prompt wait on `--serve`.
 - One `--serve` per machine, keyed by model, with three memory bounds (`enableCpuMemArena: false`, `MAX_CHARS` clamp, `modelIdleMs`/`serveIdleMs`). Only an `ECONNREFUSED` socket may be unlinked.
@@ -74,11 +75,11 @@ live `~/.claude/projects/*/memory` symlink.
 - Two shell files remain (`vault-memory-sync.sh`, `doctor.sh`). **Do not port `vault-memory-sync.sh`.**
 - Read a hook payload with `readStdin()` + `payload()`, never `Response`. Do not hand-time hooks — use `bench-hooks.mjs`; quote no timing without vault backing and real note counts.
 - Exactly one JSONL appender: `appendJsonl()` in `hook-io.mjs`. Dated filenames are the rotation; no size cap. Every headless `claude -p` argv comes from `headlessArgv()`.
-- `MEMORY_MACHINE_RUN` is a label, never a guard; recursion guards are the `*_CHILD` variables.
+- `MEMORY_MACHINE_RUN` is a label, never a guard — it stamps `machine: true` and `--hooks` leaves those lines out; recursion guards are the `*_CHILD` variables.
 - Log retention: size cap for free-form logs, age cap (`pruneDatedLogs()`, UTC, day claim with `wx`) for dated JSONL. Do not replace the day-claim guard without reading its decision record.
 - Hook timeouts live in `hooks.json` only. A gate logs its decision; the work logs itself. The indexer's worker line is guarded by `MEMORY_INDEX_HOOK`. A detaching gate decides its outcome on `detach()`'s pid.
 - Cost fields are optional and omitted, never zero; never print an estimate like a measurement; never estimate distiller cost from transcript length.
-- `MEMORY.md` load cap is `AUTO_MEMORY_CAP` in `hooks/lib/memory-link-lint.mjs` — report it, never trim the MOC, never copy the number.
+- `MEMORY.md` load cap is `AUTO_MEMORY_CAP` in `hooks/lib/memory-link-lint.mjs` — report it, never trim the MOC, never copy the number. `/memory:doctor` names only the current project; other slugs are private remotes.
 - Hooks are best-effort and never block; every hook stands down in a child run (`isChildRun()` / `standDown()`).
 - Exception: `distill-session`'s worker calls `paths.requireVault()` and aborts rather than writing to a guessed vault. `vault-memory-sync.sh` is the known unclosed case.
 - A reason string an outcome mapper decides on is a constant (`GATE_REASONS`, `REASONS`), not a literal.

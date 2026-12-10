@@ -40,7 +40,7 @@ bugs in the harness, not the model**:
    1800-char text), below its 17x parameter ratio — 3.8h extrapolated at the old, unequal length
    became 7 min actual once aligned.
 2. "Worse retrieval" — mean pooling on a CLS-trained model. @5 25.0% → 67.9% once fixed (see
-   `CLAUDE.md` "Model profiles are not interchangeable" for this figure).
+   `docs/rules-explained.md` "Model profiles are not interchangeable" for this figure).
 
 Both failures were silent. Neither raised an error; both produced numbers that looked like a
 verdict on bge-m3. A model does not get disqualified until the thing measuring it is checked.
