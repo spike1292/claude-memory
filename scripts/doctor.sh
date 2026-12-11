@@ -378,6 +378,22 @@ if command -v node >/dev/null 2>&1; then
     warn "could not estimate what MEMORY.md costs per session start" \
          "node could not read scripts/lib/hook-stats.mjs from $ROOT. Re-run: node -e 'import(\"$ROOT/scripts/lib/hook-stats.mjs\")'"
   fi
+  # #269: a `merge=union` vault keeps both machines' lines, frontmatter keys included.
+  if dup_lines=$(node -e '
+    import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) =>
+      process.stdout.write(m.dupKeyReport(process.argv[2], process.argv[3]).join("\n")),
+    );' "$ROOT/hooks/lib/validate-note.mjs" "$VAULT" "$slug" 2>/dev/null); then
+    while IFS=$'\t' read -r status msg fix; do
+      case "$status" in
+        ok) ok "$msg" ;;
+        warn) warn "$msg" "$fix" ;;
+        *) warn "unrecognised frontmatter status: $status" "$msg" ;;
+      esac
+    done <<< "$dup_lines"
+  else
+    warn "could not check frontmatter for duplicate keys" \
+         "node could not read hooks/lib/validate-note.mjs from $ROOT. Re-run: node -e 'import(\"$ROOT/hooks/lib/validate-note.mjs\")'"
+  fi
 else
   warn "cannot measure MEMORY.md without node" "install node >= 22.5; nothing else here needs it more."
 fi

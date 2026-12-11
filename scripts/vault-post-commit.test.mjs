@@ -307,3 +307,57 @@ test('hook does nothing on a detached HEAD but log it', () => {
     fs.rmSync(w.tmp, { recursive: true, force: true });
   }
 });
+
+// #269: the README's `.gitattributes` lines, end to end through this hook. Both machines append to
+// one note; without union the second pull conflicts, is aborted, and nothing pushes again.
+test('union merge: two clones append to one note, both pushes land, both lines remain', () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vault-sync-')));
+  const env = {
+    PATH: process.env.PATH,
+    HOME: tmp,
+    CLAUDE_MEMORY_HOME: path.join(tmp, 'state'),
+    VAULT_SYNC_FG: '1',
+    // The hook rebases, and a rebase commits: it needs an identity the isolated HOME lacks.
+    GIT_AUTHOR_NAME: 't',
+    GIT_AUTHOR_EMAIL: 't@t',
+    GIT_COMMITTER_NAME: 't',
+    GIT_COMMITTER_EMAIL: 't@t',
+  };
+  const git = (/** @type {string} */ cwd, /** @type {string[]} */ ...a) =>
+    execFileSync('git', ['-c', 'commit.gpgsign=false', ...a], {
+      cwd,
+      env,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }).trim();
+  try {
+    const remote = path.join(tmp, 'remote.git');
+    const [a, b] = ['a', 'b'].map((d) => path.join(tmp, d));
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote], { env });
+    fs.mkdirSync(a);
+    git(a, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(a, '.gitattributes'), '*.md merge=union\n*.jsonl merge=union\n');
+    fs.writeFileSync(path.join(a, 'n.md'), '---\nname: n\n---\n\n- base\n');
+    git(a, 'add', '.gitattributes', 'n.md');
+    git(a, 'commit', '-q', '-m', 'base');
+    git(a, 'remote', 'add', 'origin', remote);
+    git(a, 'push', '-q', '-u', 'origin', 'main');
+    git(tmp, 'clone', '-q', remote, b);
+
+    for (const [dir, line] of [
+      [a, '- from a'],
+      [b, '- from b'],
+    ]) {
+      fs.appendFileSync(path.join(dir, 'n.md'), `${line}\n`);
+      git(dir, 'commit', '-qam', line);
+    }
+    for (const dir of [a, b]) execFileSync('sh', [HOOK], { cwd: dir, env, stdio: 'pipe' });
+
+    const remoteNote = git(remote, 'show', 'main:n.md');
+    assert.match(remoteNote, /- from a/);
+    assert.match(remoteNote, /- from b/);
+    assert.strictEqual(git(b, 'rev-parse', 'HEAD'), git(remote, 'rev-parse', 'main'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

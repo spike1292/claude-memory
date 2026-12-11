@@ -69,3 +69,43 @@ test('the entry reads the real index: duplicate pairs on the first start of the 
   assert.match(first, /1\.000 \[Patterns\] a \/ b/);
   assert.doesNotMatch(run(), /duplicate pair/, 'second start the same day stays quiet');
 });
+
+test('the entry shows the user one line when the vault is diverged, nothing when level', (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lint-push-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const [home, state, vault, other, cwd] = ['home', 'state', 'vault', 'other', 'proj'].map((d) =>
+    path.join(root, d),
+  );
+  for (const d of [home, vault, cwd]) fs.mkdirSync(d);
+  const remote = path.join(root, 'remote.git');
+  /** @type {NodeJS.ProcessEnv} */
+  const env = { ...process.env, HOME: home, CLAUDE_MEMORY_HOME: state, CLAUDE_VAULT: vault };
+  /** @param {string} dir @param {string[]} args */
+  const git = (dir, ...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+      { cwd: dir, env, stdio: 'pipe' },
+    );
+  git(root, 'init', '-q', '--bare', '-b', 'main', remote);
+  git(vault, 'init', '-q', '-b', 'main');
+  git(vault, 'commit', '-q', '--allow-empty', '-m', 'base');
+  git(vault, 'remote', 'add', 'origin', remote);
+  git(vault, 'push', '-q', '-u', 'origin', 'main');
+  const run = () =>
+    execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', HOOK], {
+      input: JSON.stringify({ cwd, hook_event_name: 'SessionStart' }),
+      encoding: 'utf8',
+      env,
+    });
+  assert.doesNotMatch(run(), /vault push failing/, 'level vault');
+
+  git(vault, 'commit', '-q', '--allow-empty', '-m', 'here');
+  git(root, 'clone', '-q', remote, other);
+  git(other, 'commit', '-q', '--allow-empty', '-m', 'there');
+  git(other, 'push', '-q');
+  git(vault, 'fetch', '-q');
+  const out = JSON.parse(run());
+  assert.match(out.systemMessage, /^vault push failing: 1 ahead, 1 behind upstream/);
+  assert.match(out.hookSpecificOutput.additionalContext, /vault push failing/);
+});

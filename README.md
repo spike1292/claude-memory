@@ -149,7 +149,7 @@ how every session reads; that should be your decision, not a default.
 | --- | --- |
 | `vault-memory-sync` | points this project's memory dir at its vault folder; emits the standing retrieval rules |
 | `insights-surface` | surfaces recent `Mistakes/` titles, so past lessons are in context before similar work |
-| `memory-link-lint` | names L1 notes reachable only from the MOC — an orphan in the note graph |
+| `memory-link-lint` | names L1 notes reachable only from the MOC — an orphan in the note graph; warns when the vault stops pushing |
 | `semantic-index-refresh` | refreshes the vector index in the background; a no-op costs a stat pass |
 | `graph-staleness-check` | regenerates the codebase graph digest when commits have moved past it |
 
@@ -267,6 +267,19 @@ rejection, silently, forever. `.git/hooks` is not versioned, so each clone needs
 it again. **A rebase conflict is aborted, not resolved**: the vault stays diverged, nothing pushes,
 and a human must run `git pull --rebase` in the vault. `/memory:doctor` warns when the vault is both
 ahead and behind its upstream.
+
+Both machines append to the same notes, so a plain pull conflicts on almost every shared note. Commit
+a `.gitattributes` at the vault root so git keeps both sides' lines instead:
+
+```gitattributes
+*.md merge=union
+*.jsonl merge=union
+```
+
+The risk: when both machines change the same frontmatter key, the note keeps it twice.
+`/memory:doctor` names this project's notes with a duplicate key. When the vault is diverged, or
+20 or more commits ahead, each session start shows `vault push failing: N ahead, M behind upstream`,
+read from the last fetch (no network call).
 
 **Never point a hook at a throwaway vault on a live machine.** `vault-memory-sync.sh` repoints the
 real `~/.claude/projects/*/memory` symlink to whatever `CLAUDE_VAULT` says. It copies rather than

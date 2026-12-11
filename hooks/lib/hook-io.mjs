@@ -702,13 +702,15 @@ export function systemMessage(text) {
 /**
  * SessionStart context: Claude Code reads `hookSpecificOutput`, Copilot CLI only the top-level
  * `additionalContext` and drops plain stdout (#217), and Codex CLI rejects any unknown field, the
- * top-level one included.
+ * top-level one included. `notice`, when given, is also shown to the user as `systemMessage`.
  *
  * @param {string} text
+ * @param {string} [notice]
  * @returns {string}
  */
-export function sessionContext(text) {
+export function sessionContext(text, notice) {
   return JSON.stringify({
+    ...(notice && { systemMessage: notice }),
     ...(harness() !== 'codex' && { additionalContext: text }),
     hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text },
   });
