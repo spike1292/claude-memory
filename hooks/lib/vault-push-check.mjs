@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { vault, memoryHome } from './paths.mjs';
 
-// The same bound /memory:doctor warns at.
+// Ahead alone warns from here. /memory:doctor grades the vault on its own thresholds in doctor.sh.
 export const AHEAD_LIMIT = 20;
 
 /**
@@ -33,11 +33,11 @@ export function pushWarning(vaultDir = vault()) {
   let real;
   try {
     real = fs.realpathSync(vaultDir);
+    const top = git(real, ['rev-parse', '--show-toplevel']);
+    if (!top || fs.realpathSync(top) !== real) return '';
   } catch {
     return '';
   }
-  const top = git(real, ['rev-parse', '--show-toplevel']);
-  if (!top || fs.realpathSync(top) !== real) return '';
   const counts = git(real, ['rev-list', '--left-right', '--count', 'HEAD...@{u}']);
   if (!counts) return '';
   const [ahead, behind] = counts.split(/\s+/).map(Number);
