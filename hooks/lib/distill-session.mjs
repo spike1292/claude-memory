@@ -241,16 +241,30 @@ export function reconcile(file, title, body, aliasLine, today) {
 function mergeAliases(text, aliasLine) {
   if (!aliasLine) return text;
   const m = text.match(/^_Also asked as: (.+)_\s*$/m);
-  if (!m) return `${text.replace(/\s+$/, '')}\n\n_Also asked as: ${aliasLine}._\n`;
-  const have = new Set(m[1].split(',').map((a) => a.trim().toLowerCase().replace(/\.+$/, '')));
+  if (!m) return `${text.replace(/\s+$/, '')}\n\n_Also asked as: ${capAliases(aliasLine)}._\n`;
+  const old = m[1].split(',').map((a) => a.trim().replace(/\.+$/, ''));
+  const have = new Set(old.map((a) => a.toLowerCase()));
   const add = aliasLine
     .split(',')
     .map((a) => a.trim())
     .filter((a) => a && !have.has(a.toLowerCase().replace(/\.+$/, '')));
   if (!add.length) return text;
-  const merged = `_Also asked as: ${m[1].replace(/\.+$/, '')}, ${add.join(', ')}._`;
+  const merged = `_Also asked as: ${capAliases([...old, ...add].join(', '))}._`;
   const at = /** @type {number} */ (m.index);
   return text.slice(0, at) + merged + text.slice(at + m[0].length);
+}
+
+/** Phrasings an `_Also asked as:` line keeps; the oldest (leftmost) go first (#268). */
+const MAX_ALIASES = 8;
+
+/** @param {string} line comma-separated phrasings @returns {string} the newest MAX_ALIASES of them */
+function capAliases(line) {
+  return line
+    .split(',')
+    .map((a) => a.trim())
+    .filter(Boolean)
+    .slice(-MAX_ALIASES)
+    .join(', ');
 }
 
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n/;
@@ -686,13 +700,33 @@ async function runJudge(llm, pairs, log) {
 // ---------------------------------------------------------------- notes
 
 /**
- * @param {Insights} insights
- * @param {{ vault: string, slug: string, today: string, llm: Llm, index: Index, log: CallLog }} run
- * @returns {Promise<{ written: number, merged: number, declined: number, arms: Arms, scores: number[], notes: WrittenNote[], judge: Record<string, number> }>}
+ * Lessons the harness already enforces: it blocks the action and says why, so a note adds nothing
+ * (#268). Matched against the candidate's whole body.
  */
-async function writeNotes(insights, { vault, slug, today, llm, index, log }) {
+const HARNESS_ENFORCED = [
+  /\b(chained|foreground|blocking)\s+`?sleep\b/i,
+  /\bsleep\b[^\n]{0,80}\b(was |is |got )?(blocked|refused|denied)\b/i,
+  /\binteractive (flags?|mode)\b[^\n]{0,40}\bnot supported\b/i,
+];
+
+/** Cap order: high, medium, unstated, low. @param {unknown} c */
+const rank = (c) =>
+  ({ high: 0, medium: 1, low: 3 })[
+    String(c ?? '')
+      .trim()
+      .toLowerCase()
+  ] ?? 2;
+
+/**
+ * @param {Insights} insights
+ * @param {{ vault: string, slug: string, today: string, llm: Llm, index: Index, log: CallLog, maxNew: number }} run
+ * @returns {Promise<{ written: number, merged: number, declined: number, capped: number, skipped: number, arms: Arms, scores: number[], notes: WrittenNote[], judge: Record<string, number> }>}
+ */
+async function writeNotes(insights, { vault, slug, today, llm, index, log, maxNew }) {
   const base = path.join(vault, 'Insights', slug);
   let declined = 0;
+  let capped = 0;
+  let skipped = 0;
   /** @type {Arms} */
   const arms = { embedding: 0, slugFallback: 0, inRun: 0 };
   /** @type {number[]} */
@@ -732,10 +766,7 @@ async function writeNotes(insights, { vault, slug, today, llm, index, log }) {
     if (existing.some((f) => f.endsWith(`-${sl}.md`) || f.slice(0, -3) === sl)) return;
     // paraphrase aliases -> retrievable by meaning, not just keywords (maintains cheap recall)
     const line = Array.isArray(aliases)
-      ? aliases
-          .filter((a) => typeof a === 'string' && a.trim())
-          .map((a) => a.trim())
-          .join(', ')
+      ? capAliases(aliases.filter((a) => typeof a === 'string').join(', '))
       : '';
     const text = line ? `${body.replace(/\s+$/, '')}\n\n_Also asked as: ${line}._\n` : body;
     // YAML-safe: quote the title so colons/quotes in it don't break frontmatter
@@ -803,6 +834,10 @@ async function writeNotes(insights, { vault, slug, today, llm, index, log }) {
       }
     }
 
+    if (notes.filter((n) => n.action === 'written').length >= maxNew) {
+      capped++;
+      return;
+    }
     const file = path.join(d, `${name}.md`);
     fs.writeFileSync(file, raw);
     if (vec) thisRun.push({ note: name, layer: folder, vec, file });
@@ -810,38 +845,34 @@ async function writeNotes(insights, { vault, slug, today, llm, index, log }) {
     notes.push({ file, title, action: 'written' });
   };
 
-  for (const it of insights.patterns || []) {
-    if (it?.title)
-      await emit(
-        'Patterns',
-        'pattern',
-        it.title,
-        `## ${it.title}\n\n${it.description ?? ''}\n`,
-        it.aliases,
-        it.confidence,
-      );
-  }
-  for (const it of insights.mistakes || []) {
-    if (it?.title)
-      await emit(
-        'Mistakes',
-        'mistake',
-        it.title,
-        `## ${it.title}\n\n**Error:** ${it.error ?? ''}\n\n**Fix:** ${it.fix ?? ''}\n`,
-        it.aliases,
-        it.confidence,
-      );
-  }
-  for (const it of insights.decisions || []) {
-    if (it?.title)
-      await emit(
-        'Decisions',
-        'decision',
-        it.title,
-        `## ${it.title}\n\n**Decision:** ${it.decision ?? ''}\n\n**Why:** ${it.why ?? ''}\n`,
-        it.aliases,
-        it.confidence,
-      );
+  /** @param {InsightItem[] | undefined} list @param {string} folder @param {string} tag @param {(it: InsightItem) => string} rest */
+  const of = (list, folder, tag, rest) =>
+    (list || [])
+      .filter((it) => it?.title)
+      .map((it) => ({ it, folder, tag, body: `## ${it.title}\n\n${rest(it)}\n` }));
+  const candidates = [
+    ...of(insights.patterns, 'Patterns', 'pattern', (it) => it.description ?? ''),
+    ...of(
+      insights.mistakes,
+      'Mistakes',
+      'mistake',
+      (it) => `**Error:** ${it.error ?? ''}\n\n**Fix:** ${it.fix ?? ''}`,
+    ),
+    ...of(
+      insights.decisions,
+      'Decisions',
+      'decision',
+      (it) => `**Decision:** ${it.decision ?? ''}\n\n**Why:** ${it.why ?? ''}`,
+    ),
+  ];
+  // Stable sort: the extractor's order breaks ties, so the cap drops the least confident first.
+  candidates.sort((a, b) => rank(a.it.confidence) - rank(b.it.confidence));
+  for (const c of candidates) {
+    if (HARNESS_ENFORCED.some((re) => re.test(c.body))) {
+      skipped++;
+      continue;
+    }
+    await emit(c.folder, c.tag, String(c.it.title), c.body, c.it.aliases, c.it.confidence);
   }
   const verdict = pending.length
     ? await runJudge(
@@ -884,7 +915,7 @@ async function writeNotes(insights, { vault, slug, today, llm, index, log }) {
   }
   const written = notes.filter((n) => n.action === 'written').length;
   const merged = notes.filter((n) => n.action === 'merged').length;
-  return { written, merged, declined, arms, scores, notes, judge };
+  return { written, merged, declined, capped, skipped, arms, scores, notes, judge };
 }
 
 /**
@@ -980,9 +1011,10 @@ function autoCommit(vault, notes, merged, slug) {
  *   now?: Date,
  *   vault?: string,
  *   session?: string,
+ *   maxNew?: number,
  * }} opts `key` is resolved by the gate while `cwd` still existed, absent from an older gate;
  *   `vault` defaults to paths.requireVault(), here, so no caller can skip the write-path guard
- * @returns {Promise<{ written: number, merged: number, declined: number, arms: Arms, scores: number[], judge: Record<string, number>, slug: string, redacted: number, notes: WrittenNote[] } | null>}
+ * @returns {Promise<{ written: number, merged: number, declined: number, capped: number, skipped: number, arms: Arms, scores: number[], judge: Record<string, number>, slug: string, redacted: number, notes: WrittenNote[] } | null>}
  */
 export async function distill(transcript, cwd, opts = /** @type {any} */ ({})) {
   const { key, llm, index, now = new Date(), session } = opts;
@@ -1014,14 +1046,16 @@ export async function distill(transcript, cwd, opts = /** @type {any} */ ({})) {
   /** @type {CallLog} */
   const log = { cwd, slug: resolved, session };
   const { value: insights, count: inAnswer } = redactDeep(await runExtractor(llm, convo, log));
-  const { written, merged, declined, arms, scores, notes, judge } = await writeNotes(insights, {
-    vault,
-    slug,
-    today: todayStr(now),
-    llm,
-    index,
-    log,
-  });
+  const { written, merged, declined, capped, skipped, arms, scores, notes, judge } =
+    await writeNotes(insights, {
+      vault,
+      slug,
+      today: todayStr(now),
+      llm,
+      index,
+      log,
+      maxNew: opts.maxNew ?? paths.distillMaxNew(),
+    });
   autoCommit(vault, notes, merged, slug);
   // Unconditionally: Memory/Logs can change without new Insights (e.g. /remember, manual edits).
   await index.refresh({ cwd, slug });
@@ -1029,6 +1063,8 @@ export async function distill(transcript, cwd, opts = /** @type {any} */ ({})) {
     written,
     merged,
     declined,
+    capped,
+    skipped,
     arms,
     scores,
     judge,

@@ -399,3 +399,27 @@ test('fileQuery names the path, its directories and the nearest package (#226)',
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('distillMaxNew: env wins, then config, then 3; 0 is a value (#268)', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'maxnew-'));
+  /** @param {Record<string, string>} env */
+  const maxNew = (env) =>
+    run(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import(${JSON.stringify(MODULE)}).then((m) => console.log(m.distillMaxNew()))`,
+      ],
+      { env: { ...process.env, CLAUDE_MEMORY_HOME: home, ...env }, encoding: 'utf8' },
+    ).trim();
+  const clear = { MEMORY_DISTILL_MAX_NEW: '' };
+  fs.writeFileSync(path.join(home, 'config.json'), '{}');
+  assert.equal(maxNew(clear), '3');
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ distillMaxNew: 5 }));
+  assert.equal(maxNew(clear), '5');
+  assert.equal(maxNew({ MEMORY_DISTILL_MAX_NEW: '0' }), '0');
+  assert.equal(maxNew({ MEMORY_DISTILL_MAX_NEW: ' ' }), '5', 'blank env is unset');
+  assert.equal(maxNew({ MEMORY_DISTILL_MAX_NEW: '-1' }), '3');
+  fs.rmSync(home, { recursive: true, force: true });
+});

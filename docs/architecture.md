@@ -344,6 +344,8 @@ SessionEnd AND Stop  ──▶ hooks/distill-session.mjs   ONE FILE, TWO MODES
                                    │     notes; slug Jaccard only if the daemon is silent.
                                    │     A hit merges instead of writing a new file.
                                    │     A FALSE MERGE DELETES A LESSON.
+                                   │     Then at most distillMaxNew (3) new files,
+                                   │     most confident first (#268).
                                    ├─ runJudge(): ONE more haiku call over the run's merge
                                    │     pairs; a proved reversal marks the old claim
                                    │     (superseded <date> by [[note#Update <date>]]) and

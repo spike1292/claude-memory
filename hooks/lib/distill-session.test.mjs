@@ -1405,7 +1405,7 @@ test('a returned confidence reaches the note as a line the audit accepts; anythi
       })),
     }),
   });
-  await w.run({ llm });
+  await w.run({ llm, maxNew: items.length });
   assert.match(llm.prompts[0].prompt, /"confidence":"high\|medium\|low"/, 'the prompt asks');
   const dir = w.dir('Patterns');
   const keys = ['title', 'date', 'project', 'tags', 'type'];
@@ -1697,4 +1697,94 @@ test('auto-commit unstages notes when commit fails after add succeeded', async (
     env: GIT_ENV,
   });
   assert.ok(!/^[AM]/m.test(status), 'add is rolled back when commit fails');
+});
+
+test('folding a 9th phrasing into a note holding 8 keeps 8 and drops the oldest (#268)', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alias-cap-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'n.md');
+  const eight = Array.from({ length: 8 }, (_, i) => `phrase ${i + 1}`);
+  fs.writeFileSync(file, `## n\n\nbody\n\n_Also asked as: ${eight.join(', ')}._\n`);
+  reconcile(file, 'n', '', 'phrase 9', '2026-12-11');
+  const line = fs.readFileSync(file, 'utf8').match(/^_Also asked as: (.+)\._$/m)?.[1];
+  assert.deepStrictEqual(line?.split(', '), [...eight.slice(1), 'phrase 9']);
+});
+
+test('a new note carries at most 8 phrasings (#268)', async (t) => {
+  const w = inProcess(t);
+  const aliases = Array.from({ length: 10 }, (_, i) => `alias ${i + 1}`);
+  await w.run({
+    llm: scriptedLlm({ extract: answer({ patterns: [{ title: 'Many aliases', aliases }] }) }),
+  });
+  const [f] = fs.readdirSync(w.dir('Patterns'));
+  const line = fs
+    .readFileSync(path.join(w.dir('Patterns'), f), 'utf8')
+    .match(/_Also asked as: (.+)\._/)?.[1];
+  assert.strictEqual(line?.split(', ').length, 8);
+});
+
+test('a session with 6 new candidates writes at most 3, the most confident first (#268)', async (t) => {
+  const w = inProcess(t);
+  const conf = ['low', 'high', undefined, 'medium', 'low', 'high'];
+  const words = [
+    'Alpha zebra',
+    'Bravo walrus',
+    'Charlie otter',
+    'Delta falcon',
+    'Echo badger',
+    'Foxtrot heron',
+  ];
+  const r = await w.run({
+    llm: scriptedLlm({
+      extract: answer({
+        patterns: conf.map((confidence, i) => ({ title: words[i], confidence })),
+      }),
+    }),
+  });
+  assert.deepStrictEqual([r?.written, r?.capped], [3, 3]);
+  assert.deepStrictEqual(
+    fs
+      .readdirSync(w.dir('Patterns'))
+      .map((f) => f.replace(/^\d{4}-\d{2}-\d{2}-/, ''))
+      .sort(),
+    ['bravo-walrus.md', 'delta-falcon.md', 'foxtrot-heron.md'],
+  );
+});
+
+test('a candidate above the dupe threshold merges, creates no file, and is not capped (#268)', async (t) => {
+  const w = inProcess(t);
+  const { PROFILE } = await import('../../scripts/lib/memory-semantic.mjs');
+  const old = w.note('Patterns', '2026-01-01-existing-lesson');
+  const r = await w.run({
+    llm: scriptedLlm({
+      extract: answer({
+        patterns: ['Restated', 'New a', 'New b', 'New c'].map((title) => ({ title })),
+      }),
+    }),
+    // One axis per candidate, so no two of them are in-run dupes of each other.
+    index: fakeIndex((req) => {
+      const vec = [0, 0, 0, 0];
+      vec[['Restated', 'New a', 'New b', 'New c'].findIndex((x) => req.card.includes(x))] = 1;
+      return /Restated/.test(req.card)
+        ? { best: { note: path.basename(old, '.md'), s: PROFILE.dupeMin + 0.01 }, vec }
+        : { best: null, vec };
+    }),
+  });
+  assert.deepStrictEqual([r?.written, r?.merged, r?.capped], [3, 1, 0]);
+  assert.ok(!fs.readdirSync(w.dir('Patterns')).some((f) => f.endsWith('-restated.md')));
+});
+
+test('a lesson the harness already enforces is skipped (#268)', async (t) => {
+  const w = inProcess(t);
+  const r = await w.run({
+    llm: scriptedLlm({
+      extract: answer({
+        mistakes: [
+          { title: 'Chained sleep was blocked', error: 'sleep 30 && gh pr checks', fix: 'Monitor' },
+          { title: 'Wrong flag order in tar', error: 'e', fix: 'f' },
+        ],
+      }),
+    }),
+  });
+  assert.deepStrictEqual([r?.written, r?.skipped], [1, 1]);
 });
