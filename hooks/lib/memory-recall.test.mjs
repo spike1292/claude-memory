@@ -102,6 +102,16 @@ test('renderLines: the trailing floor breaks the loop, it does not filter', () =
 });
 
 // --- semanticArm -----------------------------------------------------------------------------
+test('semanticArm: a cross-project hit logs its project, so its use is not credited to this one', () => {
+  const own = semanticArm([{ note: 'a', layer: 'Patterns', score: 0.9 }]);
+  assert.equal(own && 'projects' in own.entry, false, 'single-project lines keep their shape');
+  const mixed = semanticArm([
+    { note: 'a', layer: 'Patterns', project: 'p', score: 0.9 },
+    { note: 'b', layer: 'permanent', score: 0.8 },
+  ]);
+  assert.deepEqual(mixed?.entry.notes, ['a', 'b']);
+  assert.deepEqual(mixed?.entry.projects, ['p', null]);
+});
 test('semanticArm: null means fall through to the keyword arm, and it is not only for errors', () => {
   assert.equal(semanticArm(undefined), null, 'no server reply');
   assert.equal(semanticArm(null), null, 'unparseable reply');

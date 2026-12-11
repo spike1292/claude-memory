@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { logRetentionDays } from './paths.mjs';
+import { hostName } from './usage.mjs';
 import {
   payload,
   hookCwd,
@@ -311,12 +312,17 @@ test('detach records an async spawn failure in the log', async () => {
 const withState = (/** @type {(logs: string) => void} */ fn) => {
   const state = tmp();
   const prev = process.env.CLAUDE_MEMORY_HOME;
+  const prevVault = process.env.CLAUDE_VAULT;
   process.env.CLAUDE_MEMORY_HOME = state;
+  // The daily claim folds usage into the configured vault: never the real one.
+  process.env.CLAUDE_VAULT = path.join(state, 'vault');
   try {
     fn(path.join(state, 'logs'));
   } finally {
     if (prev === undefined) delete process.env.CLAUDE_MEMORY_HOME;
     else process.env.CLAUDE_MEMORY_HOME = prev;
+    if (prevVault === undefined) delete process.env.CLAUDE_VAULT;
+    else process.env.CLAUDE_VAULT = prevVault;
   }
 };
 
@@ -470,6 +476,35 @@ test('detach returns null when the command cannot start, and says so in the log 
 });
 
 // ---------------------------------------------------------------- retention
+
+test('the first append of a day folds recall and search use into the vault, before retention', () => {
+  withState((logs) => {
+    const vault = /** @type {string} */ (process.env.CLAUDE_VAULT);
+    fs.mkdirSync(logs, { recursive: true });
+    const old = new Date(Date.now() - 400 * 86400000).toISOString();
+    fs.writeFileSync(
+      path.join(logs, `recall-${old.slice(0, 10)}.jsonl`),
+      JSON.stringify({ t: old, slug: 'p', notes: ['a'], injected: 1 }) + '\n',
+    );
+    appendJsonl('hooks', process.cwd(), { hook: 'x' });
+    assert.ok(!fs.existsSync(vault), 'no vault folder is created where there is none');
+
+    fs.mkdirSync(vault);
+    for (const f of fs.readdirSync(logs))
+      if (f.startsWith('.retention-')) fs.rmSync(path.join(logs, f));
+    fs.writeFileSync(
+      path.join(logs, `recall-${old.slice(0, 10)}.jsonl`),
+      JSON.stringify({ t: old, slug: 'p', notes: ['a'], injected: 1 }) + '\n',
+    );
+    appendJsonl('hooks', process.cwd(), { hook: 'x' });
+    assert.equal(
+      fs.readFileSync(path.join(vault, '.usage', `${hostName()}.tsv`), 'utf8'),
+      `note\tlast_used\np/a\t${old.slice(0, 10)}\n`,
+      'folded before retention deleted the log it came from',
+    );
+    assert.ok(!fs.existsSync(path.join(logs, `recall-${old.slice(0, 10)}.jsonl`)));
+  });
+});
 
 /** @param {string} dir @param {string[]} names */
 const seed = (dir, names) => {

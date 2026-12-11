@@ -42,11 +42,12 @@ export function formatHits(hits) {
  *   sockPath?: string,
  *   spawn?: () => unknown,
  *   version?: string,
+ *   onHits?: (slug: string, notes: string[]) => void,
  * }} McpOptions
  */
 
 /** @param {McpOptions} o */
-export function createRpc({ defaultSlug, sockPath, spawn, version = '0.0.0' }) {
+export function createRpc({ defaultSlug, sockPath, spawn, version = '0.0.0', onHits = () => {} }) {
   /** @param {string} text */
   const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
 
@@ -64,10 +65,14 @@ export function createRpc({ defaultSlug, sockPath, spawn, version = '0.0.0' }) {
       { timeoutMs: 1500, cards, sock: sockPath, spawn },
     );
     if (found.error) return fail(found.error);
-    if (found.arm === 'semantic')
-      return { content: [{ type: 'text', text: formatHits(found.results) }] };
+    const hits = found.arm === 'semantic' ? found.results : shownHits(found.results);
+    onHits(
+      slug,
+      hits.map((h) => h.note),
+    );
+    if (found.arm === 'semantic') return { content: [{ type: 'text', text: formatHits(hits) }] };
     const reason = found.spawned ? 'search server unavailable' : 'could not start search server';
-    const text = `keyword only: ${reason}\n${formatHits(shownHits(found.results))}`;
+    const text = `keyword only: ${reason}\n${formatHits(hits)}`;
     return { content: [{ type: 'text', text }] };
   }
 
