@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { DEFAULT_MODEL } from './lib/model-default.mjs';
 import { MODELS } from './lib/models.mjs';
 import { openIndex } from './lib/index-store.mjs';
+import { DRIFT_LIMIT } from '../hooks/lib/vault-push-check.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./doctor.sh', import.meta.url));
 const REAL_HOME = os.homedir();
@@ -276,6 +277,73 @@ test('doctor takes the model from activeModel(), so config.json reaches the inde
       !fs.readFileSync(SCRIPT, 'utf8').includes(DEFAULT_MODEL),
       'doctor.sh must not carry its own copy of the default model',
     );
+  } finally {
+    fs.rmSync(world.tmp, { recursive: true, force: true });
+  }
+});
+
+// #269: `merge=union` keeps both sides' lines, so two machines changing one frontmatter key leave it
+// twice. Only this project's notes are named; other slugs are private remotes.
+test("doctor names this project's notes with a duplicated frontmatter key", () => {
+  const world = scratch();
+  try {
+    const slug = /^ {2}project: (\S+)/m.exec(run(world))?.[1];
+    assert.ok(slug, 'doctor printed no project slug');
+    assert.match(run(world), /ok\s+no duplicate frontmatter keys/);
+
+    const mine = path.join(world.vault, 'Insights', slug, 'Patterns');
+    const theirs = path.join(world.vault, 'Memory', 'someone-elses-private-repo');
+    for (const d of [mine, theirs]) fs.mkdirSync(d, { recursive: true });
+    const dup =
+      '---\nname: n\nupdated: 2026-12-01\nupdated: 2026-12-02\n---\n\nupdated: in the body\n';
+    fs.writeFileSync(path.join(mine, 'n.md'), dup);
+    fs.writeFileSync(path.join(theirs, 'n.md'), dup);
+    fs.writeFileSync(path.join(mine, 'ok.md'), '---\nname: ok\n---\n\nname: body only\n');
+
+    const out = run(world);
+    assert.match(out, /WARN 1 note\(s\) with a duplicate frontmatter key/);
+    assert.match(
+      out,
+      new RegExp(`Insights/${slug.replace(/[.]/g, '\\.')}/Patterns/n\\.md \\(updated\\)`),
+    );
+    assert.ok(!out.includes('someone-elses-private-repo'), 'other projects are not named');
+  } finally {
+    fs.rmSync(world.tmp, { recursive: true, force: true });
+  }
+});
+
+test('doctor warns at the session-start bound behind, and FAILs above it', () => {
+  const world = scratch();
+  /** @param {string} cwd @param {string[]} args */
+  const git = (cwd, ...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+      { cwd, env: world.env, stdio: 'pipe' },
+    );
+  const vaultSection = () => {
+    const out = run(world);
+    return out.slice(out.indexOf('\nvault\n'), out.indexOf('vault writable'));
+  };
+  /** @param {number} n */
+  const pushFromOther = (n) => {
+    for (let i = 0; i < n; i++) git(other, 'commit', '-q', '--allow-empty', '-m', `o${i}`);
+    git(other, 'push', '-q');
+    git(world.vault, 'fetch', '-q');
+  };
+  const remote = path.join(world.tmp, 'remote.git');
+  const other = path.join(world.tmp, 'other');
+  try {
+    git(world.tmp, 'init', '-q', '--bare', '-b', 'main', remote);
+    git(world.vault, 'init', '-q', '-b', 'main');
+    git(world.vault, 'commit', '-q', '--allow-empty', '-m', 'base');
+    git(world.vault, 'remote', 'add', 'origin', remote);
+    git(world.vault, 'push', '-q', '-u', 'origin', 'main');
+    git(world.tmp, 'clone', '-q', remote, other);
+    pushFromOther(DRIFT_LIMIT);
+    assert.match(vaultSection(), new RegExp(`WARN vault git: ${DRIFT_LIMIT} commits behind`));
+    pushFromOther(1);
+    assert.match(vaultSection(), /FAIL vault git: 0 ahead and \d+ behind/);
   } finally {
     fs.rmSync(world.tmp, { recursive: true, force: true });
   }

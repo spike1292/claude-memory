@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { vault } from './paths.mjs';
 import { checkFile } from '../../scripts/lib/memory-audit-checks.mjs';
-import { findOrphans, readCorpus } from './memory-link-lint.mjs';
+import { findOrphans, readCorpus, mdFiles } from './memory-link-lint.mjs';
 
 /**
  * Frontmatter block: the lines between the opening fence on line 1 and the next `---`.
@@ -31,6 +31,53 @@ export function frontmatter(raw) {
   if (lines[0] !== '---') return null; // no fence on line 1
   const end = lines.indexOf('---', 1);
   return lines.slice(1, end === -1 ? undefined : end).join('\n');
+}
+
+/**
+ * Top-level frontmatter keys that appear more than once — what a `merge=union` leaves behind when
+ * two machines change the same key (#269).
+ *
+ * @param {string} raw
+ * @returns {string[]}
+ */
+export function duplicateKeys(raw) {
+  const seen = new Set();
+  const dups = new Set();
+  for (const m of (frontmatter(raw) ?? '').matchAll(/^([^\s#:-][^:]*):/gm)) {
+    if (seen.has(m[1])) dups.add(m[1]);
+    seen.add(m[1]);
+  }
+  return [...dups];
+}
+
+/**
+ * `ok`/`warn` tab lines for /memory:doctor: this project's notes and `permanent/` with a duplicate
+ * frontmatter key. Other projects' folders are not read; their slugs are private remotes.
+ *
+ * @param {string} vaultDir
+ * @param {string} slug
+ * @returns {string[]}
+ */
+export function dupKeyReport(vaultDir, slug) {
+  const dirs = [
+    ...['Memory', 'Insights', 'Logs', 'Graph'].map((l) => path.join(vaultDir, l, slug)),
+    path.join(vaultDir, 'permanent'),
+  ];
+  const hits = [];
+  for (const file of dirs.flatMap(mdFiles)) {
+    let keys;
+    try {
+      keys = duplicateKeys(fs.readFileSync(file, 'utf8'));
+    } catch {
+      continue;
+    }
+    if (keys.length) hits.push(`${path.relative(vaultDir, file)} (${keys.join(', ')})`);
+  }
+  if (!hits.length) return ["ok\tno duplicate frontmatter keys in this project's notes"];
+  return [
+    `warn\t${hits.length} note(s) with a duplicate frontmatter key: ${hits.join('; ')}\t` +
+      "a union merge kept both machines' lines. Keep the right value and delete the other line.",
+  ];
 }
 
 /**

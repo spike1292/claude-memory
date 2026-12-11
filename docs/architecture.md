@@ -167,9 +167,10 @@ Claude Code fires SessionStart
    │      -> lib/insights-surface.mjs            (Insights/<slug>/Mistakes/)
    │      -> lib/memory-recall.mjs               defuse() on each title
    │
-   ├─▶ hooks/memory-link-lint.mjs          10s   report MOC-only notes + drift
+   ├─▶ hooks/memory-link-lint.mjs          10s   report MOC-only notes + drift, vault push state
    │      -> lib/memory-link-lint.mjs            names only, never auto-fixes
    │      -> lib/dupe-report.mjs                 duplicate pairs, once per project per day
+   │      -> lib/vault-push-check.mjs            diverged or 20+ ahead/behind, last fetch
    │
    ├─▶ hooks/semantic-index-refresh.mjs    10s   plan() decides, then detaches
    │      -> lib/semantic-index-refresh.mjs      `node memory-semantic.mjs --index`

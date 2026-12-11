@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   frontmatter,
+  duplicateKeys,
   noteBody,
   isCheckable,
   warnings,
@@ -174,4 +175,20 @@ test('patchFiles: the files a Codex apply_patch wrote, never the deleted ones', 
   ].join('\n');
   assert.deepStrictEqual(patchFiles(patch, '/w'), ['/w/notes/a.md', '/abs/b.md', '/w/c.md']);
   assert.deepStrictEqual(patchFiles(undefined, '/w'), []);
+});
+
+test('duplicateKeys: a repeated top-level key, not a repeated list item or body line', () => {
+  const raw = [
+    '---',
+    'name: n',
+    'updated: 2026-12-01',
+    'aliases:',
+    '- name: a',
+    '- name: b',
+    'updated: 2026-12-02',
+    '---',
+    'name: in the body',
+  ].join('\n');
+  assert.deepStrictEqual(duplicateKeys(raw), ['updated']);
+  assert.deepStrictEqual(duplicateKeys('no frontmatter\nname: a\nname: b\n'), []);
 });
