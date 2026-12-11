@@ -119,6 +119,7 @@ Settings live in **`~/.claude-memory/config.json`**:
 | `model` | `bge-m3` | also `bge-small-en`, `e5-multi`. Changing it means a full re-index. |
 | `logRetentionDays` | `30` | days of `logs/{recall,hooks}-<date>.jsonl` kept; older ones are deleted on the first log line of a new day. Clamped to 36500 (a century) — set it high to keep everything |
 | `freshnessDays` | `90` | `/memory:health` warns on an `(as of YYYY-MM-DD)` stamp older than this. A number, or `{ "default": 90, "Memory/<project>": 30 }` — vault-relative folder prefixes, longest wins. Env: `MEMORY_FRESHNESS_DAYS`. [Why 90](docs/decisions/2026-10-12-freshness-window.md) |
+| `distillMaxNew` | `3` | new Insight notes one session's distillation may write; merges into existing notes do not count, the least confident candidates are dropped. `0` = merge only. Env: `MEMORY_DISTILL_MAX_NEW`. [Why](docs/decisions/2026-12-11-distiller-write-budget.md) |
 | `gitAutoCommit` | `false` | when the vault is a git repo, commit the notes the distiller writes or merges at session end, in one commit, by path — never `git add -A`. See [Troubleshooting](#troubleshooting) for what counts as a no-op |
 
 `/memory:install` writes this file. `/memory:doctor` prints which source each value came from, and

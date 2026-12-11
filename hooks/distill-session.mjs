@@ -55,7 +55,10 @@ if (argv.length >= 2) {
   }
   outcome = 'ran';
   reason = r
-    ? `wrote ${r.written}, merged ${r.merged}` + (r.declined ? `, declined ${r.declined}` : '')
+    ? `wrote ${r.written}, merged ${r.merged}` +
+      (r.declined ? `, declined ${r.declined}` : '') +
+      (r.capped ? `, capped ${r.capped}` : '') +
+      (r.skipped ? `, skipped ${r.skipped}` : '')
     : 'nothing to distil';
   if (r)
     console.log(
@@ -63,6 +66,8 @@ if (argv.length >= 2) {
         // Omitted when zero, like every other optional field in this log: a mark that never fires
         // should not add a column, but a mark that fires must never be invisible.
         (r.declined ? `, declined ${r.declined} (reconcile: manual)` : '') +
+        (r.capped ? `, dropped ${r.capped} over the per-session cap` : '') +
+        (r.skipped ? `, skipped ${r.skipped} the harness enforces` : '') +
         `, for ${r.slug}`,
     );
 } else if (argv.length === 1 || dryRun) {

@@ -31,6 +31,7 @@ export function configFile() {
  * @property {number|string|Record<string, number|string>} [freshnessDays]
  * @property {boolean} [gitAutoCommit]
  * @property {string[]} [crossProjectRecall]
+ * @property {number} [distillMaxNew]
  */
 
 /** @type {MemoryConfig|undefined} */
@@ -194,6 +195,17 @@ export function logRetentionDays() {
   const s = String(raw ?? '').trim();
   if (!/^\d+$/.test(s)) return 30;
   return Math.min(Number(s), MAX_RETENTION_DAYS);
+}
+
+/**
+ * New Insight notes one distillation may write (#268); merges into existing notes are not counted.
+ * Digits only, like logRetentionDays: 0 is a value (merge only), anything else falls back to 3.
+ */
+export function distillMaxNew() {
+  const env = process.env.MEMORY_DISTILL_MAX_NEW;
+  const raw = env === undefined || env.trim() === '' ? config().distillMaxNew : env;
+  const s = String(raw ?? '').trim();
+  return /^\d+$/.test(s) ? Number(s) : 3;
 }
 
 const DEFAULT_FRESHNESS_DAYS = 90;
