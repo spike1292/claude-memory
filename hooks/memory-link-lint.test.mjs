@@ -98,7 +98,7 @@ test('the entry shows the user one line when the vault is diverged, nothing when
       encoding: 'utf8',
       env,
     });
-  assert.doesNotMatch(run(), /vault push failing/, 'level vault');
+  assert.doesNotMatch(run(), /vault sync failing/, 'level vault');
 
   git(vault, 'commit', '-q', '--allow-empty', '-m', 'here');
   git(root, 'clone', '-q', remote, other);
@@ -106,6 +106,6 @@ test('the entry shows the user one line when the vault is diverged, nothing when
   git(other, 'push', '-q');
   git(vault, 'fetch', '-q');
   const out = JSON.parse(run());
-  assert.match(out.systemMessage, /^vault push failing: 1 ahead, 1 behind upstream/);
-  assert.match(out.hookSpecificOutput.additionalContext, /vault push failing/);
+  assert.match(out.systemMessage, /^vault sync failing: 1 ahead, 1 behind upstream/);
+  assert.match(out.hookSpecificOutput.additionalContext, /vault sync failing/);
 });

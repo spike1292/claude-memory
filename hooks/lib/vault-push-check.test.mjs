@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { pushWarning, AHEAD_LIMIT } from './vault-push-check.mjs';
+import { pushWarning, DRIFT_LIMIT } from './vault-push-check.mjs';
 
 /** A vault clone of a bare remote, with `git` bound to it. */
 function world() {
@@ -37,7 +37,7 @@ test('pushWarning: silent when level, ahead under the limit, not a repo, or no u
   const w = world();
   t.after(() => fs.rmSync(w.tmp, { recursive: true, force: true }));
   assert.equal(pushWarning(w.vault), '', 'level');
-  w.commits(w.vault, AHEAD_LIMIT - 1);
+  w.commits(w.vault, DRIFT_LIMIT - 1);
   assert.equal(pushWarning(w.vault), '', 'ahead, under the limit');
   const plain = path.join(w.tmp, 'plain');
   fs.mkdirSync(plain);
@@ -61,7 +61,7 @@ test('pushWarning: one line when diverged, even by one commit', (t) => {
   assert.equal(pushWarning(w.vault), '', 'no network call: the unfetched remote is not seen');
   w.git(w.vault, 'fetch', '-q');
   const line = pushWarning(w.vault);
-  assert.match(line, /^vault push failing: 1 ahead, 2 behind upstream/);
+  assert.match(line, /^vault sync failing: 1 ahead, 2 behind upstream/);
   assert.match(line, /logs\/vault-sync\.log/);
   assert.doesNotMatch(line, /\n/, 'one line');
 });
@@ -69,9 +69,27 @@ test('pushWarning: one line when diverged, even by one commit', (t) => {
 test('pushWarning: one line when ahead by the limit', (t) => {
   const w = world();
   t.after(() => fs.rmSync(w.tmp, { recursive: true, force: true }));
-  w.commits(w.vault, AHEAD_LIMIT);
+  w.commits(w.vault, DRIFT_LIMIT);
   assert.match(
     pushWarning(w.vault),
-    new RegExp(`^vault push failing: ${AHEAD_LIMIT} ahead, 0 behind`),
+    new RegExp(`^vault sync failing: ${DRIFT_LIMIT} ahead, 0 behind`),
+  );
+});
+
+test('pushWarning: one line when behind by the limit, since nothing is pulling either', (t) => {
+  const w = world();
+  t.after(() => fs.rmSync(w.tmp, { recursive: true, force: true }));
+  const other = path.join(w.tmp, 'other');
+  w.git(w.tmp, 'clone', '-q', w.remote, other);
+  w.commits(other, DRIFT_LIMIT - 1);
+  w.git(other, 'push', '-q');
+  w.git(w.vault, 'fetch', '-q');
+  assert.equal(pushWarning(w.vault), '', 'under the limit');
+  w.commits(other, 1);
+  w.git(other, 'push', '-q');
+  w.git(w.vault, 'fetch', '-q');
+  assert.match(
+    pushWarning(w.vault),
+    new RegExp(`^vault sync failing: 0 ahead, ${DRIFT_LIMIT} behind`),
   );
 });

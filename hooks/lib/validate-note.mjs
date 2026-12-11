@@ -43,7 +43,7 @@ export function frontmatter(raw) {
 export function duplicateKeys(raw) {
   const seen = new Set();
   const dups = new Set();
-  for (const m of (frontmatter(raw) ?? '').matchAll(/^([^\s#:][^:]*):/gm)) {
+  for (const m of (frontmatter(raw) ?? '').matchAll(/^([^\s#:-][^:]*):/gm)) {
     if (seen.has(m[1])) dups.add(m[1]);
     seen.add(m[1]);
   }

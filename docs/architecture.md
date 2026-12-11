@@ -170,7 +170,7 @@ Claude Code fires SessionStart
    ├─▶ hooks/memory-link-lint.mjs          10s   report MOC-only notes + drift, vault push state
    │      -> lib/memory-link-lint.mjs            names only, never auto-fixes
    │      -> lib/dupe-report.mjs                 duplicate pairs, once per project per day
-   │      -> lib/vault-push-check.mjs            diverged or 20+ ahead, from the last fetch
+   │      -> lib/vault-push-check.mjs            diverged or 20+ ahead/behind, last fetch
    │
    ├─▶ hooks/semantic-index-refresh.mjs    10s   plan() decides, then detaches
    │      -> lib/semantic-index-refresh.mjs      `node memory-semantic.mjs --index`

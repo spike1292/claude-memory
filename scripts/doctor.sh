@@ -238,15 +238,23 @@ if [ -d "$VAULT" ]; then
     # #116: the local tracking ref only — no fetch, so it works offline and never touches auth.
     if ahead=$(git -C "$VAULT" rev-list --count '@{u}..HEAD' 2>/dev/null); then
       behind=$(git -C "$VAULT" rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)
-      if [ "$ahead" -gt 20 ] || [ "$behind" -gt 20 ]; then
+      # The SessionStart warning's bound, so the two agree; 20 only when node cannot be asked.
+      limit=$(node -e '
+        import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) =>
+          process.stdout.write(String(m.DRIFT_LIMIT)),
+        );' "$ROOT/hooks/lib/vault-push-check.mjs" 2>/dev/null) || limit=20
+      if [ "$ahead" -gt "$limit" ] || [ "$behind" -gt "$limit" ]; then
         fail "vault git: $ahead ahead and $behind behind upstream (last fetch)" \
           "sync has stopped. Run git pull --rebase --autostash in $VAULT, then git push; see $STATE/logs/vault-sync.log for why the hook did not."
       elif [ "$ahead" -gt 0 ] && [ "$behind" -gt 0 ]; then
         warn "vault git: diverged, $ahead ahead and $behind behind upstream" \
           "a push is rejected until the two sides are merged, so nothing pushes again. Run git pull --rebase in $VAULT and fix any conflict (README, \"Pushing a git-backed vault\")."
-      elif [ "$ahead" -ge 20 ]; then
+      elif [ "$ahead" -ge "$limit" ]; then
         warn "vault git: $ahead commits ahead of upstream" \
           "the plugin never pushes, so these notes exist on this machine only. Push the vault, or add a post-commit push hook (README, \"Pushing a git-backed vault\")."
+      elif [ "$behind" -ge "$limit" ]; then
+        warn "vault git: $behind commits behind upstream (last fetch)" \
+          "nothing pulls into this vault. Run git pull --rebase in $VAULT and check $STATE/logs/vault-sync.log."
       else
         ok "vault git: $ahead commits ahead of upstream"
       fi

@@ -149,7 +149,7 @@ how every session reads; that should be your decision, not a default.
 | --- | --- |
 | `vault-memory-sync` | points this project's memory dir at its vault folder; emits the standing retrieval rules |
 | `insights-surface` | surfaces recent `Mistakes/` titles, so past lessons are in context before similar work |
-| `memory-link-lint` | names L1 notes reachable only from the MOC — an orphan in the note graph; warns when the vault stops pushing |
+| `memory-link-lint` | names L1 notes reachable only from the MOC — an orphan in the note graph; warns when the vault stops syncing |
 | `semantic-index-refresh` | refreshes the vector index in the background; a no-op costs a stat pass |
 | `graph-staleness-check` | regenerates the codebase graph digest when commits have moved past it |
 
@@ -246,9 +246,7 @@ runs `git add -A`, never pushes, and silently does nothing if the vault isn't a 
 installed, no identity is configured, or there's nothing to commit — a session never fails because
 of it. `/memory:doctor` reports whether the resolved vault is git-backed or a plain directory.
 
-**Pushing a git-backed vault.** The plugin never pushes, so `/memory:doctor` warns when the vault
-is 20 or more commits ahead of its upstream (counted on the local tracking ref, no fetch). To push
-on every commit — the distiller's and your own — add a `post-commit` hook to the vault repo:
+**Pushing a git-backed vault.** The plugin never pushes. To push on every commit — the distiller's and your own — add a `post-commit` hook to the vault repo:
 
 ```sh
 cp "$(cat ~/.claude-memory/plugin-root)/scripts/vault-post-commit.sh" <vault>/.git/hooks/post-commit
@@ -260,13 +258,12 @@ commit, and its stderr is appended with a timestamp to `$CLAUDE_MEMORY_HOME/logs
 (default `~/.claude-memory/logs/`). A pull that dies halfway can leave `.git/rebase-merge/` holding
 only an `autostash` file, which makes every later pull and `rebase --abort` fail; while any
 `rebase-merge` or `rebase-apply` folder exists the hook logs "rebase state found, not syncing; run
-/memory:doctor" and exits. It never deletes one: `/memory:doctor` prints the manual fix. It takes `flock -n .git/vault-sync.lock` (the lock the 5-minute sync timers use) and skips with one log line when it is held, so its `rebase --abort` never kills a timer's rebase; with no `flock` on PATH it runs unlocked. It does not push while `git ls-files -u` lists unmerged paths. `/memory:doctor` FAILs on a rebase folder and on a vault more than 20 commits ahead or behind. It
+/memory:doctor" and exits. It never deletes one: `/memory:doctor` prints the manual fix. It takes `flock -n .git/vault-sync.lock` (the lock the 5-minute sync timers use) and skips with one log line when it is held, so its `rebase --abort` never kills a timer's rebase; with no `flock` on PATH it runs unlocked. It does not push while `git ls-files -u` lists unmerged paths. `/memory:doctor` FAILs on a rebase folder. It
 pulls the current branch with rebase first (`origin HEAD` would pull the remote's default branch)
 because a second machine that pushes first makes every later plain push a non-fast-forward
 rejection, silently, forever. `.git/hooks` is not versioned, so each clone needs
 it again. **A rebase conflict is aborted, not resolved**: the vault stays diverged, nothing pushes,
-and a human must run `git pull --rebase` in the vault. `/memory:doctor` warns when the vault is both
-ahead and behind its upstream.
+and a human must run `git pull --rebase` in the vault.
 
 Both machines append to the same notes, so a plain pull conflicts on almost every shared note. Commit
 a `.gitattributes` at the vault root so git keeps both sides' lines instead:
@@ -277,9 +274,11 @@ a `.gitattributes` at the vault root so git keeps both sides' lines instead:
 ```
 
 The risk: when both machines change the same frontmatter key, the note keeps it twice.
-`/memory:doctor` names this project's notes with a duplicate key. When the vault is diverged, or
-20 or more commits ahead, each session start shows `vault push failing: N ahead, M behind upstream`,
-read from the last fetch (no network call).
+`/memory:doctor` names this project's notes with a duplicate key.
+
+When the vault is diverged, or 20 or more commits ahead or behind, each session start shows
+`vault sync failing: N ahead, M behind upstream`, counted on the local tracking ref (no fetch).
+`/memory:doctor` warns at the same bound and FAILs above it.
 
 **Never point a hook at a throwaway vault on a live machine.** `vault-memory-sync.sh` repoints the
 real `~/.claude/projects/*/memory` symlink to whatever `CLAUDE_VAULT` says. It copies rather than
