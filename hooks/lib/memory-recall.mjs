@@ -47,6 +47,7 @@ export { CARD };
  *   ms?: number,
  *   k?: number,
  *   notes?: string[],
+ *   projects?: (string | null)[],
  * }} LogEntry
  * @typedef {{ entry: LogEntry, output: string | null }} Decision
  */
@@ -153,6 +154,8 @@ export function semanticArm(results) {
       via: 'server',
       k: hits.length,
       notes: hits.map((h) => h.note),
+      // Parallel to `notes`, only when the daemon searched every project: hooks/lib/usage.mjs.
+      ...(hits.some((h) => h.project) && { projects: hits.map((h) => h.project ?? null) }),
     },
     output: brief(lines),
   };

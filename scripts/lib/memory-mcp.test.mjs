@@ -54,10 +54,13 @@ test('cold start: lists one tool, spawns the server, answers from the keyword ar
   const input = new PassThrough();
   const output = new PassThrough();
   let spawns = 0;
+  /** @type {[string, string[]][]} */
+  const used = [];
   serveStdio(input, output, {
     sockPath: path.join(root, 'absent.sock'),
     defaultSlug: () => 'bench',
     spawn: () => ++spawns === 1,
+    onHits: (slug, shown) => used.push([slug, shown]),
   });
   const next = reader(output);
   const send = (/** @type {object} */ m) => input.write(JSON.stringify(m) + '\n');
@@ -84,6 +87,9 @@ test('cold start: lists one tool, spawns the server, answers from the keyword ar
   assert.ok(text.includes(`[Memory] ${target.note} — `), text);
   assert.ok(text.split('\n').length <= 6);
   assert.equal(spawns, 1);
+  assert.equal(used.length, 1, 'what the tool returned is recorded as use');
+  assert.equal(used[0][0], 'bench');
+  assert.ok(used[0][1].includes(target.note) && text.split('\n').length - 1 === used[0][1].length);
 
   send({
     jsonrpc: '2.0',

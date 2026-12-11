@@ -194,7 +194,7 @@ if [ -d "$STATE/logs" ]; then
   # "oldest 2018-05-05" — retention looking eight years broken while working perfectly. `sed -E`:
   # BSD basic regex has no alternation.
   oldest=$(ls "$STATE/logs" 2>/dev/null |
-    sed -nE 's/^(recall|hooks|distill)-([0-9]{4}-[0-9]{2}-[0-9]{2})\.jsonl$/\2/p' | sort | head -1)
+    sed -nE 's/^(recall|search|hooks|distill)-([0-9]{4}-[0-9]{2}-[0-9]{2})\.jsonl$/\2/p' | sort | head -1)
   # `?` and not the default: in the degraded branch vault-env.sh could not ask node — no node at
   # all, which the runtime section above FAILs on, or a node that ran and failed, which it does not.
   # Either way this line restates no number it did not resolve.

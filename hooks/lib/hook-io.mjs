@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { stateDir, projectKey, logRetentionDays } from './paths.mjs';
+import { stateDir, projectKey, logRetentionDays, requireVault } from './paths.mjs';
+import { foldUsage } from './usage.mjs';
 
 /** Claude Code sends hook input as one JSON object on stdin. A hook must never die on bad input. */
 export function readStdin() {
@@ -516,6 +517,7 @@ export function appendJsonl(family, cwd, record) {
     /** @type {number | undefined} */
     let pruned;
     if (claim(dir, `.retention-${day}`)) {
+      foldDailyUsage(dir);
       pruned = pruneDatedLogs(new Date(t)).length;
     }
     // Deleting is work, so it logs itself, AFTER the caller's own fields (docs/rules-explained.md's "a pass that
@@ -529,10 +531,24 @@ export function appendJsonl(family, cwd, record) {
   }
 }
 
+/**
+ * Fold this machine's recall and search use into `<vault>/.usage/` before retention deletes the
+ * logs it comes from. Only a configured vault that exists: a guessed one would be created.
+ * @param {string} logsDir
+ */
+function foldDailyUsage(logsDir) {
+  try {
+    const vault = requireVault();
+    if (fs.existsSync(vault)) foldUsage({ vault, logsDir });
+  } catch {
+    /* no vault configured, or unwritable: the next day folds the same logs */
+  }
+}
+
 // The dated families, and the only basenames retention may delete. `scripts/doctor.sh` names the
 // same families in a `sed -E` — a shell cannot import this, so keep them in step. A wildcard prefix
 // deleted `backup-2026-01-01.jsonl` here and misread one there (2026-08-21).
-const DATED_LOG = /^(recall|hooks|distill)-(\d{4}-\d{2}-\d{2})\.jsonl$/;
+const DATED_LOG = /^(recall|search|hooks|distill)-(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 /**
  * Retention for the dated JSONL families: keep `logRetentionDays()` days, delete the rest.

@@ -1199,7 +1199,13 @@ test('vaultSources is the allow-list, with Personal/ (#113 reversed)', () => {
 test('a Personal/ note reaches the indexer input (#113 reversed)', (t) => {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'personal-'));
   t.after(() => fs.rmSync(vault, { recursive: true, force: true }));
-  for (const rel of ['Memory/s/kept.md', 'Personal/Research/found.md', 'Personal/Wiki/page.md']) {
+  for (const rel of [
+    'Memory/s/kept.md',
+    'Personal/Research/found.md',
+    'Personal/Wiki/page.md',
+    'Archive/Insights/s/Mistakes/cold.md',
+    '.usage/host.md',
+  ]) {
     fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
     fs.writeFileSync(path.join(vault, rel), '---\n---\nx\n');
   }
@@ -1209,6 +1215,7 @@ test('a Personal/ note reaches the indexer input (#113 reversed)', (t) => {
   assert.ok(files.includes(path.join(vault, 'Personal/Wiki/page.md')), files.join('\n'));
   assert.ok(files.includes(path.join(vault, 'Personal/Research/found.md')), files.join('\n'));
   assert.equal(input.find((f) => f.full.endsWith('Wiki/page.md'))?.layer, 'Personal');
+  assert.equal(input.length, 3, 'Archive/ and .usage/ are never indexed');
 });
 
 test('--all-projects outside --query is a usage error, not a crash', () => {

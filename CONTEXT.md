@@ -51,3 +51,16 @@ _Avoid_: matcher, reconcile arm
 **Judge**:
 The one LLM call per distillation that labels each merge pair as same, extends or reverses.
 _Avoid_: reviewer, verifier
+
+### Curation
+
+**Cold note**:
+An Insights Mistake or Pattern older than 60 days that no machine has used (recall or search) in
+the last 60 days.
+_Avoid_: stale note, unused note
+
+**Archive**:
+The vault folder for cold notes. Out of recall and search, kept in git, and one move brings a note
+back. Unlike `.trash/`, whose notes live on in a survivor, an archived note's text exists nowhere
+else.
+_Avoid_: trash, attic
