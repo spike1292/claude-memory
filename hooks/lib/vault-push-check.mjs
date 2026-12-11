@@ -16,7 +16,12 @@ export const AHEAD_LIMIT = 20;
  */
 const git = (dir, args) => {
   try {
-    return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe' }).trim();
+    // A stalled mount or git lock must not hold the lint behind it until the hook timeout.
+    return execFileSync('git', ['-C', dir, ...args], {
+      encoding: 'utf8',
+      stdio: 'pipe',
+      timeout: 2000,
+    }).trim();
   } catch {
     return null;
   }
