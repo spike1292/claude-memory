@@ -226,7 +226,7 @@ async function ranked(bundle, q, qvec, k) {
   return rerankCell.borrow((m) =>
     rerank(
       top,
-      (x) => (bundle.cardByNote.get(x.r.note) ?? x.r.text).slice(0, MAX_CHARS),
+      (x) => `${bundle.cardByNote.get(x.r.note) ?? ''}\n${x.r.text}`.slice(0, MAX_CHARS),
       (p) => m.score(q, p),
       k,
     ),
