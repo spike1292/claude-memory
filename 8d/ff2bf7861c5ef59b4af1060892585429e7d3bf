@@ -1,0 +1,23 @@
+CHANGELOG.md
+  s_13a1eab1da3147::t_ea0d73b72a3ac9 14
+README.md
+  s_13a1eab1da3147::t_7dc06f1555d992 123
+scripts/memory-semantic.mjs
+  s_13a1eab1da3147::t_8a6e5a0d1c0bb4 229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8dff2bf7861c5ef59b4af1060892585429e7d3bf",
+  "prompts": {},
+  "sessions": {
+    "s_13a1eab1da3147": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7a7b88ff-99ed-4fd9-b514-719b448dfc6b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
