@@ -134,7 +134,7 @@ test('cold start: lists one tool, spawns the server, answers from the keyword ar
       ['mcp', 'memory_search', 'test-client', 'ran'],
     ],
   );
-  assert.equal(lines[1].slug, 'nope');
+  assert.equal(lines[1].slug, null);
   assert.ok(!raw.includes(query), 'the query is never logged (#278)');
 });
 

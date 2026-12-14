@@ -277,7 +277,7 @@ export function createHandler({
               String(params._meta?.['io.modelcontextprotocol/clientInfo']?.name ?? '').slice(
                 0,
                 40,
-              ) || undefined,
+              ) || 'unknown',
             ms: performance.now() - t0,
             outcome,
           });

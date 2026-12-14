@@ -29,7 +29,7 @@ if ('print' in r) {
     process.stderr.write(`claude-memory: ${child.error.message}\n`);
   }
   process.exitCode = child.signal ? 128 + constants.signals[child.signal] : (child.status ?? 1);
-  if (!dryPrune)
+  if (!dryPrune && argv[0] !== 'doctor')
     logAction({
       kind: 'cli',
       action: argv[0],

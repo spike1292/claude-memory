@@ -322,3 +322,36 @@ test('crossProjectRecall: a listed home slug with no index of its own still asks
   cfg([]);
   assert.equal(await r.hook(PROMPT), '', 'an unlisted slug with no index stays silent');
 });
+
+/** @param {string} home */
+const actionLines = (home) => {
+  const dir = path.join(home, 'logs');
+  return fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter((f) => f.startsWith('actions-'))
+        .flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').trim().split('\n'))
+        .map((l) => JSON.parse(l))
+    : [];
+};
+
+test('a /memory: command is logged while recall is off, without its arguments (#278)', () => {
+  const r = run({ prompt: '/memory:save private words', recall: false });
+  assert.equal(r.status, 0);
+  assert.deepEqual(r.hookLines, [], 'disarmed: no hook line');
+  const actions = actionLines(r.home);
+  assert.deepEqual(
+    actions.map((a) => [a.kind, a.action, a.outcome]),
+    [['command', 'save', 'ran']],
+  );
+  assert.doesNotMatch(JSON.stringify(actions), /private words/);
+});
+
+test('Copilot logs a command once: on the submitted prompt, not the transformed one (#278)', () => {
+  const r = run({
+    prompt: '/memory:save',
+    recall: false,
+    extra: { timestamp: 1, transformedPrompt: 'x' },
+  });
+  assert.deepEqual(actionLines(r.home), []);
+});

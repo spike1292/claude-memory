@@ -94,7 +94,7 @@ export function createRpc({ defaultSlug, sockPath, spawn, version = '0.0.0' }) {
     let result;
     if (msg.method === 'initialize') {
       const asked = params.protocolVersion;
-      client = String(params.clientInfo?.name ?? '').slice(0, 40) || undefined;
+      client = String(params.clientInfo?.name ?? '').slice(0, 40) || 'unknown';
       result = {
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: {} },
@@ -117,7 +117,7 @@ export function createRpc({ defaultSlug, sockPath, spawn, version = '0.0.0' }) {
         kind: 'mcp',
         action: TOOL.name,
         cwd: process.cwd(),
-        ...(typeof args.slug === 'string' && { slug: args.slug.slice(0, 100) }),
+        ...(args.slug !== undefined && { slug: isIndexedSlug(args.slug) ? args.slug : null }),
         harness: client,
         ms: performance.now() - t0,
         outcome: 'isError' in result ? 'error' : 'ran',

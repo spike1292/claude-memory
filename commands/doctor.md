@@ -121,7 +121,9 @@ widens the window). One row per kind and action — `command` is a `/memory:` sl
 `claude-memory` run, `mcp` a tool call — with runs, errors and p50/p95 ms, then the count per
 harness. A slash command is logged when it starts, so it has no ms. `unknown` harness means nothing
 named one, such as a CLI run from a plain terminal. A slash command is seen only through the prompt
-hook, so a harness that does not send the raw `/memory:` text there logs none. No query or argument
+hook, so a harness that does not send the raw `/memory:` text there logs none, and a call without
+the prefix (`/save`) is not counted. `claude-memory doctor` and `prune --dry-run` log nothing: they
+are read-only. No query or argument
 is ever logged; the project slug is printed, so say that before the user pastes it anywhere public.
 
 Do not offer to retune a gate, a timeout or a debounce window from what any of this prints unless
