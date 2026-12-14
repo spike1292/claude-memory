@@ -51,3 +51,19 @@ _Avoid_: matcher, reconcile arm
 **Judge**:
 The one LLM call per distillation that labels each merge pair as same, extends or reverses.
 _Avoid_: reviewer, verifier
+
+### Analytics
+
+**Action**:
+One thing the plugin does that leaves a record: a hook run, a recall decision, a slash-command
+run, a CLI run, or an MCP tool call.
+_Avoid_: event, call, invocation
+
+**Child run**:
+An action fired inside a headless agent that the plugin itself spawned. It is not user activity.
+_Avoid_: machine run, background run
+
+**Harness**:
+The agent program that ran an action: Claude Code, Copilot CLI, Codex, opencode or omp. Unknown
+when nothing names one, such as a CLI run from a plain terminal.
+_Avoid_: agent, client
