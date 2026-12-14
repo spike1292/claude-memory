@@ -8,11 +8,11 @@
  * @property {string} id
  * @property {number} dim
  * @property {number} maxChars
- * @property {'mean'|'cls'} pool
+ * @property {'mean'|'cls'|'last_token'} pool
  * @property {string} q
  * @property {string} d
- * @property {number} dupeMin
- * @property {number} clusterMin
+ * @property {number} [dupeMin]
+ * @property {number} [clusterMin]
  * @property {number} [batch]
  */
 
@@ -54,5 +54,15 @@ export const MODELS = {
     pool: 'cls',
     dupeMin: 0.75,
     clusterMin: 0.72,
+  },
+  // Lost to bge-m3, so dupeMin/clusterMin are deliberately unset — not calibrated, and m3's do not
+  // transfer: docs/decisions/2026-12-14-qwen3-and-reranker.md.
+  'qwen3-0.6b': {
+    id: 'onnx-community/Qwen3-Embedding-0.6B-ONNX',
+    dim: 1024,
+    maxChars: 1800,
+    pool: 'last_token',
+    q: 'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:',
+    d: '',
   },
 };

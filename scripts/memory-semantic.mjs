@@ -53,6 +53,7 @@ import { proposeStagingNotes } from './lib/memory-promote.mjs';
 import { linkTargets } from '../hooks/lib/memory-link-lint.mjs';
 import { isManual } from './lib/memory-mark.mjs';
 import { createHandler, serve, toHits } from './lib/search-daemon.mjs';
+import { RERANK_DEPTH, loadReranker, rerank } from './lib/rerank.mjs';
 
 // ---------------------------------------------------------------- setup
 
@@ -202,6 +203,34 @@ async function embed(texts) {
     }
     return vecs;
   });
+}
+
+const RERANK = paths.rerankEnabled();
+const rerankCell = singleFlight(async () => {
+  const transformers = await import('@huggingface/transformers');
+  paths.useModelCache(transformers);
+  return loadReranker(transformers);
+});
+
+/**
+ * searchIn(), then the cross-encoder over the top RERANK_DEPTH when armed. The CLI and --serve both
+ * call this, so they rank identically.
+ * @param {import('./lib/memory-semantic.mjs').Bundle} bundle
+ * @param {string} q
+ * @param {Float32Array} qvec
+ * @param {number} k
+ */
+async function ranked(bundle, q, qvec, k) {
+  if (!RERANK) return searchIn(bundle, q, qvec, k);
+  const top = searchIn(bundle, q, qvec, Math.max(k, RERANK_DEPTH));
+  return rerankCell.borrow((m) =>
+    rerank(
+      top,
+      (x) => (bundle.cardByNote.get(x.r.note) ?? x.r.text).slice(0, MAX_CHARS),
+      (p) => m.score(q, p),
+      k,
+    ),
+  );
 }
 
 // ---------------------------------------------------------------- coverage
@@ -782,13 +811,14 @@ if (flag('--serve')) {
   let daemon;
   try {
     daemon = await serve({
-      handle: createHandler({ embed, index: indexFor, all: allIndex }),
+      handle: createHandler({ embed, index: indexFor, all: allIndex, search: ranked }),
       idleMs: IDLE_MS,
       modelIdleMs: MODEL_IDLE_MS,
       // A request still holding the session (singleFlight.borrow) declines the unload; serve()
       // re-arms the timer, since only a new connection would otherwise.
       onModelIdle: async () => {
-        if (embedderCell.busy()) return false;
+        if (embedderCell.busy() || rerankCell.busy()) return false;
+        await rerankCell.take()?.dispose();
         if (await unloadEmbedder())
           console.log(`unloaded model after ${MODEL_IDLE_MS / 60000}m idle`);
         return true;
@@ -818,8 +848,8 @@ if (flag('--serve')) {
   }
   const qvecs = await embed(queries.map((q) => QUERY_PREFIX + q));
   // A returned note is a used note (hooks/lib/usage.mjs). A benchmark vault and an eval are not use.
-  queries.forEach((q, qi) => {
-    const top = searchIn(selfIndex, q, qvecs[qi], K);
+  for (const [qi, q] of queries.entries()) {
+    const top = await ranked(selfIndex, q, qvecs[qi], K);
     if (!flag('--no-usage'))
       logSearchHits(
         SLUG,
@@ -831,16 +861,16 @@ if (flag('--serve')) {
     if (flag('--json')) {
       // The daemon's own mapper, so the eval's injectedNotes() meets the hook's char budget.
       console.log(JSON.stringify({ q, results: toHits(selfIndex, top) }));
-      return;
+      continue;
     }
     if (flag('--tsv')) {
       for (const line of tsvLines(top)) console.log(line);
-      return;
+      continue;
     }
     console.log(`\n## ${q}`);
     for (const { r, s } of top)
       console.log(
         `  ${s.toFixed(3)} [${r.layer}${r.project ? ` · ${r.project}` : ''}] ${r.name ?? r.note} — ${r.heading}\n      ${r.text.replace(/\s+/g, ' ').slice(0, 150)}…`,
       );
-  });
+  }
 }

@@ -237,13 +237,14 @@ export function toHits(index, top) {
  * @property {(texts: readonly string[]) => Promise<Float32Array[]>} embed one text per call in practice
  * @property {(slug: string) => Bundle} index throws for a slug with no usable index
  * @property {() => Bundle} [all] every project's index as one bundle
+ * @property {(b: Bundle, q: string, qv: Float32Array, k: number) => Promise<{ r: import("./memory-semantic.mjs").ResultRow, s: number }[]>} [search] replaces searchIn (the reranker)
  */
 
 /**
  * @param {HandlerAdapters} adapters
  * @returns {(msg: any) => Promise<Record<string, unknown>>}
  */
-export function createHandler({ embed, index, all }) {
+export function createHandler({ embed, index, all, search }) {
   /** @type {Promise<typeof import('./memory-semantic.mjs')> | null} */
   let lib = null;
   const model = activeModel();
@@ -272,7 +273,14 @@ export function createHandler({ embed, index, all }) {
       if (everyProject && !all) return { v: V, error: 'this daemon has no cross-project index' };
       const bundle = everyProject && all ? all() : index(slug);
       const [qv] = await embed([sem.QUERY_PREFIX + q]);
-      return { v: V, slug, results: toHits(bundle, sem.searchIn(bundle, q, qv, k)) };
+      return {
+        v: V,
+        slug,
+        results: toHits(
+          bundle,
+          search ? await search(bundle, q, qv, k) : sem.searchIn(bundle, q, qv, k),
+        ),
+      };
     } catch (e) {
       return { v: V, error: String(/** @type {Error} */ (e)?.message ?? e) };
     }

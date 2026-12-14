@@ -33,6 +33,7 @@ export function configFile() {
  * @property {string[]} [crossProjectRecall]
  * @property {number} [distillMaxNew]
  * @property {string[]} [machines]
+ * @property {boolean} [rerank]
  */
 
 /** @type {MemoryConfig|undefined} */
@@ -141,6 +142,10 @@ export function crossProjectRecall(slug) {
   return Array.isArray(list) && list.includes(slug);
 }
 
+/** Cross-encoder rerank of the fused top hits — off unless armed; docs/decisions/2026-12-14-qwen3-and-reranker.md. */
+export function rerankEnabled() {
+  return process.env.MEMORY_RERANK === '1' || config().rerank === true;
+}
 /** Auto-commit is off unless explicitly armed — a hook writing git history unattended must
  *  never be the default. */
 export function gitAutoCommitEnabled() {
