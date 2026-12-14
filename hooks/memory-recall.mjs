@@ -37,6 +37,7 @@ import {
   appendJsonl,
   harness,
   isChildRun,
+  logAction,
   logHook,
   setHarness,
 } from './lib/hook-io.mjs';
@@ -45,6 +46,7 @@ import {
   MAX_NOTES,
   MIN_PROMPT,
   keywordArm,
+  memoryCommand,
   rankedArm,
   recallOutput,
   semanticArm,
@@ -59,7 +61,8 @@ const opt = (f) => (argv.indexOf(f) > 0 ? argv.splice(argv.indexOf(f), 2)[1] : u
 
 // Ships INERT. Injecting into every prompt changes how every session reads, so arming it is the
 // user's call:  {"recall": true} in $CLAUDE_MEMORY_HOME/config.json, or MEMORY_RECALL_ENABLED=1.
-if (!preview && !recallEnabled()) process.exit(0);
+// A slash command is still logged while disarmed (#278), so stdin is read either way.
+const armed = preview || recallEnabled();
 
 // One line per ARMED invocation, in the `hooks` family, beside the decision line this hook has
 // always written in the `recall` family. Two lines because they answer two questions: the recall
@@ -68,26 +71,28 @@ if (!preview && !recallEnabled()) process.exit(0);
 //
 // Registered on `exit` rather than called at each return, because this file exits from four
 // places and the paths that exit EARLIEST (a prompt below MIN_PROMPT, an unparseable payload) are
-// exactly the ones no decision line covers. A disarmed session writes nothing at all: recall ships
-// inert, and an inert feature must not cost every prompt of every user a file append.
+// exactly the ones no decision line covers. A disarmed session writes no hook line: recall ships
+// inert, and an inert feature must not cost every prompt of every user a file append — only a
+// `/memory:` command, which is logged as an action, writes a line then.
 /** @type {import('./lib/hook-io.mjs').HookOutcome} */
 let outcome = 'ran';
 /** @type {string | undefined} */
 let hookReason;
 /** @type {{ cwd?: string, session?: string, event?: string }} */
 const ctx = {};
-process.on('exit', () =>
-  preview
-    ? fs.writeSync(2, `${outcome}: ${hookReason ?? ''}\n`)
-    : logHook({
-        hook: 'memory-recall',
-        event: ctx.event ?? '',
-        cwd: ctx.cwd,
-        session: ctx.session,
-        outcome,
-        reason: hookReason,
-      }),
-);
+if (armed)
+  process.on('exit', () =>
+    preview
+      ? fs.writeSync(2, `${outcome}: ${hookReason ?? ''}\n`)
+      : logHook({
+          hook: 'memory-recall',
+          event: ctx.event ?? '',
+          cwd: ctx.cwd,
+          session: ctx.session,
+          outcome,
+          reason: hookReason,
+        }),
+  );
 
 /** @returns {Record<string, any>} */
 function previewPayload() {
@@ -105,6 +110,10 @@ try {
   ctx.cwd = cwd;
   ctx.session = payload.session_id ?? payload.sessionId;
   ctx.event = payload.hook_event_name ?? (transformed ? 'userPromptTransformed' : undefined);
+  const command = memoryCommand(prompt);
+  if (command && !preview && !(harness() === 'copilot' && transformed))
+    logAction({ kind: 'command', action: command, cwd, session: ctx.session, outcome: 'ran' });
+  if (!armed) process.exit(0);
   if (isChildRun()) {
     outcome = 'child-guard';
     hookReason = CHILD_RUN;

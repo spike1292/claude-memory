@@ -395,3 +395,41 @@ test('the entry refuses to start with no token', () => {
 test('the suite wrote nothing to the vault or the index directory', () => {
   assert.equal(treeHash(VAULT) + treeHash(DB_DIR), before);
 });
+
+test('a tool call writes one action line: no query, a client-supplied project only when indexed (#278)', async () => {
+  const logs = path.join(MEM, 'logs');
+  fs.rmSync(logs, { recursive: true, force: true });
+  const meta = {
+    'io.modelcontextprotocol/protocolVersion': PROTOCOL,
+    'io.modelcontextprotocol/clientInfo': { name: 'test-client', version: '1' },
+  };
+  await call({
+    body: {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'list_projects', arguments: {}, _meta: meta },
+    },
+    headers: {
+      'mcp-protocol-version': PROTOCOL,
+      'mcp-method': 'tools/call',
+      'mcp-name': 'list_projects',
+    },
+  });
+  await tool('search', { project: 'secret words', query: 'private query text' });
+  const raw = fs
+    .readdirSync(logs)
+    .filter((f) => f.startsWith('actions-'))
+    .map((f) => fs.readFileSync(path.join(logs, f), 'utf8'))
+    .join('');
+  const [list, bad] = raw
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
+  assert.deepEqual(
+    [list.kind, list.action, list.harness, list.outcome],
+    ['mcp', 'list_projects', 'test-client', 'ran'],
+  );
+  assert.deepEqual([bad.action, bad.slug, bad.outcome], ['search', null, 'error']);
+  assert.doesNotMatch(raw, /private query text|secret words/);
+});

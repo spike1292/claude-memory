@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import * as paths from '../../hooks/lib/paths.mjs';
+import { logAction } from '../../hooks/lib/hook-io.mjs';
 import { search, shownHits, socketPath, spawnDaemon } from './search-daemon.mjs';
 import { vaultSources } from './memory-semantic.mjs';
 import { SAFE_NAME, indexedSlugs, isIndexedSlug, openIndex } from './index-store.mjs';
@@ -265,7 +266,30 @@ export function createHandler({
         const args = params.arguments ?? {};
         if (typeof params.name !== 'string' || typeof args !== 'object' || Array.isArray(args))
           throw badArgs('tools/call needs a name and an arguments object');
-        const out = await callTool(params.name, args);
+        const t0 = performance.now();
+        /** @param {'ran' | 'error'} outcome */
+        const logCall = (outcome) =>
+          logAction({
+            kind: 'mcp',
+            action: TOOLS.some((t) => t.name === params.name) ? params.name : 'unknown',
+            slug: isIndexedSlug(args.project) ? args.project : null,
+            harness:
+              String(params._meta?.['io.modelcontextprotocol/clientInfo']?.name ?? '').slice(
+                0,
+                40,
+              ) || undefined,
+            ms: performance.now() - t0,
+            outcome,
+          });
+        /** @type {Awaited<ReturnType<typeof callTool>>} */
+        let out;
+        try {
+          out = await callTool(params.name, args);
+        } catch (e) {
+          logCall('error');
+          throw e;
+        }
+        logCall('ran');
         result =
           typeof out === 'string'
             ? { content: [{ type: 'text', text: out }], isError: false }

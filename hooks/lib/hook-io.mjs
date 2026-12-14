@@ -71,6 +71,13 @@ export function setHarness(p) {
 
 /** @typedef {'claude' | 'copilot' | 'codex' | 'opencode' | 'omp'} Harness */
 
+/**
+ * The harness a log line names: a hook's detected one, an MCP client's name, `claude` for a run
+ * from Claude Code's own shell, else `unknown` — never a guessed `claude` (#278).
+ */
+export const loggedHarness = () =>
+  process.env.MEMORY_HARNESS || (process.env.CLAUDECODE ? 'claude' : 'unknown');
+
 /** Which CLI fired this hook; a detached worker inherits it from its gate. @returns {Harness} */
 export const harness = () => {
   const h = process.env.MEMORY_HARNESS;
@@ -520,9 +527,17 @@ export function appendJsonl(family, cwd, record) {
     }
     // Deleting is work, so it logs itself, AFTER the caller's own fields (docs/rules-explained.md's "a pass that
     // deleted anything reports it" note) — omitted when nothing was deleted, never zero.
+    const { harness: named, ...rest } = record;
     fs.appendFileSync(
       file,
-      JSON.stringify({ t, slug, ...record, harness: harness(), ...(pruned && { pruned }) }) + '\n',
+      JSON.stringify({
+        t,
+        slug,
+        ...rest,
+        harness: named ?? loggedHarness(),
+        host: os.hostname(),
+        ...(pruned && { pruned }),
+      }) + '\n',
     );
   } catch {
     /* a log that cannot be written must never fail or delay a hook */
@@ -532,7 +547,7 @@ export function appendJsonl(family, cwd, record) {
 // The dated families, and the only basenames retention may delete. `scripts/doctor.sh` names the
 // same families in a `sed -E` — a shell cannot import this, so keep them in step. A wildcard prefix
 // deleted `backup-2026-01-01.jsonl` here and misread one there (2026-08-21).
-const DATED_LOG = /^(recall|hooks|distill)-(\d{4}-\d{2}-\d{2})\.jsonl$/;
+const DATED_LOG = /^(recall|hooks|distill|actions)-(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 /**
  * Retention for the dated JSONL families: keep `logRetentionDays()` days, delete the rest.
@@ -654,8 +669,6 @@ export const COST_EVENT = /** @type {const} */ ({ extract: 'extract', judge: 'ju
  * @param {HookLogInput} input
  */
 export function logHook({ hook, event = '', cwd, session, outcome, reason, extra }) {
-  const child = isChildRun();
-  const machine = Boolean(process.env.MEMORY_MACHINE_RUN);
   appendJsonl('hooks', cwd, {
     // extra FIRST — spread last, a caller could overwrite the four fields the reader judges by.
     ...(extra ?? {}),
@@ -663,12 +676,51 @@ export function logHook({ hook, event = '', cwd, session, outcome, reason, extra
     event,
     ms: +performance.now().toFixed(1),
     outcome,
-    ...(child ? { child: true } : {}),
-    ...(machine ? { machine: true } : {}),
-    // Omitted rather than null when absent, so a reader can tell "not recorded" from "recorded as
-    // empty" — the same omission rule recall's records already follow.
-    ...(reason == null || reason === '' ? {} : { reason: String(reason).slice(0, 200) }),
-    ...(session ? { session } : {}),
+    ...tail(reason, session),
+  });
+}
+
+/**
+ * Omitted rather than null when absent, so a reader can tell "not recorded" from "recorded as
+ * empty" — the same omission rule recall's records already follow.
+ * @param {unknown} reason @param {string | undefined} session
+ */
+const tail = (reason, session) => ({
+  ...(isChildRun() ? { child: true } : {}),
+  ...(process.env.MEMORY_MACHINE_RUN ? { machine: true } : {}),
+  ...(reason == null || reason === '' ? {} : { reason: String(reason).slice(0, 200) }),
+  ...(session ? { session } : {}),
+});
+
+/**
+ * @typedef {{
+ *   kind: 'command' | 'cli' | 'mcp',
+ *   action: string,
+ *   cwd?: string,
+ *   slug?: string | null,
+ *   session?: string,
+ *   outcome: HookOutcome,
+ *   ms?: number,
+ *   reason?: unknown,
+ *   harness?: string,
+ * }} ActionLogInput
+ */
+
+/**
+ * One line per action that is not a hook (#278). `ms` is omitted when the action's end is not
+ * seen — a slash command is logged at its start. `slug` overrides the cwd's when an MCP call names
+ * its project; `harness` overrides the env's when one HTTP server answers many clients.
+ * @param {ActionLogInput} input
+ */
+export function logAction({ kind, action, cwd, slug, session, outcome, ms, reason, harness }) {
+  appendJsonl('actions', cwd, {
+    ...(slug !== undefined ? { slug } : {}),
+    kind,
+    action,
+    ...(ms === undefined ? {} : { ms: +ms.toFixed(1) }),
+    outcome,
+    ...tail(reason, session),
+    ...(harness ? { harness } : {}),
   });
 }
 

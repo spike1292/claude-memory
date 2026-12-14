@@ -363,7 +363,7 @@ query instead. TSV paths escape backslashes, tabs, carriage returns and line fee
 | `search <query...>` | hybrid search (`memory-semantic.mjs --query`) |
 | `index [dir] [--rebuild]` | build or refresh this project's index |
 | `semantic <flags>` | `memory-semantic.mjs` as is: `--coverage`, `--dupes`, `--clusters`, … |
-| `doctor` | Run the same checks as `/memory:doctor` against the CLI install. `--hooks` reads shared plugin logs. |
+| `doctor` | Run the same checks as `/memory:doctor` against the CLI install. `--hooks` and `--actions` read shared plugin logs. |
 | `eval`, `mark`, `merge`, `adopt`, `audit` | the scripts behind the matching `/memory:` commands |
 | `mcp` | the stdio MCP server above |
 

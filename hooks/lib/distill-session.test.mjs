@@ -1281,7 +1281,7 @@ test('a reversal the judge proves updates the old note in place, marking the old
   assert.ok(!proved.old.includes('Also seen'), 'not filed as corroboration');
   assert.deepStrictEqual(proved.r?.judge, { reverses: 1 });
   assert.strictEqual(proved.judges.length, 1);
-  const { t: _t, ms: _ms, harness: _h, ...judgeLine } = proved.judges[0];
+  const { t: _t, ms: _ms, harness: _h, host: _host, ...judgeLine } = proved.judges[0];
   assert.deepStrictEqual(judgeLine, {
     ...usage,
     slug: proved.w.slug,

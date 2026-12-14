@@ -247,16 +247,18 @@ own copy of all four, already drifted.
 **There is exactly one JSONL appender, and it is `appendJsonl()` in `hook-io.mjs`.** It stamps `t`
 and the project slug, writes the caller's record verbatim after them, and swallows every error:
 these lines are written from the per-prompt recall path and from every SessionStart hook, so a log
-that cannot be written must never fail or delay a hook. Three families use it — `recall-<date>.jsonl`
+that cannot be written must never fail or delay a hook. Four families use it — `recall-<date>.jsonl`
 (what recall decided), `hooks-<date>.jsonl` (`logHook()`, one line per hook invocation with a
 duration and an outcome from a closed set) and `distill-<date>.jsonl` (each distiller extract and
-judge call's exact prompt and raw answer). Every line ends with `harness` (`claude` | `copilot` | `codex` | `opencode`),
-read from the hook PAYLOAD by `setHarness()` — every CLI leaks env vars into anything started from
+judge call's exact prompt and raw answer) and `actions-<date>.jsonl` (`logAction()`, one line per
+slash command, CLI run or MCP tool call, #278). Every line ends with `harness` and `host`. The harness
+is `unknown` when nothing names one, never a guessed `claude`; an MCP line takes the client's
+`clientInfo.name`. A hook's harness is read from the hook PAYLOAD by `setHarness()` — every CLI leaks env vars into anything started from
 their shell tool — and inherited by a detached worker. Every headless `claude -p` argv comes from
 `headlessArgv()`, which adds `--no-session-persistence`; under Copilot the distiller runs
 `copilot -s` through `headlessCli()`, which deletes each child session itself (#217). Under Codex it runs
 `codex exec --ephemeral --disable hooks`, which writes no rollout and fires no hook. **Dated filenames are the rotation; do not add a size
-cap.** The read views are `/memory:doctor --stats` and `--hooks`.
+cap.** The read views are `/memory:doctor --stats`, `--hooks` and `--actions`.
 
 **`MEMORY_MACHINE_RUN` is a label, never a guard.** Set by an orchestrator on a scheduled run, it
 makes `logHook()` stamp `machine: true`, and `--hooks` leaves those lines out of every per-session
