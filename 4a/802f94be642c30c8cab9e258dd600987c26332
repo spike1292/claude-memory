@@ -1,0 +1,29 @@
+CHANGELOG.md
+  s_36ee2f62ad4561::t_d2ae84c06f7e73 14
+README.md
+  s_36ee2f62ad4561::t_e4b3a66f0bf743 122,368
+hooks/lib/paths.mjs
+  s_36ee2f62ad4561::t_ca88181f92fd7b 35
+scripts/lib/memory-curate.mjs
+  s_36ee2f62ad4561::t_32fe289a54b5a9 200-237,240-241
+scripts/lib/memory-curate.test.mjs
+  s_36ee2f62ad4561::t_f819750db9bf47 94,136,169,188-192,203,207-222
+scripts/memory-curate.mjs
+  s_36ee2f62ad4561::t_884c99d0cdf210 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a802f94be642c30c8cab9e258dd600987c26332",
+  "prompts": {},
+  "sessions": {
+    "s_36ee2f62ad4561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c734e5c3-f7c6-43ec-a020-95136a93bb2d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
