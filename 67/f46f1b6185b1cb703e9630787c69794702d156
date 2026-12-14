@@ -1,0 +1,29 @@
+commands/doctor.md
+  s_86aeed163b6c94::t_7e4cc0b3ce510f 124-126
+hooks/memory-recall.test.mjs
+  s_86aeed163b6c94::t_6a589f550421bd 325-357
+scripts/claude-memory.mjs
+  s_86aeed163b6c94::t_aa861dbd240547 32
+scripts/lib/memory-mcp.mjs
+  s_86aeed163b6c94::t_05c5ea5097f202 97,120
+scripts/lib/memory-mcp.test.mjs
+  s_86aeed163b6c94::t_7b307825943632 137
+scripts/lib/vault-mcp.mjs
+  s_86aeed163b6c94::t_fcd547a6e5a57a 280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "67f46f1b6185b1cb703e9630787c69794702d156",
+  "prompts": {},
+  "sessions": {
+    "s_86aeed163b6c94": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e41d7b95-5dc2-46dc-a549-793324f9ada0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
