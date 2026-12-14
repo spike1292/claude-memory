@@ -1,0 +1,21 @@
+docs/README.md
+  s_13a1eab1da3147::t_8df39bf2e7da27 40
+scripts/lib/memory-semantic.test.mjs
+  s_13a1eab1da3147::t_b51c96c69c54e0 475-478
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5c0475b5f0612b571b68ab5a20b04328bf577ce",
+  "prompts": {},
+  "sessions": {
+    "s_13a1eab1da3147": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7a7b88ff-99ed-4fd9-b514-719b448dfc6b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
