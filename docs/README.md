@@ -37,6 +37,7 @@ Dated, and superseded rather than edited when the answer changes.
 | [One index store owns the index file](decisions/2026-12-05-index-store.md) | The `node:sqlite` CI rule narrowed to one lib module, and why passing the opener in was a one-adapter seam. |
 | [The distiller takes its LLM and its index as adapters](decisions/2026-12-05-distiller-adapters.md) | Raw-completion LLM port, one index port for dupe and refresh; four designs compared and what was rejected. |
 | [The distiller has a write budget](decisions/2026-12-11-distiller-write-budget.md) | At most 3 new notes a session, 8 phrasings a note, harness-enforced lessons skipped; the replay behind it. |
+| [qwen3-0.6b and a reranker do not beat bge-m3](decisions/2026-12-14-qwen3-and-reranker.md) | Both measured on the synthetic and real case sets; qwen3 loses on Dutch, the reranker loses on the real vault and costs seconds per query. |
 
 ## Guides
 

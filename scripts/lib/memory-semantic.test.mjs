@@ -472,7 +472,10 @@ test('scoring, chunking and fusion', () => {
   for (const [k, m] of Object.entries(MODELS)) {
     // pooling must be stated, never inherited: it is silent when wrong (bge-m3 @5 25.0% vs 67.9%)
     // and the right answer contradicts the model card for bge-small.
-    assert.ok(['cls', 'mean', 'last_token'].includes(m.pool), `${k}: pool must be declared explicitly`);
+    assert.ok(
+      ['cls', 'mean', 'last_token'].includes(m.pool),
+      `${k}: pool must be declared explicitly`,
+    );
     assert.ok(m.dim > 0 && m.maxChars > 0 && typeof m.id === 'string', `${k}: incomplete profile`);
   }
 
