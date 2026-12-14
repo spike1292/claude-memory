@@ -63,7 +63,7 @@ for (const flag of ['CLAUDE_DISTILL_CHILD', 'CBM_GRAPHGEN_CHILD']) {
         .map((l) => JSON.parse(l));
       assert.deepEqual(
         lines.map((l) => [l.hook, l.outcome]),
-        [[hook, 'child-guard']],
+        [[hook === 'session-context' ? 'vault-memory-sync' : hook, 'child-guard']],
       );
       assert.deepEqual(fs.readdirSync(vault), [], 'no vault folder made');
       assert.ok(!fs.existsSync(path.join(state, 'db')), 'no index made');

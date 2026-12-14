@@ -62,7 +62,12 @@ test('cold start: lists one tool, spawns the server, answers from the keyword ar
   const next = reader(output);
   const send = (/** @type {object} */ m) => input.write(JSON.stringify(m) + '\n');
 
-  send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+  send({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: { protocolVersion: '2025-06-18', clientInfo: { name: 'test-client' } },
+  });
   assert.equal((await next()).result.protocolVersion, '2025-06-18');
   send({ jsonrpc: '2.0', method: 'notifications/initialized' });
   send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
@@ -110,6 +115,27 @@ test('cold start: lists one tool, spawns the server, answers from the keyword ar
   input.write('{invalid JSON}\n');
   assert.equal((await next()).error.code, -32700);
   input.end();
+
+  const logs = path.join(MEM, 'logs');
+  const raw = fs
+    .readdirSync(logs)
+    .filter((f) => f.startsWith('actions-'))
+    .map((f) => fs.readFileSync(path.join(logs, f), 'utf8'))
+    .join('');
+  const lines = raw
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
+  assert.deepEqual(
+    lines.map((l) => [l.kind, l.action, l.harness, l.outcome]),
+    [
+      ['mcp', 'memory_search', 'test-client', 'ran'],
+      ['mcp', 'memory_search', 'test-client', 'error'],
+      ['mcp', 'memory_search', 'test-client', 'ran'],
+    ],
+  );
+  assert.equal(lines[1].slug, null);
+  assert.ok(!raw.includes(query), 'the query is never logged (#278)');
 });
 
 test('entry over real stdio answers from the --serve socket', async () => {

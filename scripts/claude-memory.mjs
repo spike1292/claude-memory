@@ -5,6 +5,7 @@ import path from 'node:path';
 import { constants } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import * as paths from '../hooks/lib/paths.mjs';
+import { logAction } from '../hooks/lib/hook-io.mjs';
 import { resolve, versionWarning } from './lib/claude-memory.mjs';
 
 const version = JSON.parse(
@@ -28,4 +29,13 @@ if ('print' in r) {
     process.stderr.write(`claude-memory: ${child.error.message}\n`);
   }
   process.exitCode = child.signal ? 128 + constants.signals[child.signal] : (child.status ?? 1);
+  if (!dryPrune && argv[0] !== 'doctor')
+    logAction({
+      kind: 'cli',
+      action: argv[0],
+      cwd: process.cwd(),
+      ms: performance.now(),
+      outcome: process.exitCode === 0 ? 'ran' : 'error',
+      reason: process.exitCode === 0 ? undefined : `exit ${process.exitCode}`,
+    });
 }

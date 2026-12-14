@@ -13,6 +13,7 @@ import { MODELS } from './lib/models.mjs';
 import { report } from './lib/doctor-perf.mjs';
 import { report as recallReport } from './lib/recall-stats.mjs';
 import { report as hookReport } from './lib/hook-stats.mjs';
+import { report as actionReport } from './lib/action-stats.mjs';
 import { openIndex, parseIndexName } from './lib/index-store.mjs';
 import path from 'node:path';
 
@@ -38,12 +39,13 @@ const indexNotes = (slug) => {
   }
 };
 
-// argv is positional-then-flags: `doctor-perf.mjs [cwd] [--stats[=days]] [--hooks[=days]]`.
+// argv is positional-then-flags: `doctor-perf.mjs [cwd] [--stats[=days]] [--hooks[=days]] [--actions[=days]]`.
 // Anything else is ignored rather than an error — this is invoked from a report that must always
 // exit 0.
 const args = process.argv.slice(2);
 const statsArg = args.find((a) => a === '--stats' || a.startsWith('--stats='));
 const hooksArg = args.find((a) => a === '--hooks' || a.startsWith('--hooks='));
+const actionsArg = args.find((a) => a === '--actions' || a.startsWith('--actions='));
 const cwd = args.find((a) => !a.startsWith('--')) || process.cwd();
 /** @param {string} [arg] @returns {number | undefined} */
 const windowOf = (arg) => {
@@ -94,8 +96,13 @@ if (statsArg)
     }),
   );
 
+if (actionsArg)
+  process.stdout.write(
+    actionReport({ logDir: path.join(state, 'logs'), days: windowOf(actionsArg), slug }),
+  );
+
 // The perf report is the DEFAULT, so it prints when no flag selected something else.
-if (!hooksArg && !statsArg)
+if (!hooksArg && !statsArg && !actionsArg)
   process.stdout.write(
     await report({
       state,

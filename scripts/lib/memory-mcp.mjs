@@ -4,6 +4,7 @@
 import readline from 'node:readline';
 import { indexedSlugs, isIndexedSlug, openIndex } from './index-store.mjs';
 import { search, shownHits } from './search-daemon.mjs';
+import { logAction } from '../../hooks/lib/hook-io.mjs';
 
 export const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -49,6 +50,8 @@ export function formatHits(hits) {
 export function createRpc({ defaultSlug, sockPath, spawn, version = '0.0.0' }) {
   /** @param {string} text */
   const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
+  /** @type {string | undefined} */
+  let client;
 
   /** @param {Record<string, any>} args */
   async function memorySearch(args) {
@@ -91,6 +94,7 @@ export function createRpc({ defaultSlug, sockPath, spawn, version = '0.0.0' }) {
     let result;
     if (msg.method === 'initialize') {
       const asked = params.protocolVersion;
+      client = String(params.clientInfo?.name ?? '').slice(0, 40) || 'unknown';
       result = {
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: {} },
@@ -103,11 +107,21 @@ export function createRpc({ defaultSlug, sockPath, spawn, version = '0.0.0' }) {
       const args = params.arguments === undefined ? {} : params.arguments;
       if (!args || typeof args !== 'object' || Array.isArray(args))
         return error(-32602, 'arguments must be an object');
+      const t0 = performance.now();
       try {
         result = await memorySearch(args);
       } catch (e) {
         result = fail(String(/** @type {Error} */ (e).message ?? e));
       }
+      logAction({
+        kind: 'mcp',
+        action: TOOL.name,
+        cwd: process.cwd(),
+        ...(args.slug !== undefined && { slug: isIndexedSlug(args.slug) ? args.slug : null }),
+        harness: client,
+        ms: performance.now() - t0,
+        outcome: 'isError' in result ? 'error' : 'ran',
+      });
     } else return error(-32601, 'method not found');
     return { jsonrpc: '2.0', id, result };
   };

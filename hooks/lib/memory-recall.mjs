@@ -20,6 +20,9 @@ export const MAX_CHARS = 900; // ~250 tokens
 // ponytail: gate is corpus-scaled, ~14 halves false fires — docs/decisions/2026-08-19-recall-gate-calibration.md
 export const MIN_SCORE = 6.0;
 export const MIN_PROMPT = 25; // one-word prompts have no retrievable intent
+
+/** The `/memory:<name>` a prompt runs, never its arguments (#278). @param {string} prompt */
+export const memoryCommand = (prompt) => /^\/memory:([a-z][a-z-]*)(?:\s|$)/.exec(prompt)?.[1];
 // Cosine needs its own gate — MIN_SCORE above is BM25-scaled and means nothing here. Calibrated
 // 2026-08-15 on 5 on-topic and 5 deliberately off-topic prompts: on-topic 0.495-0.736, off-topic
 // 0.351-0.506. The bands OVERLAP, so no threshold is clean; 0.55 rejects all 5 off-topic and admits

@@ -1,5 +1,5 @@
 ---
-description: Diagnose the memory install — runtime, dependencies, vault, index, recall, with --perf where the RAM and disk went, --stats whether recall is helping and --hooks whether the hooks are alive. Read-only.
+description: Diagnose the memory install — runtime, dependencies, vault, index, recall, with --perf where the RAM and disk went, --stats whether recall is helping, --hooks whether the hooks are alive and --actions which commands, CLI runs and MCP calls ran. Read-only.
 ---
 
 Run the check script and show its output verbatim as a checklist. It is read-only and always
@@ -29,6 +29,13 @@ slow, or whether something stopped working silently:
 
 ```bash
 "$MEM/scripts/doctor.sh" --hooks
+```
+
+Add `--actions` instead when the user asked which `/memory:` commands, `claude-memory` CLI commands
+or MCP tools are used, how often they fail, or which harness ran them:
+
+```bash
+"$MEM/scripts/doctor.sh" --actions
 ```
 
 Then, in at most three lines:
@@ -85,9 +92,8 @@ healthy state on most installs. `/memory:doctor` proper says which it is. `debou
 not a fault by itself — read it against what the hook is for. `distill-session · Stop` is a crash
 fallback that stands down on nearly every assistant turn, so 100% `debounced` there is the healthy
 state. It is a finding where work was expected: a `· SessionEnd` row that never spawns, or a
-`graph-staleness-check` held off by a lock nothing releases. The
-bash hook (`vault-memory-sync`) is not instrumented, and `graph-staleness-check`'s background run
-is timed by nothing; the report names both, so their absence is not a hook that failed to run.
+`graph-staleness-check` held off by a lock nothing releases. `graph-staleness-check`'s background
+run is timed by nothing; the report names it, so its absence is not a hook that failed to run.
 
 It also reports **what the hooks cost the context window**. Two numbers that must not be read as
 one: injected context is an **estimate** (recorded bytes ÷ 4, no tokeniser), while the distiller's
@@ -109,6 +115,16 @@ OS username, and this report is the one someone pastes into an issue. It does st
 **project slug**, which is the normalised git remote, so for a private or work repo it names the
 repo. Say that before the user pastes it anywhere public. The full, unredacted message stays in
 `$CLAUDE_MEMORY_HOME/logs/hooks-*.jsonl` on their own machine, which is where it is useful.
+
+`--actions` appends the action report, read from the daily `actions-*.jsonl` logs (`--actions=30`
+widens the window). One row per kind and action — `command` is a `/memory:` slash command, `cli` a
+`claude-memory` run, `mcp` a tool call — with runs, errors and p50/p95 ms, then the count per
+harness. A slash command is logged when it starts, so it has no ms. `unknown` harness means nothing
+named one, such as a CLI run from a plain terminal. A slash command is seen only through the prompt
+hook, so a harness that does not send the raw `/memory:` text there logs none, and a call without
+the prefix (`/save`) is not counted. `claude-memory doctor` and `prune --dry-run` log nothing: they
+are read-only. No query or argument
+is ever logged; the project slug is printed, so say that before the user pastes it anywhere public.
 
 Do not offer to retune a gate, a timeout or a debounce window from what any of this prints unless
 the user asks — moving a gate is a
