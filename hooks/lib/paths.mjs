@@ -32,6 +32,7 @@ export function configFile() {
  * @property {boolean} [gitAutoCommit]
  * @property {string[]} [crossProjectRecall]
  * @property {number} [distillMaxNew]
+ * @property {string[]} [machines]
  */
 
 /** @type {MemoryConfig|undefined} */

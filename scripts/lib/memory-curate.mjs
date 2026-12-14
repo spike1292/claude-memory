@@ -197,10 +197,48 @@ function archive(vault, rels) {
 }
 
 /**
- * @param {{ vault: string, logsDir: string, now?: Date, dryRun?: boolean }} o
+ * Refuse unless every known machine has a use file added at least COLD_DAYS ago: a machine with
+ * none, or a younger one, has not been counted over the whole idle window (#267). Known machines
+ * are the configured `machines` plus every host that already has a file.
+ * @param {string} vault
+ * @param {readonly string[]} machines
+ * @param {Date} now
+ */
+export function assertUsageCovered(vault, machines, now) {
+  if (!machines.length)
+    throw new Error('no machines configured: set "machines" in config.json to every host you use');
+  /** @type {string[]} */
+  let files = [];
+  try {
+    files = fs.readdirSync(path.join(vault, '.usage')).filter((n) => n.endsWith('.tsv'));
+  } catch {
+    /* none yet: every machine fails below */
+  }
+  const hosts = new Set([...machines, ...files.map((n) => n.slice(0, -4))]);
+  /** @type {string[]} */
+  const bad = [];
+  for (const h of [...hosts].sort()) {
+    let log = '';
+    try {
+      log = git(vault, ['log', '--format=%ct', '--', `.usage/${h}.tsv`]).trim();
+    } catch {
+      /* not a repo: uncovered */
+    }
+    const first = Number(log.split('\n').pop()) * 1000;
+    if (!log || !(now.getTime() - first >= COLD_DAYS * DAY)) bad.push(h);
+  }
+  if (bad.length)
+    throw new Error(
+      `refusing: no .usage/<host>.tsv at least ${COLD_DAYS} days old for ${bad.join(', ')}; notes only they use would look cold`,
+    );
+}
+
+/**
+ * @param {{ vault: string, logsDir: string, machines: readonly string[], now?: Date, dryRun?: boolean }} o
  * @returns {{ cold: Cold[], kept: number, archived: number }}
  */
-export function curate({ vault, logsDir, now = new Date(), dryRun = false }) {
+export function curate({ vault, logsDir, machines, now = new Date(), dryRun = false }) {
+  assertUsageCovered(vault, machines, now);
   const usage = readUsage(vault);
   for (const [k, d] of usageFromLogs(logsDir)) if (d > (usage.get(k) ?? '')) usage.set(k, d);
   const { cold, kept } = coldNotes(candidates(vault), addedDates(vault), usage, now);

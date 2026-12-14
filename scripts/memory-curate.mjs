@@ -17,6 +17,7 @@ try {
   r = curate({
     vault: dryRun ? paths.vault() : paths.requireVault(),
     logsDir: paths.stateDir('logs'),
+    machines: paths.config().machines ?? [],
     dryRun,
   });
 } catch (e) {

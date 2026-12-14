@@ -91,7 +91,7 @@ function fixture(name = 'vault') {
     {
       '.usage/b.tsv': `note\tlast_used\np/old-used-on-b\t${dateAgo(5)}\np/old-used-long-ago\t${dateAgo(70)}\n`,
     },
-    daysAgo(1),
+    daysAgo(130),
   );
   const logsDir = path.join(root, `${name}-logs`);
   fs.mkdirSync(logsDir, { recursive: true });
@@ -133,7 +133,7 @@ test('cold is older than 60 days and unused on every machine for 60 days', () =>
 test('--dry-run lists exactly the cold notes and changes no file and no git state', () => {
   const { vault, logsDir } = fixture('dry');
   const before = state(vault);
-  const r = curate({ vault, logsDir, now: NOW, dryRun: true });
+  const r = curate({ vault, logsDir, machines: ['b'], now: NOW, dryRun: true });
   assert.deepEqual(r.cold, [
     { rel: `${M}/old-unused.md`, age: 100, lastUsed: null },
     { rel: `${M}/old-used-long-ago.md`, age: 100, lastUsed: dateAgo(70) },
@@ -166,7 +166,7 @@ test('a real run moves the cold notes in one commit, out of the index, and a rev
   git(vault, ['add', 'unrelated.md']);
   const head = git(vault, ['rev-parse', 'HEAD']).trim();
 
-  const r = curate({ vault, logsDir, now: NOW });
+  const r = curate({ vault, logsDir, machines: ['b'], now: NOW });
   assert.equal(r.archived, 2);
   assert.equal(git(vault, ['rev-parse', 'HEAD~1']).trim(), head, 'exactly one commit');
   assert.deepEqual(
@@ -185,7 +185,11 @@ test('a real run moves the cold notes in one commit, out of the index, and a rev
     ['old-used-here'],
     'search and recall read the index; the archived note is gone from it',
   );
-  assert.equal(curate({ vault, logsDir, now: NOW }).archived, 0, 'a second run finds nothing');
+  assert.equal(
+    curate({ vault, logsDir, machines: ['b'], now: NOW }).archived,
+    0,
+    'a second run finds nothing',
+  );
 
   git(vault, ['commit', '-qm', 'the unrelated change']);
   git(vault, ['revert', '--no-edit', 'HEAD~1']);
@@ -196,7 +200,23 @@ test('a real run moves the cold notes in one commit, out of the index, and a rev
 test('a real run with nothing cold makes no commit', () => {
   const { vault, logsDir } = fixture('none');
   const head = git(vault, ['rev-parse', 'HEAD']);
-  const r = curate({ vault, logsDir, now: daysAgo(50) });
+  const r = curate({ vault, logsDir, machines: ['b'], now: daysAgo(50) });
   assert.equal(r.archived, 0);
   assert.equal(git(vault, ['rev-parse', 'HEAD']), head);
+});
+
+test('curate refuses when a known machine has no use file or one younger than the window', () => {
+  const { vault, logsDir } = fixture('guard');
+  const before = git(vault, ['rev-parse', 'HEAD']);
+  for (const dryRun of [true, false]) {
+    const run = (/** @type {string[]} */ machines) => () =>
+      curate({ vault, logsDir, machines, now: NOW, dryRun });
+    assert.throws(run(['b', 'zolder']), /refusing.*zolder/);
+    assert.throws(run([]), /no machines configured/);
+    commit(vault, { '.usage/new.tsv': 'note\tlast_used\n' }, daysAgo(5));
+    assert.throws(run(['b']), /refusing.*new/, 'a file younger than 60 days is not coverage');
+    git(vault, ['reset', '-q', '--hard', 'HEAD~1']);
+  }
+  assert.equal(git(vault, ['rev-parse', 'HEAD']), before, 'nothing archived');
+  assert.equal(curate({ vault, logsDir, machines: ['b'], now: NOW }).archived, 2);
 });
