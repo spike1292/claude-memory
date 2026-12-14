@@ -1,0 +1,69 @@
+CHANGELOG.md
+  s_86aeed163b6c94::t_438eda275b648b 14
+README.md
+  s_86aeed163b6c94::t_4740e75755b8fa 366
+commands/doctor.md
+  s_86aeed163b6c94::t_314df9f3889655 2,34-40,95-96,119-126
+docs/rules-explained.md
+  s_86aeed163b6c94::t_1163f69940b9b2 250,253-256,261
+hooks/child-guard.test.mjs
+  s_86aeed163b6c94::t_a628203155546a 66
+hooks/lib/distill-session.test.mjs
+  s_86aeed163b6c94::t_44f69bfc528b8e 1284
+hooks/lib/hook-io.mjs
+  s_86aeed163b6c94::t_e09cc60146e798 74-80,530,533-540,550,679-723
+hooks/lib/hook-io.test.mjs
+  s_86aeed163b6c94::t_7cfee4c2b6ea7b 27-28,342-350,418-478,650-657
+hooks/lib/memory-recall.mjs
+  s_86aeed163b6c94::t_141d831fe2f55a 23-25
+hooks/lib/memory-recall.test.mjs
+  s_86aeed163b6c94::t_f8d8c692ed3f84 27,391-399
+hooks/memory-recall.mjs
+  s_86aeed163b6c94::t_1ac24829c9f04c 40,49,64-65,74-76,83-95,113-116
+hooks/session-context.mjs
+  s_86aeed163b6c94::t_93b53b00b6e1a0 5-9,11,14-25
+hooks/session-context.test.mjs
+  s_86aeed163b6c94::t_a2504ea5fb5750 3-5,10-20,64-76
+scripts/claude-memory.mjs
+  s_86aeed163b6c94::t_76466eb1b7ddac 8,32-40
+scripts/doctor-perf.mjs
+  s_86aeed163b6c94::t_82fd3997b0d525 16,42,48,99-103,105
+scripts/doctor.sh
+  s_86aeed163b6c94::t_8204e12b1b44e5 33-34,51-56,204,587-598
+scripts/lib/claude-memory.mjs
+  s_86aeed163b6c94::t_fdfca2cc22779c 27
+scripts/lib/claude-memory.test.mjs
+  s_86aeed163b6c94::t_60aaf039625c6a 129-137
+scripts/lib/hook-stats.mjs
+  s_86aeed163b6c94::t_151b91f070e55e 476
+scripts/lib/hook-stats.test.mjs
+  s_86aeed163b6c94::t_83951bf18f8503 128,130
+scripts/lib/memory-mcp.mjs
+  s_86aeed163b6c94::t_5a896fc06c39d1 7,53-54,97,110,116-124
+scripts/lib/memory-mcp.test.mjs
+  s_86aeed163b6c94::t_20781a125085f7 65-70,118-138
+scripts/lib/vault-mcp.mjs
+  s_86aeed163b6c94::t_96ca96f9e547f2 10,269-292
+scripts/lib/vault-mcp.test.mjs
+  s_86aeed163b6c94::t_fc3466ae920d25 398-435
+scripts/lib/action-stats.mjs
+  s_86aeed163b6c94::t_3e998e3d4091f8 1-89
+scripts/lib/action-stats.test.mjs
+  s_86aeed163b6c94::t_3f6018ba76d1c3 1-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "95bebcecbaa64b1f550f195086e24d56e040b42c",
+  "prompts": {},
+  "sessions": {
+    "s_86aeed163b6c94": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e41d7b95-5dc2-46dc-a549-793324f9ada0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
