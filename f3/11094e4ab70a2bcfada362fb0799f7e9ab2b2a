@@ -1,0 +1,23 @@
+README.md
+  s_223d656c1c5039::t_642be456e588d5 368
+CHANGELOG.md
+  s_223d656c1c5039::t_91e0be17958cc7 14-15
+CONTEXT.md
+  s_223d656c1c5039::t_f6814aef029376 58-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f311094e4ab70a2bcfada362fb0799f7e9ab2b2a",
+  "prompts": {},
+  "sessions": {
+    "s_223d656c1c5039": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ab-f9fa-7ab2-b8d5-e0c1e4650bf8",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
