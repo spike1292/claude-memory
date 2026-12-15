@@ -1,0 +1,73 @@
+CHANGELOG.md
+  s_c437dc3e2d5605::t_05aa596b5fd19a 16
+CONTEXT.md
+  s_c437dc3e2d5605::t_fa3f65da1f9260 67-82
+README.md
+  s_c437dc3e2d5605::t_43b8cb5845560e 367
+hooks/lib/hook-io.mjs
+  s_c437dc3e2d5605::t_b614c7e90063d2 75-81,532,535-542,566,695-739
+scripts/doctor.sh
+  s_c437dc3e2d5605::t_201c944ad3c29a 33-34,51-56,204,587-598
+commands/doctor.md
+  s_c437dc3e2d5605::t_b33501942cd99b 2,34-40,95-96,119-128
+docs/rules-explained.md
+  s_c437dc3e2d5605::t_3b7053d2c4cf0b 250,253-256,261
+hooks/child-guard.test.mjs
+  s_c437dc3e2d5605::t_58d9180a2615fb 66
+hooks/lib/distill-session.test.mjs
+  s_c437dc3e2d5605::t_de7f04c7d64f18 1284
+hooks/lib/hook-io.test.mjs
+  s_c437dc3e2d5605::t_893cc5a33e9336 28-29,348-356,424-484,685-692
+hooks/lib/memory-recall.mjs
+  s_c437dc3e2d5605::t_0392390d150971 23-25
+hooks/lib/memory-recall.test.mjs
+  s_c437dc3e2d5605::t_3bf4ca2a709981 27,401-409
+hooks/memory-recall.mjs
+  s_c437dc3e2d5605::t_9a8cbcb788bd5b 40,49,64-65,74-76,83-95,113-116
+hooks/memory-recall.test.mjs
+  s_c437dc3e2d5605::t_5c03b371aecadd 325-357
+hooks/session-context.mjs
+  s_c437dc3e2d5605::t_f0798a2b6dd9a1 5-9,11,14-25
+hooks/session-context.test.mjs
+  s_c437dc3e2d5605::t_e41b1902cae15f 3-5,10-20,64-76
+scripts/claude-memory.mjs
+  s_c437dc3e2d5605::t_c25eb5873f0d14 8,32-40
+scripts/doctor-perf.mjs
+  s_c437dc3e2d5605::t_152cdd7e27f756 16,42,48,99-103,105
+scripts/lib/action-stats.mjs
+  s_c437dc3e2d5605::t_49e5072421a1f3 1-89
+scripts/lib/action-stats.test.mjs
+  s_c437dc3e2d5605::t_c5f2c45f4f1160 1-61
+scripts/lib/claude-memory.mjs
+  s_c437dc3e2d5605::t_e5490b9caf98c0 27
+scripts/lib/claude-memory.test.mjs
+  s_c437dc3e2d5605::t_d0f82c8fd64ce5 129-137
+scripts/lib/hook-stats.mjs
+  s_c437dc3e2d5605::t_e858e4658a32b3 476
+scripts/lib/hook-stats.test.mjs
+  s_c437dc3e2d5605::t_73b57096c20496 128,130
+scripts/lib/memory-mcp.mjs
+  s_c437dc3e2d5605::t_c783e0b0faaab8 7,54-55,102,115,121-129
+scripts/lib/memory-mcp.test.mjs
+  s_c437dc3e2d5605::t_11c26e105d8a0e 68-73,124-144
+scripts/lib/vault-mcp.mjs
+  s_c437dc3e2d5605::t_01a602571a1ac4 10,269-292
+scripts/lib/vault-mcp.test.mjs
+  s_c437dc3e2d5605::t_4d0f00533962b4 398-435
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52eadd72a4740c5b8e8110f7494cd98b6380fa0c",
+  "prompts": {},
+  "sessions": {
+    "s_c437dc3e2d5605": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27926-89ed-72a2-9c76-3382f1ed570f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
