@@ -418,7 +418,7 @@ That is why /memory:install exists at all.
      age:        last `git log --no-renames --diff-filter=A` at that path (a note brought
                  back from Archive/ is new again; untracked is new)
      last use:   max over every .usage/*.tsv + this machine's unfolded logs
-     cold:       age > 60 days AND no use in 60 days
+     cold:       age > COLD_DAYS AND no use during the cold window
      --dry-run ─▶ prints, writes nothing
      run       ─▶ git mv to Archive/<path>, ONE commit of only those paths,
                   rows deleted from each project's local indexes

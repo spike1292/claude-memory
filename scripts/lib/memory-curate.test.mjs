@@ -119,7 +119,7 @@ test('a note is pinned by manual: true or reconcile: manual in its frontmatter, 
   assert.equal(isPinned(NOTE), false);
 });
 
-test('cold is older than 60 days and unused on every machine for 60 days', () => {
+test('cold is older than COLD_DAYS and unused on every machine during the cold window', () => {
   const added = new Map([
     ['Insights/p/Mistakes/a.md', daysAgo(61).getTime()],
     ['Insights/p/Mistakes/b.md', daysAgo(60).getTime()],
@@ -229,10 +229,10 @@ test('curate refuses when a known machine has no use file or one younger than th
   for (const dryRun of [true, false]) {
     const run = (/** @type {string[]} */ machines) => () =>
       curate({ vault, logsDir, machines, now: NOW, dryRun });
-    assert.throws(run(['b', 'zolder']), /refusing.*zolder/);
+    assert.throws(run(['b', 'laptop']), /refusing.*laptop/);
     assert.throws(run([]), /no machines configured/);
     commit(vault, { '.usage/new.tsv': 'note\tlast_used\n' }, daysAgo(5));
-    assert.throws(run(['b']), /refusing.*new/, 'a file younger than 60 days is not coverage');
+    assert.throws(run(['b']), /refusing.*new/, 'a file inside the cold window is not coverage');
     git(vault, ['reset', '-q', '--hard', 'HEAD~1']);
   }
   assert.equal(git(vault, ['rev-parse', 'HEAD']), before, 'nothing archived');
