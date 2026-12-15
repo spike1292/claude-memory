@@ -1,0 +1,19 @@
+scripts/lib/memory-curate.test.mjs
+  s_223d656c1c5039::t_e75c2d82fc0353 131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6476b4a4dd5014c648ad3bb1cc22dd82c4779e76",
+  "prompts": {},
+  "sessions": {
+    "s_223d656c1c5039": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ab-f9fa-7ab2-b8d5-e0c1e4650bf8",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
