@@ -218,7 +218,7 @@ test('a real run moves the cold notes in one commit, out of the index, and a rev
 test('a real run with nothing cold makes no commit', () => {
   const { vault, logsDir } = fixture('none');
   const head = git(vault, ['rev-parse', 'HEAD']);
-  const r = curate({ vault, logsDir, machines: ['b'], now: daysAgo(COLD_DAYS + 10) });
+  const r = curate({ vault, logsDir, machines: ['b'], now: daysAgo(COLD_DAYS - 20) });
   assert.equal(r.archived, 0);
   assert.equal(git(vault, ['rev-parse', 'HEAD']), head);
 });

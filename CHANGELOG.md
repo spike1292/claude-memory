@@ -9,8 +9,6 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ## [Unreleased]
 
-- **The curator cold window is 90 days.** Notes must be unused and older than this window before they are archived.
-
 ### Added
 
 - **`curate` refuses without every machine's use.** Set `machines` in `config.json`; `curate` (and `--dry-run`) exits 1 unless each of those hosts, and each host with a `.usage` file, has a `<host>.tsv` whose git add date is at least the cold window old (#267).
@@ -22,6 +20,8 @@ what a user's setup depends on: config keys, command names, vault layout, and
 - **The distiller redacts credentials.** Well-known token shapes (`sk-`/`sk-ant-`, `ghp_`, `gho_`, `github_pat_`, `glpat-`, `AKIA…`, `xox[abpr]-`, PEM private key blocks, JWTs) become `[REDACTED]` in the flattened transcript, so neither the extract prompt, its `distill-<date>.jsonl` record nor the model sees them, and again in the model's answer before any note is written or folded. Prefixes only: commit SHAs and hashes are kept. The worker's `hooks-<date>.jsonl` line carries `redacted: n` when anything was redacted (#223).
 
 ### Changed
+
+- **The curator cold window changes from 60 to 90 days.**
 
 - **`CLAUDE.md` holds one-line rules; the reasoning moved verbatim to `docs/rules-explained.md`.** Claude Code loads `CLAUDE.md` into every session, so this repo now costs ~2.4k tokens there instead of ~10k. Code comments that pointed into `CLAUDE.md` point at the new file.
 - **A `reverses` verdict updates the existing note in place.** The distiller no longer writes a second note with `Supersedes a claim in [[…]]`. It marks the old sentence `(superseded <date> by [[note#Update <date>]])` and appends the new claim to the same note under `## Update <date>`. Most production `reverses` verdicts were restatements or refinements ([docs/decisions/2026-10-10-reversal-judge.md](docs/decisions/2026-10-10-reversal-judge.md) has the count), and each one left a duplicate pair for `/memory:prune` to fold. A wrong label now costs one dated section. `memory-merge` still strips the old back-link line from notes that already have it (#221).
