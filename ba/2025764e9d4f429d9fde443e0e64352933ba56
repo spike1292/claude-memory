@@ -1,0 +1,57 @@
+CHANGELOG.md
+  s_c437dc3e2d5605::t_914eeb7b4536fe 15
+README.md
+  s_c437dc3e2d5605::t_49388de3e17122 120,122,368,372-375
+docs/architecture.md
+  s_c437dc3e2d5605::t_0d4265a082d691 410-411,417,424
+hooks/lib/hook-io.mjs
+  s_c437dc3e2d5605::t_64d34fcff160ba 9-17,533-534,549,556-558,560,562-573,575-585,587,610,613,617,645-646
+hooks/lib/hook-io.test.mjs
+  s_c437dc3e2d5605::t_821f2430830708 27-28,553-591,600,602,605-611,736
+hooks/lib/paths.mjs
+  s_c437dc3e2d5605::t_22d83373b4345f 244,247,250,252
+hooks/lib/usage.mjs
+  s_c437dc3e2d5605::t_bc09fec6edc5a8 11,73-74,76-79,81-83,91,93,99-100,105,109-110,122-123,134,141-150,152-153
+hooks/lib/usage.test.mjs
+  s_c437dc3e2d5605::t_69bc4b4229434f 10,91,96-97,100,107,112-119,121-128
+package.json
+  s_c437dc3e2d5605::t_36dbfc2b56453e 52-53
+scripts/claude-memory.mjs
+  s_c437dc3e2d5605::t_f53604375d4ec8 24-25,32
+scripts/fold-usage.mjs
+  s_c437dc3e2d5605::t_146fd36a505808 1-3
+scripts/lib/hook-stats.mjs
+  s_c437dc3e2d5605::t_0a7c067a02c44d 168
+scripts/lib/hook-stats.test.mjs
+  s_c437dc3e2d5605::t_40be7a81542066 785-790
+scripts/lib/memory-curate.mjs
+  s_c437dc3e2d5605::t_22347c19866eb4 9-10,25-33,42-59,73,82-84,88-91,110,113,116-131,169-177,201,225,227-254,256-258,260-275,277,282,284,292-311
+scripts/lib/memory-curate.test.mjs
+  s_c437dc3e2d5605::t_6763eacc0b203f 77-80,168-181,188,241-335
+scripts/lib/memory-merge.mjs
+  s_c437dc3e2d5605::t_febb469dc3f478 12,27
+scripts/lib/memory-merge.test.mjs
+  s_c437dc3e2d5605::t_c3977542cab2ff 62-63,76-80
+scripts/memory-curate.mjs
+  s_c437dc3e2d5605::t_0ee7ee2df97c43 18-19
+scripts/memory-mcp.mjs
+  s_c437dc3e2d5605::t_ae61670a9e7d2a 6,13
+scripts/memory-semantic.mjs
+  s_c437dc3e2d5605::t_dda14ebdf6d6f2 19,823-828
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba2025764e9d4f429d9fde443e0e64352933ba56",
+  "prompts": {},
+  "sessions": {
+    "s_c437dc3e2d5605": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27926-89ed-72a2-9c76-3382f1ed570f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
