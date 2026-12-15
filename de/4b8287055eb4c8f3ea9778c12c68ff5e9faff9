@@ -1,0 +1,23 @@
+CHANGELOG.md
+  s_223d656c1c5039::t_8854cef28f7668 12-13
+CONTEXT.md
+  s_223d656c1c5039::t_9896a22cbb6bcc 58
+scripts/lib/memory-curate.mjs
+  s_223d656c1c5039::t_186fa5aefe57db 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de4b8287055eb4c8f3ea9778c12c68ff5e9faff9",
+  "prompts": {},
+  "sessions": {
+    "s_223d656c1c5039": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279ab-f9fa-7ab2-b8d5-e0c1e4650bf8",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
