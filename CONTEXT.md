@@ -55,8 +55,8 @@ _Avoid_: reviewer, verifier
 ### Curation
 
 **Cold note**:
-An Insights Mistake or Pattern in the cold window that no machine has used (recall or search)
-during that window.
+An Insights Mistake or Pattern older than 60 days (`COLD_DAYS` in
+`scripts/lib/memory-curate.mjs`) that no machine has used (recall or search) during that window.
 _Avoid_: stale note, unused note
 
 **Archive**:
