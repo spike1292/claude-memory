@@ -1,0 +1,21 @@
+docs/decisions/2026-12-14-qwen3-and-reranker.md
+  s_aa84d5acc00dbd::t_a94401ad3b50e2 51,55,84-86
+hooks/lib/distill-session.test.mjs
+  s_aa84d5acc00dbd::t_d97be2cff14ed9 1075-1095
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "018d66a60c4c703377081293c6bdebc41b4a067b",
+  "prompts": {},
+  "sessions": {
+    "s_aa84d5acc00dbd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27acc-d4a3-71e0-9174-95826c09f1dd",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
