@@ -1,0 +1,19 @@
+.github/workflows/ci.yml
+  s_c437dc3e2d5605::t_2c7173dfb00fab 174-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55ead5913c1805549469cd3e8deb074d32e21679",
+  "prompts": {},
+  "sessions": {
+    "s_c437dc3e2d5605": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27926-89ed-72a2-9c76-3382f1ed570f",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
