@@ -264,6 +264,15 @@ test('crossFolderPairs: same lesson, different folder — a different question f
   );
 });
 
+test('Qwen3 pools the last token and prefixes only queries', () => {
+  const model = MODELS['qwen3-0.6b'];
+  assert.equal(model.pool, 'last_token');
+  assert.match(model.q, /^Instruct: .+\nQuery:$/);
+  assert.equal(model.d, '');
+  assert.equal(model.dupeMin, undefined);
+  assert.equal(model.clusterMin, undefined);
+});
+
 test('scoring, chunking and fusion', () => {
   const fm = stripFrontmatter('---\nname: x\ndescription: "A thing"\n---\nbody here\n');
   assert.equal(fm.meta, 'A thing');

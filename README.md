@@ -121,7 +121,7 @@ Settings live in **`~/.claude-memory/config.json`**:
 | `freshnessDays` | `90` | `/memory:health` warns on an `(as of YYYY-MM-DD)` stamp older than this. A number, or `{ "default": 90, "Memory/<project>": 30 }` — vault-relative folder prefixes, longest wins. Env: `MEMORY_FRESHNESS_DAYS`. [Why 90](docs/decisions/2026-10-12-freshness-window.md) |
 | `machines` | none | host names of every machine you use, e.g. `["laptop", "server"]`. Each machine needs a distinct short name. Commit and sync its `<vault>/.usage/<host>.tsv` as part of your vault sync. |
 | `distillMaxNew` | `3` | new Insight notes one session's distillation may write; merges into existing notes do not count, the least confident candidates are dropped. `0` = merge only. Env: `MEMORY_DISTILL_MAX_NEW`. [Why](docs/decisions/2026-12-11-distiller-write-budget.md) |
-| `rerank` | `false` | experimental: re-scores the top 20 fused hits with a cross-encoder (`bge-reranker-v2-m3`, ~1 GB more resident). Measured worse on this vault's own cases and 2–10 s per query, past the recall hook's 700 ms budget. Env: `MEMORY_RERANK=1`. [Why](docs/decisions/2026-12-14-qwen3-and-reranker.md) |
+| `rerank` | `false` | experimental cross-encoder ranking for CLI queries. Env: `MEMORY_RERANK=1` or `0`. [Measurements](docs/decisions/2026-12-14-qwen3-and-reranker.md) |
 | `gitAutoCommit` | `false` | when the vault is a git repo, commit the notes the distiller writes or merges at session end, in one commit, by path — never `git add -A`. See [Troubleshooting](#troubleshooting) for what counts as a no-op |
 
 `/memory:install` writes this file. `/memory:doctor` prints which source each value came from, and

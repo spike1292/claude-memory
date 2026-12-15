@@ -142,10 +142,11 @@ export function crossProjectRecall(slug) {
   return Array.isArray(list) && list.includes(slug);
 }
 
-/** Cross-encoder rerank of the fused top hits — off unless armed; docs/decisions/2026-12-14-qwen3-and-reranker.md. */
 export function rerankEnabled() {
-  return process.env.MEMORY_RERANK === '1' || config().rerank === true;
+  const env = process.env.MEMORY_RERANK;
+  return env === undefined ? config().rerank === true : env === '1';
 }
+
 /** Auto-commit is off unless explicitly armed — a hook writing git history unattended must
  *  never be the default. */
 export function gitAutoCommitEnabled() {

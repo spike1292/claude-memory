@@ -196,11 +196,7 @@ export function buildLexDocs(rowsUsed, mode) {
 // --index --rebuild), though bge-m3 now beats it on Dutch too.
 export { MODELS };
 export const MODEL_KEY = activeModel();
-// ponytail: an uncalibrated profile (qwen3-0.6b) has no dupeMin; its --dupes finds nothing, set one first.
-export const PROFILE =
-  /** @type {import('./models.mjs').ModelProfile & { dupeMin: number, clusterMin: number }} */ (
-    MODELS[MODEL_KEY]
-  );
+export const PROFILE = MODELS[MODEL_KEY];
 if (!PROFILE) {
   console.error(`unknown MEMORY_SEMANTIC_MODEL — known: ${Object.keys(MODELS).join(', ')}`);
   process.exit(1);

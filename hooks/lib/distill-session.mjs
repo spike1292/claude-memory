@@ -792,7 +792,8 @@ async function writeNotes(insights, { vault, slug, today, llm, index, log, maxNe
     let vec = null;
     /** @type {number | null} */
     let top = null;
-    if (card) {
+    const dupeMin = sem?.PROFILE.dupeMin;
+    if (card && dupeMin !== undefined) {
       const r = await index.dupe({ card, slug, layer: folder });
       if (r) {
         vec = r.vec ?? null;
@@ -802,9 +803,9 @@ async function writeNotes(insights, { vault, slug, today, llm, index, log, maxNe
         // session.
         const best = r.best;
         top = best?.s ?? null;
-        const file = best && best.s >= sem.PROFILE.dupeMin ? path.join(d, `${best.note}.md`) : null;
+        const file = best && best.s >= dupeMin ? path.join(d, `${best.note}.md`) : null;
         if (best && file && fs.existsSync(file)) hit = { file, s: best.s };
-        const inRun = vec && sem.bestDupe(thisRun, { layer: folder, vec }, sem.PROFILE.dupeMin);
+        const inRun = vec && sem.bestDupe(thisRun, { layer: folder, vec }, dupeMin);
         if (inRun && (!hit || inRun.s > hit.s)) {
           const f = thisRun.find((x) => x.note === inRun.note);
           if (f) hit = { file: f.file, s: inRun.s, inRun: true };

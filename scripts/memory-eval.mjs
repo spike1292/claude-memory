@@ -580,9 +580,9 @@ if (mode === 'semantic') {
   );
 }
 
-// BM25 is not cosine, so the hook's gate cannot judge a lexical run. Skipped, not unscorable:
-// unscorable gates under --min-rank1, and these cases never gate.
-const skipped = mode === 'semantic' ? [] : cases.filter((c) => c.type === TYPE.abstain);
+// The recall gate uses cosine scores. BM25 and cross-encoder logits only measure ranking here.
+const simulatesRecall = mode === 'semantic' && !paths.rerankEnabled();
+const skipped = simulatesRecall ? [] : cases.filter((c) => c.type === TYPE.abstain);
 const scored = cases.map((c, i) => {
   const res = ranked[i]?.results || [];
   const abstain = c.type === TYPE.abstain;
@@ -595,9 +595,9 @@ const scored = cases.map((c, i) => {
     // A pairwise case inverts what `gold` means — it names the note that must LOSE — so it is
     // scored by pairwise() and kept out of recall@k, where it would count as a miss by design.
     pair: c.owner ? pairwise(/** @type {{gold: string[], owner: string}} */ (c), res) : null,
-    abstained: abstain ? abstains(res) : null,
+    abstained: abstain && simulatesRecall ? abstains(res) : null,
     relevant: c.gold,
-    injected: mode === 'semantic' ? injectedNotes(res) : [],
+    injected: simulatesRecall ? injectedNotes(res) : [],
     unscorable: unscorableReason(c, res, known),
     top1: res[0]?.note ?? null,
   };
@@ -614,7 +614,7 @@ const abstain = skipped.length
   : scored.filter((c) => c.type === TYPE.abstain && !c.unscorable);
 const spoke = abstain.filter((c) => !c.abstained);
 // Semantic only, like abstention: the hook gates on cosine. Pairwise gold is a loser, not relevant.
-const inj = mode === 'semantic' ? injection(scored.filter((c) => !c.pair && !c.unscorable)) : null;
+const inj = simulatesRecall ? injection(scored.filter((c) => !c.pair && !c.unscorable)) : null;
 const { recall, mrr } = metrics(perCase);
 const misses = perCase.filter((c) => !c.rank);
 const buried = perCase.filter((c) => c.rank > 3);
@@ -738,9 +738,7 @@ if (inj)
     `\nInjection (the recall hook's server path): precision ${inj.precision == null ? 'n/a' : `${(inj.precision * 100).toFixed(1)}%`} over ${inj.injecting} injecting case(s), ${inj.relevantInjected}/${inj.injected} notes relevant · false injection ${inj.falseInjections}/${inj.noRelevant}`,
   );
 if (skipped.length)
-  console.log(
-    `\n${skipped.length} abstention case(s) skipped: scored in semantic mode only, the hook gates on cosine`,
-  );
+  console.log(`\n${skipped.length} abstention case(s) skipped: the hook gates on cosine scores`);
 // Named, not counted: a tally cannot be gone and looked at.
 if (unscorable.length) {
   console.log(`\n${unscorable.length} case(s) could not be scored at all:`);

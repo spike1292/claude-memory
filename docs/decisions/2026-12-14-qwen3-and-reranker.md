@@ -46,7 +46,7 @@ held-out set (3 cases) does not separate any row.
   model itself is fine — the card's panda example scores −8.3 / 5.6 against fp32's −5.6 / 5.8. The
   card-only passage scored worse still (0.529): the reranker cannot see the alias questions bge-m3
   matched on, and it throws away the keyword arm's vote. At 2–10 s per query it also cannot sit behind
-  the recall hook's 700 ms budget, and it adds ~1 GB resident to `--serve`.
+  the recall hook's 700 ms budget, and it adds ~1 GB resident.
 
 ## Frontend held-out (where bge-m3 was chosen)
 
@@ -82,7 +82,8 @@ One case is 4.2 points. Abstention is not comparable across models: it gates on 
 
 ## Decision
 
-Keep bge-m3 as the default and `rerank` off; the Frontend run confirms both. qwen3 stays as a
+Keep bge-m3 as the default and `rerank` off; the Frontend run confirms both. Reranking applies
+only to CLI queries. qwen3 stays as a
 measured negative result. The reranker stays as a measured opt-in: it helps Frontend by 2–3 cases
 and hurts claude-memory's tuning set, and at 4.5 s per query it fits only a manual search. Both are
 reproducible with `MEMORY_SEMANTIC_MODEL=qwen3-0.6b` (then `--index --rebuild`) and `MEMORY_RERANK=1`.

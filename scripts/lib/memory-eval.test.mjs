@@ -1220,7 +1220,7 @@ test('CLI reports supersession and abstention apart from recall, and neither gat
 
   const human = run('--run', '--cases', casesPath, '--mode', 'lexical');
   assert.match(human.stdout, /^Supersession .*: 1\/2 passed/m);
-  assert.match(human.stdout, /1 abstention case\(s\) skipped: scored in semantic mode only/);
+  assert.match(human.stdout, /1 abstention case\(s\) skipped: the hook gates on cosine scores/);
 
   const gated = run('--run', '--cases', casesPath, '--mode', 'lexical', '--min-rank1', '0');
   assert.equal(gated.status, 0, `neither type may gate:\n${gated.stdout}`);
