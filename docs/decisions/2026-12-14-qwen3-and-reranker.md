@@ -69,14 +69,14 @@ qwen3 + rerank    45.8  83.3  0.595   58.3  75.0  0.646   12/16     (same)   —
 
 Run one job at a time under `nice -n 19`, with ONNX `intraOpNumThreads` 4 via a local, uncommitted
 patch — so these timings are not comparable with the table above (unlimited threads, smaller vault).
-One case is 4.2 points. Abstention is not comparable across models: it gates on one cosine floor
-(`MIN_COS` 0.55) that is not set per model.
+One case is 4.2 points. Abstention is not comparable across models: the
+[recall gate](../../hooks/lib/memory-recall.mjs) uses a shared cosine floor.
 
 - **qwen3-0.6b loses again**, and most on the Dutch-heavy semantic set (MRR 0.574 → 0.412, @5 −5
   cases). It builds 1.3x slower with 1.5x the build RSS.
 - **The reranker helps here**, unlike on claude-memory's own notes: semantic MRR 0.574 → 0.612, file
   0.645 → 0.706. That is +2 / +3 cases at @1, and file @5 drops 2 cases. At 4.5 s per query and
-  +1.1 GB resident it still cannot sit behind the recall hook's 700 ms budget. It stays a measured
+  +1.1 GB resident it still cannot sit behind the recall hook's budget. It stays a measured
   opt-in for a manual `search`, not a default.
 
 ## Decision
