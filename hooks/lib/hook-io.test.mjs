@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { logRetentionDays } from './paths.mjs';
+import { hostName } from './usage.mjs';
 import {
   payload,
   hookCwd,
@@ -23,6 +24,8 @@ import {
   releaseLock,
   appendJsonl,
   pruneDatedLogs,
+  foldDailyUsage,
+  logSearchHits,
   logHook,
   logAction,
   loggedHarness,
@@ -313,12 +316,17 @@ test('detach records an async spawn failure in the log', async () => {
 const withState = (/** @type {(logs: string) => void} */ fn) => {
   const state = tmp();
   const prev = process.env.CLAUDE_MEMORY_HOME;
+  const prevVault = process.env.CLAUDE_VAULT;
   process.env.CLAUDE_MEMORY_HOME = state;
+  // The daily claim folds usage into the configured vault: never the real one.
+  process.env.CLAUDE_VAULT = path.join(state, 'vault');
   try {
     fn(path.join(state, 'logs'));
   } finally {
     if (prev === undefined) delete process.env.CLAUDE_MEMORY_HOME;
     else process.env.CLAUDE_MEMORY_HOME = prev;
+    if (prevVault === undefined) delete process.env.CLAUDE_VAULT;
+    else process.env.CLAUDE_VAULT = prevVault;
   }
 };
 
@@ -542,6 +550,74 @@ test('detach returns null when the command cannot start, and says so in the log 
 
 // ---------------------------------------------------------------- retention
 
+test('search records hits from an explicit path to the configured vault only', () => {
+  withState((logs) => {
+    const vault = /** @type {string} */ (process.env.CLAUDE_VAULT);
+    fs.mkdirSync(vault);
+    const alias = vault + '-alias';
+    fs.symlinkSync(vault, alias, 'dir');
+    logSearchHits('p', ['ignored'], path.dirname(vault));
+    assert.ok(!fs.existsSync(logs));
+    logSearchHits('p', ['used'], alias);
+    const [file] = fs.readdirSync(logs).filter((name) => name.startsWith('search-'));
+    assert.deepEqual(
+      readJsonl(path.join(logs, file)).map((row) => row.notes),
+      [['used']],
+    );
+  });
+});
+
+test('the first append queues a background fold', async () => {
+  /** @type {string} */
+  let source = '';
+  /** @type {string} */
+  let use = '';
+  withState((logs) => {
+    const vault = /** @type {string} */ (process.env.CLAUDE_VAULT);
+    fs.mkdirSync(vault);
+    fs.mkdirSync(logs, { recursive: true });
+    const date = '2000-01-01';
+    source = path.join(logs, `search-${date}.jsonl`);
+    use = path.join(vault, '.usage', `${hostName()}.tsv`);
+    fs.writeFileSync(source, JSON.stringify({ t: date, slug: 'p', notes: ['a'] }) + '\n');
+    appendJsonl('hooks', process.cwd(), { hook: 'x' });
+  });
+  for (let i = 0; i < 100 && fs.existsSync(source); i++)
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(!fs.existsSync(source));
+  assert.equal(fs.readFileSync(use, 'utf8'), 'note\tlast_used\np/a\t2000-01-01\n');
+});
+
+test('the daily fold retains use logs on failure and prunes them after success', () => {
+  withState((logs) => {
+    const vault = /** @type {string} */ (process.env.CLAUDE_VAULT);
+    fs.mkdirSync(logs, { recursive: true });
+    const old = new Date(Date.now() - 400 * 86400000).toISOString();
+    fs.writeFileSync(
+      path.join(logs, `recall-${old.slice(0, 10)}.jsonl`),
+      JSON.stringify({ t: old, slug: 'p', notes: ['a'], injected: 1 }) + '\n',
+    );
+    foldDailyUsage(new Date());
+    assert.ok(!fs.existsSync(vault), 'no vault folder is created where there is none');
+    assert.ok(fs.existsSync(path.join(logs, `recall-${old.slice(0, 10)}.jsonl`)));
+
+    fs.mkdirSync(vault);
+    fs.writeFileSync(path.join(vault, '.usage'), 'blocks the fold');
+    foldDailyUsage(new Date());
+    assert.ok(fs.existsSync(path.join(logs, `recall-${old.slice(0, 10)}.jsonl`)));
+    fs.rmSync(path.join(vault, '.usage'));
+    const day = new Date().toISOString().slice(0, 10);
+    fs.writeFileSync(path.join(logs, `.retention-${day}`), '');
+    foldDailyUsage(new Date());
+    assert.equal(
+      fs.readFileSync(path.join(vault, '.usage', `${hostName()}.tsv`), 'utf8'),
+      `note\tlast_used\np/a\t${old.slice(0, 10)}\n`,
+      'folded before retention deleted the log it came from',
+    );
+    assert.ok(!fs.existsSync(path.join(logs, `recall-${old.slice(0, 10)}.jsonl`)));
+  });
+});
+
 /** @param {string} dir @param {string[]} names */
 const seed = (dir, names) => {
   fs.mkdirSync(dir, { recursive: true });
@@ -657,7 +733,7 @@ test('appendJsonl prunes once a day, and says on the line how many it deleted', 
       ]);
       assert.strictEqual(
         first.pruned,
-        2,
+        1,
         'the work logs itself, on the line already being written',
       );
       assert.strictEqual(fs.existsSync(path.join(logs, `.retention-${day}`)), true);

@@ -553,7 +553,7 @@ const MIN_RANK1 = minRaw === null ? null : minRaw / 100;
 /** @type {{ q: string, results: { note: string }[] }[]} */
 let ranked; // [{q, results:[{note}]}]
 if (mode === 'semantic') {
-  const args = ['--json', '-k', String(K), repo];
+  const args = ['--json', '--no-usage', '-k', String(K), repo];
   // Forward the vault override, or the child searches the REAL vault while this process scores
   // against the benchmark one — two different note sets, one silent mismatch.
   if (val('--vault')) args.push('--vault', /** @type {string} */ (val('--vault')));

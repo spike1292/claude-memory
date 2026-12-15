@@ -32,6 +32,7 @@ export function configFile() {
  * @property {boolean} [gitAutoCommit]
  * @property {string[]} [crossProjectRecall]
  * @property {number} [distillMaxNew]
+ * @property {string[]} [machines]
  */
 
 /** @type {MemoryConfig|undefined} */
@@ -240,14 +241,15 @@ export function memoryHome() {
 }
 
 /**
- * memoryHome()/<name>, created if absent.
+ * memoryHome()/<name>, created if absent by default.
  *
  * @param {string} name
+ * @param {boolean} [create]
  * @returns {string}
  */
-export function stateDir(name) {
+export function stateDir(name, create = true) {
   const d = path.join(memoryHome(), name);
-  fs.mkdirSync(d, { recursive: true });
+  if (create) fs.mkdirSync(d, { recursive: true });
   return d;
 }
 

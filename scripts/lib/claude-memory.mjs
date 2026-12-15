@@ -42,6 +42,11 @@ export const COMMANDS = {
     usage: 'prune [--slug <key>] [--dry-run]',
     about: 'archive logs older than 90 days, refresh the index, list candidate duplicates',
   },
+  curate: {
+    script: 'memory-curate.mjs',
+    usage: 'curate [--dry-run] [--json]',
+    about: 'move cold Mistake and Pattern notes into Archive/, one git commit',
+  },
   mark: {
     script: 'memory-mark.mjs',
     usage: 'mark [--unmark] <note> [...]',

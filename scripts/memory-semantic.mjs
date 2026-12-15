@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as paths from '../hooks/lib/paths.mjs';
-import { logHook } from '../hooks/lib/hook-io.mjs';
+import { logSearchHits, logHook } from '../hooks/lib/hook-io.mjs';
 import { indexDir, indexPath, isIndexedSlug, openIndex } from './lib/index-store.mjs';
 import {
   MODEL_KEY,
@@ -817,8 +817,15 @@ if (flag('--serve')) {
     process.exit(1);
   }
   const qvecs = await embed(queries.map((q) => QUERY_PREFIX + q));
+  // A returned note is a used note (hooks/lib/usage.mjs). A benchmark vault and an eval are not use.
   queries.forEach((q, qi) => {
     const top = searchIn(selfIndex, q, qvecs[qi], K);
+    if (!flag('--no-usage'))
+      logSearchHits(
+        SLUG,
+        top.map((x) => x.r.note),
+        val('--vault'),
+      );
     // --json: one machine-readable line per query, so the eval harness can score a whole case set in
     // a single process (the model loads once, not once per question).
     if (flag('--json')) {

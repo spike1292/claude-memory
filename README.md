@@ -117,8 +117,9 @@ Settings live in **`~/.claude-memory/config.json`**:
 | `recall` | `false` | arm per-prompt recall |
 | `crossProjectRecall` | `[]` | project keys whose recall searches **every** project's `Memory/` and `Insights/` notes, e.g. `["github.com-you-home-repo"]` for a home repo you reach other repos from. Hits are labelled with their project. Reads only — notes are still written under the session's own project. Recall then takes ~222 ms per prompt over 25 projects against ~73 ms for one (p50, warm server, 2026-12-02); other projects are unchanged. Env: `MEMORY_CROSS_PROJECT_RECALL` (comma-separated) |
 | `model` | `bge-m3` | also `bge-small-en`, `e5-multi`. Changing it means a full re-index. |
-| `logRetentionDays` | `30` | days of `logs/{recall,hooks}-<date>.jsonl` kept; older ones are deleted on the first log line of a new day. Clamped to 36500 (a century) — set it high to keep everything |
+| `logRetentionDays` | `30` | days of `logs/{recall,search,hooks,distill,actions}-<date>.jsonl` kept; the first log line of each day starts a background task that folds recall and search use into `<vault>/.usage/<host>.tsv` before deleting those logs. If the fold fails, the use logs stay for the next attempt. Clamped to 36500 (a century) — set it high to keep everything |
 | `freshnessDays` | `90` | `/memory:health` warns on an `(as of YYYY-MM-DD)` stamp older than this. A number, or `{ "default": 90, "Memory/<project>": 30 }` — vault-relative folder prefixes, longest wins. Env: `MEMORY_FRESHNESS_DAYS`. [Why 90](docs/decisions/2026-10-12-freshness-window.md) |
+| `machines` | none | host names of every machine you use, e.g. `["mac", "zolder"]`. Each machine needs a distinct short name. Commit and sync its `<vault>/.usage/<host>.tsv` as part of your vault sync. |
 | `distillMaxNew` | `3` | new Insight notes one session's distillation may write; merges into existing notes do not count, the least confident candidates are dropped. `0` = merge only. Env: `MEMORY_DISTILL_MAX_NEW`. [Why](docs/decisions/2026-12-11-distiller-write-budget.md) |
 | `gitAutoCommit` | `false` | when the vault is a git repo, commit the notes the distiller writes or merges at session end, in one commit, by path — never `git add -A`. See [Troubleshooting](#troubleshooting) for what counts as a no-op |
 
@@ -364,8 +365,13 @@ query instead. TSV paths escape backslashes, tabs, carriage returns and line fee
 | `index [dir] [--rebuild]` | build or refresh this project's index |
 | `semantic <flags>` | `memory-semantic.mjs` as is: `--coverage`, `--dupes`, `--clusters`, … |
 | `doctor` | Run the same checks as `/memory:doctor` against the CLI install. `--hooks` and `--actions` read shared plugin logs. |
+| `curate [--dry-run] [--json]` | move cold Mistake and Pattern notes (older than 60 days, used by no machine in 60 days) to `Archive/<vault path>` in one git commit and drop them from the index. Never touches `Memory/`, `permanent/`, Decisions or a note with `manual: true` or `reconcile: manual`. Refuses (exit 1, also with `--dry-run`) unless each configured or recorded host has a valid tracked use file added at least 60 days ago in a complete Git checkout. Prints `path<TAB>age in days<TAB>last used\|never` per note and the counts; `--dry-run` changes nothing. Bring a note back with `git mv`; its 60 days start again |
 | `eval`, `mark`, `merge`, `adopt`, `audit` | the scripts behind the matching `/memory:` commands |
 | `mcp` | the stdio MCP server above |
+
+Before running `curate`, sync the vault and the latest use files from each machine. The age
+check uses local Git history. Remote activity since the last fold and sync is unavailable to
+the curator.
 
 **Any agent without MCP** (OMP, a cron job, a shell script, another user's harness) needs one line
 in its instructions: *"To recall project knowledge, run `claude-memory search "<terms>"` and read

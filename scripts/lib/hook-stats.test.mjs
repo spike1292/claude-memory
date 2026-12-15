@@ -782,3 +782,9 @@ test('costReport does not count a machine-marked run as a session start', (t) =>
   );
   assert.match(costReport({ vaultDir: vault, slug: 'mine', logDir })[0], /1 start in 1 logged day/);
 });
+
+test('background retention counts deletions without reporting a hook run', () => {
+  const summary = summarize([{ t: '2026-12-15T12:00:00Z', event: 'retention', pruned: 2 }]);
+  assert.equal(summary.pruned, 2);
+  assert.equal(summary.invocations, 0);
+});

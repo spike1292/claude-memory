@@ -21,15 +21,15 @@ if ('print' in r) {
   (r.code ? process.stderr : process.stdout).write(r.print + '\n');
   process.exitCode = r.code;
 } else {
-  const dryPrune = argv[0] === 'prune' && argv.includes('--dry-run');
-  const warn = dryPrune ? null : versionWarning(paths.memoryHome(), version);
+  const dryRun = ['prune', 'curate'].includes(argv[0]) && argv.includes('--dry-run');
+  const warn = dryRun ? null : versionWarning(paths.memoryHome(), version);
   if (warn) process.stderr.write(warn + '\n');
   const child = spawnSync(r.cmd, r.args, { stdio: 'inherit' });
   if (child.error) {
     process.stderr.write(`claude-memory: ${child.error.message}\n`);
   }
   process.exitCode = child.signal ? 128 + constants.signals[child.signal] : (child.status ?? 1);
-  if (!dryPrune && argv[0] !== 'doctor')
+  if (!dryRun && argv[0] !== 'doctor')
     logAction({
       kind: 'cli',
       action: argv[0],

@@ -6,7 +6,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { stateDir, projectKey, logRetentionDays } from './paths.mjs';
+import {
+  stateDir,
+  projectKey,
+  logRetentionDays,
+  requireVault,
+  scriptsDir,
+  vault,
+} from './paths.mjs';
+import { foldUsage, USE_LOG } from './usage.mjs';
 
 /** Claude Code sends hook input as one JSON object on stdin. A hook must never die on bad input. */
 export function readStdin() {
@@ -522,9 +530,8 @@ export function appendJsonl(family, cwd, record) {
     const day = t.slice(0, 10);
     /** @type {number | undefined} */
     let pruned;
-    if (claim(dir, `.retention-${day}`)) {
-      pruned = pruneDatedLogs(new Date(t)).length;
-    }
+    const first = claim(dir, `.retention-${day}`);
+    if (first) pruned = pruneDatedLogs(new Date(t), 'other').length;
     // Deleting is work, so it logs itself, AFTER the caller's own fields (docs/rules-explained.md's "a pass that
     // deleted anything reports it" note) — omitted when nothing was deleted, never zero.
     const { harness: named, ...rest } = record;
@@ -539,15 +546,52 @@ export function appendJsonl(family, cwd, record) {
         ...(pruned && { pruned }),
       }) + '\n',
     );
+    if (first) detach(process.execPath, [path.join(scriptsDir, 'fold-usage.mjs'), t]);
   } catch {
     /* a log that cannot be written must never fail or delay a hook */
+  }
+}
+
+/**
+ * @param {string} slug
+ * @param {string[]} notes
+ * @param {string} [searchedVault]
+ */
+export function logSearchHits(slug, notes, searchedVault) {
+  try {
+    if (searchedVault && fs.realpathSync(searchedVault) !== fs.realpathSync(vault())) return;
+    appendJsonl('search', undefined, { slug, notes });
+  } catch {
+    // An alternate vault must not send use to the configured vault.
+  }
+}
+
+/** @param {Date} now */
+export function foldDailyUsage(now) {
+  try {
+    const dir = stateDir('logs', false);
+    if (!fs.readdirSync(dir).some((file) => USE_LOG.test(file))) return;
+    const vault = requireVault();
+    if (!fs.existsSync(vault)) return;
+    const lock = path.join(dir, '.usage-fold.lock');
+    if (!takeLock(lock, process.pid, nowSeconds(), Infinity)) return;
+    try {
+      foldUsage({ vault, logsDir: dir });
+      const removed = pruneDatedLogs(now, 'usage');
+      if (removed.length)
+        appendJsonl('hooks', undefined, { event: 'retention', pruned: removed.length });
+    } finally {
+      releaseLock(lock);
+    }
+  } catch {
+    // Keep the source logs when the fold failed so the next pass can retry.
   }
 }
 
 // The dated families, and the only basenames retention may delete. `scripts/doctor.sh` names the
 // same families in a `sed -E` — a shell cannot import this, so keep them in step. A wildcard prefix
 // deleted `backup-2026-01-01.jsonl` here and misread one there (2026-08-21).
-const DATED_LOG = /^(recall|hooks|distill|actions)-(\d{4}-\d{2}-\d{2})\.jsonl$/;
+const DATED_LOG = /^(recall|search|hooks|distill|actions)-(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 /**
  * Retention for the dated JSONL families: keep `logRetentionDays()` days, delete the rest.
@@ -563,13 +607,14 @@ const DATED_LOG = /^(recall|hooks|distill|actions)-(\d{4}-\d{2}-\d{2})\.jsonl$/;
  * ponytail: uncapped — cap at N unlinks if a machine ever arrives with a backlog big enough to feel.
  *
  * @param {Date} [now]
+ * @param {'all'|'other'|'usage'} [scope]
  * @returns {string[]} the basenames removed
  */
-export function pruneDatedLogs(now = new Date()) {
+export function pruneDatedLogs(now = new Date(), scope = 'all') {
   /** @type {string[]} */
   const removed = [];
   try {
-    const dir = stateDir('logs');
+    const dir = stateDir('logs', false);
     const days = logRetentionDays();
     // Date arithmetic, not `now - days * 86400` — an out-of-range `days` makes an Invalid Date
     // whose toISOString() THROWS, caught below, rather than a `NaN-NaN-NaN` string that sorts
@@ -597,6 +642,8 @@ export function pruneDatedLogs(now = new Date()) {
       }
       const m = DATED_LOG.exec(name);
       if (!m || m[2] >= cutoff) continue;
+      const usage = m[1] === 'recall' || m[1] === 'search';
+      if ((scope === 'other' && usage) || (scope === 'usage' && !usage)) continue;
       try {
         fs.unlinkSync(path.join(dir, name));
         removed.push(name);

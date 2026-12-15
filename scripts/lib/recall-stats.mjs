@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { table } from './doctor-perf.mjs';
 import { MAX_CHARS } from '../../hooks/lib/memory-recall.mjs';
+import { injectedNotes } from '../../hooks/lib/usage.mjs';
 
 /**
  * @typedef {{
@@ -114,21 +115,7 @@ export function percentile(values, p) {
 /** @param {RecallLine} l @returns {string} */
 const armOf = (l) => (l.reason?.startsWith('no index') ? '(no index)' : (l.via ?? 'keyword'));
 
-/**
- * Which notes of a decision actually reached the prompt.
- *
- * `notes` is the candidate list in render order and `injected` is how many of them survived the
- * character budget, so the injected set is a prefix. Lines written before those fields existed
- * carry only `top`, which is the first of them — one note, correctly, rather than none.
- *
- * @param {RecallLine} l
- * @returns {string[]}
- */
-export function injectedNotes(l) {
-  if (l.abstained) return [];
-  if (Array.isArray(l.notes)) return l.notes.slice(0, l.injected ?? l.notes.length);
-  return typeof l.top === 'string' ? [l.top] : [];
-}
+export { injectedNotes };
 
 /**
  * The log files are MACHINE-WIDE — one `logs/` directory, every project appending to the same daily
