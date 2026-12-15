@@ -407,20 +407,21 @@ That is why /memory:install exists at all.
 
 ```
   recall-<date>.jsonl (injected notes) ─┐  first log line of a day (hook-io.mjs's
-  search-<date>.jsonl (CLI, MCP hits)  ─┴▶ day claim), BEFORE retention deletes:
+  search-<date>.jsonl (CLI, MCP hits)  ─┴▶ day claim) starts a worker that folds
+                                          usage before deleting its source logs:
                                            hooks/lib/usage.mjs foldUsage()
                                              ──▶ <vault>/.usage/<host>.tsv  (own file only,
                                                  dates only move forward, synced by git)
 
   scripts/lib/memory-curate.mjs
-     candidates: Insights/*/{Mistakes,Patterns}/*.md, minus manual: true / reconcile: manual
+     candidates: clean tracked Insights/*/{Mistakes,Patterns}/*.md, excluding pinned notes
      age:        last `git log --no-renames --diff-filter=A` at that path (a note brought
                  back from Archive/ is new again; untracked is new)
      last use:   max over every .usage/*.tsv + this machine's unfolded logs
      cold:       age > 60 days AND no use in 60 days
      --dry-run ─▶ prints, writes nothing
      run       ─▶ git mv to Archive/<path>, ONE commit of only those paths,
-                  rows deleted from each project's index
+                  rows deleted from each project's local indexes
 ```
 
 Archive/ and .usage/ are outside `vaultSources()`'s allow-list, so the index, recall, search,

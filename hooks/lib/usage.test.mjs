@@ -7,8 +7,7 @@ import {
   foldUsage,
   hostName,
   injectedNotes,
-  readUsage,
-  readUseFile,
+  parseUseFile,
   useFile,
   usageKey,
   usageFromLogs,
@@ -89,37 +88,42 @@ test('the use file only moves forward and survives the logs it came from', (t) =
   // Retention deleted the old log; a newer one names `a` again and an older line names `b`.
   fs.rmSync(path.join(logs, 'recall-2026-12-01.jsonl'));
   jsonl(path.join(logs, 'search-2026-11-20.jsonl'), [
-    { t: '2026-11-20T09:00:00Z', slug: 'p', notes: ['b'] },
+    { t: '2026-11-20T09:00:00Z', slug: 'p', notes: ['b', 'late'] },
   ]);
   jsonl(path.join(logs, 'recall-2026-12-09.jsonl'), [
     { t: '2026-12-09T09:00:00Z', slug: 'p', notes: ['a'], injected: 1 },
   ]);
-  assert.equal(foldUsage({ vault, logsDir: logs, host: 'm1' }), 1);
-  assert.deepEqual(Object.fromEntries(readUseFile(file)), {
+  assert.equal(foldUsage({ vault, logsDir: logs, host: 'm1' }), 2);
+  assert.deepEqual(Object.fromEntries(parseUseFile(fs.readFileSync(file, 'utf8'))), {
     'p/a': '2026-12-09',
     'p/b': '2026-12-01',
+    'p/late': '2026-11-20',
   });
   const before = fs.statSync(file).mtimeMs;
   assert.equal(foldUsage({ vault, logsDir: logs, host: 'm1' }), 0, 'nothing new, no write');
   assert.equal(fs.statSync(file).mtimeMs, before);
 });
 
-test('every machine writes only its own file; readers take the latest use across all of them', (t) => {
+test('a fold never overwrites a malformed use file or another host file', (t) => {
   const { vault, logs } = tmp(t);
   jsonl(path.join(logs, 'recall-2026-12-01.jsonl'), [
     { t: '2026-12-01T09:00:00Z', slug: 'p', notes: ['a'], injected: 1 },
   ]);
+  const file = useFile(vault, 'm1');
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, 'note\tlast_used\nconflict marker\n');
+  const other = useFile(vault, 'm2');
+  fs.writeFileSync(other, 'note\tlast_used\np/a\t2026-12-05\n');
+  assert.throws(() => foldUsage({ vault, logsDir: logs, host: 'm1' }), /invalid usage row/);
+  assert.match(fs.readFileSync(file, 'utf8'), /conflict marker/);
+  fs.rmSync(file);
   foldUsage({ vault, logsDir: logs, host: 'm1' });
-  const dir = path.dirname(useFile(vault, 'm1'));
-  fs.writeFileSync(
-    path.join(dir, 'm2.tsv'),
-    'note\tlast_used\np/a\t2026-11-01\np/b\t2026-12-05\nnot a line\n',
-  );
-  fs.writeFileSync(path.join(dir, 'notes.txt'), 'p/c\t2026-12-31\n');
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['m1.tsv', 'm2.tsv', 'notes.txt']);
-  assert.deepEqual(Object.fromEntries(readUsage(vault)), {
-    'p/a': '2026-12-01',
-    'p/b': '2026-12-05',
-  });
-  assert.deepEqual(readUsage(path.join(vault, 'nope')), new Map());
+  assert.equal(fs.readFileSync(other, 'utf8'), 'note\tlast_used\np/a\t2026-12-05\n');
+});
+
+test('the first fold records coverage even when every recall abstained', (t) => {
+  const { vault, logs } = tmp(t);
+  jsonl(path.join(logs, 'recall-2026-12-01.jsonl'), [{ t: '2026-12-01', abstained: true }]);
+  assert.equal(foldUsage({ vault, logsDir: logs, host: 'm1' }), 0);
+  assert.equal(fs.readFileSync(useFile(vault, 'm1'), 'utf8'), 'note\tlast_used\n');
 });

@@ -74,7 +74,10 @@ function fixture(name = 'vault') {
       'Insights/p/Decisions/old-decision.md': NOTE,
       'Memory/p/old-fact.md': NOTE,
       'permanent/old-permanent.md': NOTE,
-      [`${M}/manual.md`]: NOTE.replace('type: insight', 'type: insight\nmanual: true'),
+      [`${M}/manual.md`]: NOTE.replace(
+        'type: insight',
+        'type: insight\nmanual: True # protected',
+      ).replaceAll('\n', '\r\n'),
       [`${P}/reconcile-manual.md`]: NOTE.replace('type: insight', 'reconcile: manual'),
       'Insights/q/Patterns/returned.md': NOTE,
     },
@@ -162,12 +165,27 @@ test('a real run moves the cold notes in one commit, out of the index, and a rev
       },
     ]);
   idx.close();
+  const inactive = store.openIndex('p', { model: 'e5-multi', write: true });
+  inactive?.replaceFile(live(`${M}/old-unused.md`), [
+    {
+      note: 'old-unused',
+      layer: 'Mistakes',
+      heading: CARD,
+      text: 'unused',
+      vec: new Float32Array(4),
+      mtime: 1,
+      hash: 'h',
+    },
+  ]);
+  assert.deepEqual(inactive?.notes(), ['old-unused']);
+  inactive?.close();
   fs.writeFileSync(live('unrelated.md'), 'staged by someone else\n');
   git(vault, ['add', 'unrelated.md']);
   const head = git(vault, ['rev-parse', 'HEAD']).trim();
 
   const r = curate({ vault, logsDir, machines: ['b'], now: NOW });
   assert.equal(r.archived, 2);
+  assert.deepEqual(store.openIndex('p', { model: 'e5-multi' })?.notes(), []);
   assert.equal(git(vault, ['rev-parse', 'HEAD~1']).trim(), head, 'exactly one commit');
   assert.deepEqual(
     git(vault, ['show', '--name-status', '-M', '--format=', 'HEAD']).trim().split('\n').sort(),
@@ -219,4 +237,99 @@ test('curate refuses when a known machine has no use file or one younger than th
   }
   assert.equal(git(vault, ['rev-parse', 'HEAD']), before, 'nothing archived');
   assert.equal(curate({ vault, logsDir, machines: ['b'], now: NOW }).archived, 2);
+});
+
+test('coverage uses canonical, distinct host names and current, valid tracked files', () => {
+  const { vault, logsDir } = fixture('coverage');
+  const run = (/** @type {string[]} */ machines) =>
+    curate({ vault, logsDir, machines, now: NOW, dryRun: true });
+  assert.equal(run([' B.local ']).cold.length, 2);
+  assert.throws(() => run(['B.local', 'b']), /distinct/);
+  assert.throws(() => run(['../b']), /invalid host/);
+  const rel = '.usage/b.tsv';
+  const file = path.join(vault, rel);
+  fs.rmSync(file);
+  assert.throws(() => run(['b']), /refusing.*b/);
+  fs.writeFileSync(file, 'note\tlast_used\nconflict marker\n');
+  assert.throws(() => run(['b']), /refusing.*b/);
+  fs.writeFileSync(file, 'note\tlast_used\n');
+  assert.throws(() => run(['b']), /refusing.*b/);
+  git(vault, ['rm', '-f', rel]);
+  git(vault, ['commit', '-qm', 'delete coverage'], daysAgo(8));
+  commit(vault, { [rel]: 'note\tlast_used\n' }, daysAgo(5));
+  assert.throws(() => run(['b']), /refusing.*b/);
+});
+
+test('coverage follows the first-parent add in a fresh clone and refuses shallow history', () => {
+  const { vault, logsDir } = fixture('clone-source');
+  git(vault, ['switch', '-qc', 'new-host']);
+  commit(vault, { '.usage/c.tsv': 'note\tlast_used\n' }, daysAgo(80));
+  git(vault, ['switch', '-q', 'main']);
+  git(vault, ['merge', '--no-ff', '-qm', 'install host', 'new-host'], daysAgo(60));
+  for (const shallow of [false, true]) {
+    const clone = path.join(root, shallow ? 'shallow' : 'full');
+    git(root, ['clone', '-q', ...(shallow ? ['--depth=1'] : []), `file://${vault}`, clone]);
+    const run = (now = NOW) =>
+      curate({ vault: clone, logsDir, machines: ['b', 'c'], now, dryRun: true });
+    if (shallow) assert.throws(run, /shallow clone/);
+    else {
+      assert.throws(() => run(daysAgo(1)), /refusing.*c/);
+      assert.equal(run().cold.length, 2);
+    }
+  }
+});
+
+test('curate leaves staged and unstaged edits intact', () => {
+  const { vault, logsDir } = fixture('dirty');
+  const rel = `${M}/old-unused.md`;
+  const file = path.join(vault, rel);
+  fs.writeFileSync(file, NOTE + 'staged\n');
+  git(vault, ['add', '--', rel]);
+  fs.writeFileSync(file, NOTE + 'unstaged\n');
+  assert.equal(curate({ vault, logsDir, machines: ['b'], now: NOW }).archived, 1);
+  assert.equal(git(vault, ['show', `:${rel}`]), NOTE + 'staged\n');
+  assert.equal(fs.readFileSync(file, 'utf8'), NOTE + 'unstaged\n');
+});
+
+test('the CLI dry run writes neither state nor vault files', () => {
+  const { vault } = fixture('cli');
+  const home = path.join(root, 'cli-home');
+  fs.mkdirSync(home);
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ machines: ['b'] }));
+  const plugin = path.join(home, 'older-plugin');
+  fs.mkdirSync(plugin);
+  fs.writeFileSync(path.join(plugin, 'package.json'), '{"version":"0.0.1"}');
+  fs.writeFileSync(path.join(home, 'plugin-root'), plugin);
+  const before = state(vault);
+  const run = () =>
+    execFileSync(process.execPath, ['scripts/claude-memory.mjs', 'curate', '--dry-run', '--json'], {
+      env: { ...process.env, CLAUDE_MEMORY_HOME: home, CLAUDE_VAULT: vault },
+      encoding: 'utf8',
+    });
+  assert.equal(JSON.parse(run()).archived, 0);
+  assert.deepEqual(fs.readdirSync(home).sort(), ['config.json', 'older-plugin', 'plugin-root']);
+  assert.deepEqual(state(vault), before);
+});
+
+test('curate keeps use when a concurrent fold prunes its source log', (t) => {
+  const { vault, logsDir } = fixture('fold-race');
+  const log = path.join(logsDir, `recall-${dateAgo(10)}.jsonl`);
+  const file = path.join(vault, '.usage/b.tsv');
+  const readFileSync = fs.readFileSync;
+  // Simulate a fold publishing its TSV and pruning the source just after curate reads the TSV.
+  const read = t.mock.method(
+    fs,
+    'readFileSync',
+    (/** @type {string} */ name, /** @type {BufferEncoding} */ encoding) => {
+      const raw = readFileSync(name, encoding);
+      if (name === file && fs.existsSync(log)) {
+        fs.appendFileSync(file, `p/old-used-here\t${dateAgo(10)}\n`);
+        fs.unlinkSync(log);
+      }
+      return raw;
+    },
+  );
+  assert.equal(curate({ vault, logsDir, machines: ['b'], now: NOW, dryRun: true }).cold.length, 2);
+  assert.ok(read.mock.callCount() > 0);
+  assert.ok(!fs.existsSync(log));
 });

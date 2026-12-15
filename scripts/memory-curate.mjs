@@ -15,8 +15,8 @@ const dryRun = argv.includes('--dry-run');
 let r;
 try {
   r = curate({
-    vault: dryRun ? paths.vault() : paths.requireVault(),
-    logsDir: paths.stateDir('logs'),
+    vault: paths.requireVault(),
+    logsDir: paths.stateDir('logs', false),
     machines: paths.config().machines ?? [],
     dryRun,
   });

@@ -165,6 +165,7 @@ export function summarize(lines, slug = null, logDays = 0, extraPruned = 0) {
   const days = new Set();
 
   for (const l of lines) {
+    if (l.event === 'retention') continue;
     if (l.child) childLines++;
     if (l.machine) machineLines++;
     // A headless or scheduled run's session id is not a person's session, and counting it would

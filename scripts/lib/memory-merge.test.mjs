@@ -59,6 +59,8 @@ function fixture(t) {
   );
   put(path.join('Memory', 'proj', 'MEMORY.md'), '- [[dup-a]] — a pointer\n');
   put(path.join('.trash', 'old', 'dup-a.md'), 'an older trashed copy, [[dup-b]]\n');
+  put(path.join('Archive', P, 'dup-a.md'), 'archived, [[dup-b]]\n');
+  put(path.join('.usage', 'unused.md'), 'outside the live vault, [[dup-b]]\n');
   return vault;
 }
 
@@ -71,6 +73,11 @@ test('a merge folds bodies, unions aliases, rewrites links, and moves the redund
   const dangling = applyMerge(vault, plan);
 
   assert.deepEqual(dangling, []);
+  assert.equal(read(vault, path.join('Archive', P, 'dup-a.md')), 'archived, [[dup-b]]\n');
+  assert.equal(
+    read(vault, path.join('.usage', 'unused.md')),
+    'outside the live vault, [[dup-b]]\n',
+  );
   const keep = read(vault, path.join(P, 'keep.md'));
   assert.match(keep, /\*\*Merged 2026-10-01 \(Dup A\):\*\*\n\nOrigin owns Cache-Control\./);
   assert.match(keep, /\*\*Merged 2026-10-01 \(Dup B\):\*\*\n\nSame lesson, other words\./);

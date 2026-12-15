@@ -6,7 +6,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { frontmatter, isMarked } from './memory-mark.mjs';
 import { indexPath, openIndex } from './index-store.mjs';
-import { readUsage, usageFromLogs } from '../../hooks/lib/usage.mjs';
+import { MODELS } from './models.mjs';
+import { hostName, parseUseFile, usageFromLogs } from '../../hooks/lib/usage.mjs';
 
 export const ARCHIVE = 'Archive';
 export const COLD_DAYS = 60;
@@ -21,8 +22,15 @@ const DAY = 86400000;
  * @param {string} raw
  */
 export function isPinned(raw) {
-  const fm = frontmatter(raw);
-  return !!fm && (/^manual:[ \t]*true[ \t]*$/m.test(fm) || isMarked(raw));
+  const normalized = raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const fm = frontmatter(normalized.endsWith('\n') ? normalized : normalized + '\n');
+  return (
+    !!fm &&
+    (/^(?:manual|'manual'|"manual")[ \t]*:[ \t]*(?:true|True|TRUE)(?:[ \t]+#.*)?[ \t]*$/m.test(
+      fm,
+    ) ||
+      isMarked(normalized))
+  );
 }
 
 /**
@@ -31,12 +39,24 @@ export function isPinned(raw) {
  * @param {string} [input]
  */
 function git(vault, args, input) {
-  return execFileSync('git', ['-C', vault, '-c', 'core.quotePath=false', ...args], {
-    encoding: 'utf8',
-    input,
-    maxBuffer: 256 * 1024 * 1024,
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
+  return execFileSync(
+    'git',
+    [
+      '-C',
+      vault,
+      '-c',
+      'core.quotePath=false',
+      '--literal-pathspecs',
+      '--no-optional-locks',
+      ...args,
+    ],
+    {
+      encoding: 'utf8',
+      input,
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    },
+  );
 }
 
 /**
@@ -50,6 +70,7 @@ export function candidates(vault) {
   const out = [];
   let slugs;
   try {
+    if (!fs.lstatSync(root).isDirectory()) return out;
     slugs = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory());
   } catch {
     return out;
@@ -58,11 +79,16 @@ export function candidates(vault) {
     for (const layer of LAYERS) {
       let names;
       try {
-        names = fs.readdirSync(path.join(root, slug, layer));
+        const dir = path.join(root, slug, layer);
+        if (!fs.lstatSync(dir).isDirectory()) continue;
+        names = fs.readdirSync(dir, { withFileTypes: true });
       } catch {
         continue;
       }
-      for (const f of names) {
+      for (const entry of names) {
+        if (!entry.isFile()) continue;
+        const f = entry.name;
+        if (/[\t\r\n]/.test(slug + f)) continue;
         if (!f.endsWith('.md') || f === 'REFLECTIONS.md') continue;
         const rel = `Insights/${slug}/${layer}/${f}`;
         let raw = '';
@@ -81,30 +107,28 @@ export function candidates(vault) {
  * When each Insights path was last added AT THAT PATH, in ms. Renames count as an add, so a note
  * moved back out of `Archive/` starts its 60 days again. An untracked note has no entry.
  * @param {string} vault
+ * @param {string[]} [paths]
  * @returns {Map<string, number>}
  */
-export function addedDates(vault) {
+export function addedDates(vault, paths = ['Insights']) {
   /** @type {Map<string, number>} */
   const out = new Map();
-  let log;
-  try {
-    log = git(vault, [
-      'log',
-      '--no-renames',
-      '--diff-filter=A',
-      '--format=%x00%ct',
-      '--name-only',
-      '--',
-      'Insights',
-    ]);
-  } catch {
-    return out;
-  }
-  for (const chunk of log.split('\0').slice(1)) {
-    const [ct, ...files] = chunk.split('\n');
-    const t = Number(ct) * 1000;
-    for (const f of files) if (f && t > (out.get(f) ?? -Infinity)) out.set(f, t);
-  }
+  const log = git(vault, [
+    'log',
+    '--first-parent',
+    '-m',
+    '--no-renames',
+    '--diff-filter=A',
+    '--format=format:%x00%ct',
+    '-z',
+    '--name-only',
+    '--',
+    ...paths,
+  ]);
+  const records = log.split(/\0(\d+)\n/);
+  for (let i = 1; i < records.length; i += 2)
+    for (const file of records[i + 1].split('\0'))
+      if (file && !out.has(file)) out.set(file, Number(records[i]) * 1000);
   return out;
 }
 
@@ -142,15 +166,16 @@ function forget(vault, rels) {
     const slug = rel.split('/')[1];
     bySlug.set(slug, [...(bySlug.get(slug) ?? []), path.join(vault, rel)]);
   }
-  for (const [slug, files] of bySlug) {
-    if (!fs.existsSync(indexPath(slug))) continue;
-    const idx = openIndex(slug, { write: true });
-    try {
-      for (const f of files) idx?.deleteFile(f);
-    } finally {
-      idx?.close();
+  for (const [slug, files] of bySlug)
+    for (const model of Object.keys(MODELS)) {
+      if (!fs.existsSync(indexPath(slug, model))) continue;
+      const idx = openIndex(slug, { model, write: true });
+      try {
+        for (const f of files) idx?.deleteFile(f);
+      } finally {
+        idx?.close();
+      }
     }
-  }
 }
 
 /**
@@ -173,15 +198,7 @@ function archive(vault, rels) {
     const msg = `curate: archive ${rels.length} cold note${rels.length === 1 ? '' : 's'}`;
     git(
       vault,
-      [
-        '--literal-pathspecs',
-        'commit',
-        '-q',
-        '-m',
-        msg,
-        '--pathspec-from-file=-',
-        '--pathspec-file-nul',
-      ],
+      ['commit', '-q', '-m', msg, '--pathspec-from-file=-', '--pathspec-file-nul'],
       moved.flat().join('\0'),
     );
   } catch (e) {
@@ -205,32 +222,66 @@ function archive(vault, rels) {
  * @param {Date} now
  */
 export function assertUsageCovered(vault, machines, now) {
-  if (!machines.length)
+  if (!Array.isArray(machines) || !machines.length)
     throw new Error('no machines configured: set "machines" in config.json to every host you use');
-  /** @type {string[]} */
-  let files = [];
-  try {
-    files = fs.readdirSync(path.join(vault, '.usage')).filter((n) => n.endsWith('.tsv'));
-  } catch {
-    /* none yet: every machine fails below */
-  }
-  const hosts = new Set([...machines, ...files.map((n) => n.slice(0, -4))]);
-  /** @type {string[]} */
+  if (
+    machines.some(
+      (host) => typeof host !== 'string' || !/^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i.test(host.trim()),
+    )
+  )
+    throw new Error('invalid host name in config.json machines');
+  const configured = machines.map((host) => hostName(host.trim()));
+  if (new Set(configured).size !== machines.length)
+    throw new Error('machines must have distinct short host names');
+  if (git(vault, ['rev-parse', '--show-prefix']).trim())
+    throw new Error('curate requires the vault to be the Git repository root');
+  if (git(vault, ['rev-parse', '--is-shallow-repository']).trim() === 'true')
+    throw new Error('curate requires complete vault git history (shallow clone)');
+
+  const dir = path.join(vault, '.usage');
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.endsWith('.tsv')) : [];
+  const tracked = new Set(
+    git(vault, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', '.usage'])
+      .split('\0')
+      .filter((name) => /^\.usage\/[^/]+\.tsv$/.test(name)),
+  );
+  const required = new Set([
+    ...tracked,
+    ...files.map((name) => `.usage/${name}`),
+    ...configured.map((host) => `.usage/${host}.tsv`),
+  ]);
+  const dates = addedDates(vault, ['.usage']);
+  const usage = new Map();
   const bad = [];
-  for (const h of [...hosts].sort()) {
-    let log = '';
+  for (const rel of [...required].sort()) {
+    const file = path.join(vault, rel);
+    const added = dates.get(rel);
     try {
-      log = git(vault, ['log', '--format=%ct', '--', `.usage/${h}.tsv`]).trim();
+      if (
+        !tracked.has(rel) ||
+        added === undefined ||
+        now.getTime() - added < COLD_DAYS * DAY ||
+        !fs.lstatSync(dir).isDirectory() ||
+        !fs.lstatSync(file).isFile()
+      )
+        throw new Error('missing coverage');
+      const raw = fs.readFileSync(file, 'utf8');
+      const current = parseUseFile(raw);
+      const committed = git(vault, ['show', `HEAD:${rel}`]);
+      if (raw !== committed) {
+        for (const [key, date] of parseUseFile(committed))
+          if ((current.get(key) ?? '') < date) throw new Error('usage went backwards');
+      }
+      for (const [key, date] of current) if (date > (usage.get(key) ?? '')) usage.set(key, date);
     } catch {
-      /* not a repo: uncovered */
+      bad.push(path.basename(rel, '.tsv'));
     }
-    const first = Number(log.split('\n').pop()) * 1000;
-    if (!log || !(now.getTime() - first >= COLD_DAYS * DAY)) bad.push(h);
   }
   if (bad.length)
     throw new Error(
-      `refusing: no .usage/<host>.tsv at least ${COLD_DAYS} days old for ${bad.join(', ')}; notes only they use would look cold`,
+      `refusing: no valid tracked .usage/<host>.tsv at least ${COLD_DAYS} days old for ${bad.join(', ')}; notes only they use would look cold`,
     );
+  return usage;
 }
 
 /**
@@ -238,10 +289,26 @@ export function assertUsageCovered(vault, machines, now) {
  * @returns {{ cold: Cold[], kept: number, archived: number }}
  */
 export function curate({ vault, logsDir, machines, now = new Date(), dryRun = false }) {
-  assertUsageCovered(vault, machines, now);
-  const usage = readUsage(vault);
-  for (const [k, d] of usageFromLogs(logsDir)) if (d > (usage.get(k) ?? '')) usage.set(k, d);
-  const { cold, kept } = coldNotes(candidates(vault), addedDates(vault), usage, now);
+  vault = path.resolve(vault);
+  // A concurrent fold writes its TSV before pruning the logs.
+  const usage = usageFromLogs(logsDir, true);
+  for (const [key, date] of assertUsageCovered(vault, machines, now))
+    if (date > (usage.get(key) ?? '')) usage.set(key, date);
+  const dirty = new Set(
+    git(vault, [
+      'status',
+      '--porcelain',
+      '-z',
+      '--no-renames',
+      '--untracked-files=all',
+      '--',
+      'Insights',
+    ])
+      .split('\0')
+      .map((entry) => entry.slice(3)),
+  );
+  const cands = candidates(vault).map((c) => ({ ...c, pinned: c.pinned || dirty.has(c.rel) }));
+  const { cold, kept } = coldNotes(cands, addedDates(vault), usage, now);
   if (dryRun || !cold.length) return { cold, kept, archived: 0 };
   const rels = cold.map((c) => c.rel);
   archive(vault, rels);

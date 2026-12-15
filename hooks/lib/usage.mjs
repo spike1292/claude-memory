@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const HEADER = 'note\tlast_used';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const USE_LOG = /^(recall|search)-(\d{4}-\d{2}-\d{2})\.jsonl$/;
+export const USE_LOG = /^(recall|search)-(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 /**
  * @typedef {{
@@ -70,66 +70,44 @@ function bump(map, key, date) {
   return true;
 }
 
-/**
- * @param {string} file
- * @returns {Map<string, string>}
- */
-export function readUseFile(file) {
-  /** @type {Map<string, string>} */
+/** @param {string} raw @returns {Map<string, string>} */
+export function parseUseFile(raw) {
   const out = new Map();
-  let raw;
-  try {
-    raw = fs.readFileSync(file, 'utf8');
-  } catch {
-    return out;
-  }
-  for (const line of raw.split('\n')) {
+  const lines = raw.split(/\r?\n/);
+  if (lines.shift() !== HEADER) throw new Error('invalid usage header');
+  for (const line of lines) {
+    if (!line) continue;
     const [note, date, extra] = line.split('\t');
-    if (extra === undefined && note && date && DATE.test(date)) bump(out, note, date);
+    if (extra === undefined && note && date && DATE.test(date) && Number.isFinite(Date.parse(date)))
+      bump(out, note, date);
+    else throw new Error('invalid usage row');
   }
-  return out;
-}
-
-/**
- * Last use per note across every machine's file.
- * @param {string} vault
- */
-export function readUsage(vault) {
-  const dir = path.join(vault, '.usage');
-  /** @type {Map<string, string>} */
-  const out = new Map();
-  let names;
-  try {
-    names = fs.readdirSync(dir);
-  } catch {
-    return out;
-  }
-  for (const n of names.filter((x) => x.endsWith('.tsv')))
-    for (const [k, d] of readUseFile(path.join(dir, n))) bump(out, k, d);
   return out;
 }
 
 /**
  * Last use per note from this machine's recall and search logs. A torn line is skipped.
  * @param {string} logsDir
- * @param {string} [since] skip log files dated before this
+ * @param {boolean} [strict] report log read failures
  */
-export function usageFromLogs(logsDir, since = '') {
+export function usageFromLogs(logsDir, strict = false) {
   /** @type {Map<string, string>} */
   const out = new Map();
   let names;
   try {
     names = fs.readdirSync(logsDir);
-  } catch {
+  } catch (e) {
+    if (strict && /** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') throw e;
     return out;
   }
   for (const name of names) {
     const m = USE_LOG.exec(name);
-    if (!m || m[2] < since) continue;
+    if (!m) continue;
     let raw;
     try {
       raw = fs.readFileSync(path.join(logsDir, name), 'utf8');
-    } catch {
+    } catch (e) {
+      if (strict) throw e;
       continue;
     }
     for (const line of raw.split('\n')) {
@@ -141,7 +119,8 @@ export function usageFromLogs(logsDir, since = '') {
         continue;
       }
       if (!l || typeof l.t !== 'string') continue;
-      const notes = m[1] === 'recall' ? injectedNotes(l) : (l.notes ?? []);
+      const notes = m[1] === 'recall' ? injectedNotes(l) : l.notes;
+      if (!Array.isArray(notes)) continue;
       for (const [i, n] of notes.entries()) {
         const key = typeof n === 'string' ? usageKey(l.projects?.[i] ?? l.slug, n) : null;
         if (key) bump(out, key, l.t.slice(0, 10));
@@ -152,19 +131,26 @@ export function usageFromLogs(logsDir, since = '') {
 }
 
 /**
- * Fold this machine's logs into its use file. Reads only logs dated on or after the file's newest
- * entry, since older ones were folded on an earlier day. Writes nothing when nothing moved.
+ * Fold retained logs, including late arrivals, into this machine's use file.
  *
  * @param {{ vault: string, logsDir: string, host?: string }} o
  * @returns {number} notes whose last use moved
  */
 export function foldUsage({ vault, logsDir, host = hostName() }) {
   const file = useFile(vault, host);
-  const map = readUseFile(file);
-  const since = [...map.values()].reduce((a, b) => (b > a ? b : a), '');
+  let map;
+  let exists = true;
+  try {
+    map = parseUseFile(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') throw e;
+    /** @type {Map<string, string>} */
+    map = new Map();
+    exists = false;
+  }
   let moved = 0;
-  for (const [k, d] of usageFromLogs(logsDir, since)) if (bump(map, k, d)) moved++;
-  if (!moved) return 0;
+  for (const [k, d] of usageFromLogs(logsDir, true)) if (bump(map, k, d)) moved++;
+  if (exists && !moved) return 0;
   const body = [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;

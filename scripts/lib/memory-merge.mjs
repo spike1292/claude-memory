@@ -9,7 +9,7 @@ import path from 'node:path';
 import { FENCE, INLINE_CODE, linkTargets } from '../../hooks/lib/memory-link-lint.mjs';
 import { frontmatter } from './memory-mark.mjs';
 
-const SKIP = new Set(['.git', '.trash']);
+const SKIP = new Set(['.git', '.trash', 'Archive', '.usage']);
 // Vault root, not `.trash/`: a redirect outlives an emptied trash, as the lesson lives on in the survivor.
 export const REDIRECTS = '.merge-redirects.jsonl';
 const ALIAS = /^_Also asked as: (.*?)\.?_[ \t]*$/m;
@@ -24,7 +24,7 @@ export const linkKey = (t) => path.basename(t.trim()).replace(/\.md$/i, '').toLo
 const linkHead = (name) => `\\[\\[\\s*(?:[^\\]|#\\n]*/)?${esc(name)}(?:\\.md)?\\s*(?=[\\]|#])`;
 
 /**
- * Every note under the vault, by name. `.git` and `.trash` are not the vault.
+ * Every live note under the vault, by name.
  *
  * @param {string} vault
  * @returns {Map<string, string[]>}

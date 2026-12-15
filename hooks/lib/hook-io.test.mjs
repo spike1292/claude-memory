@@ -24,6 +24,8 @@ import {
   releaseLock,
   appendJsonl,
   pruneDatedLogs,
+  foldDailyUsage,
+  logSearchHits,
   logHook,
   logAction,
   loggedHarness,
@@ -548,7 +550,45 @@ test('detach returns null when the command cannot start, and says so in the log 
 
 // ---------------------------------------------------------------- retention
 
-test('the first append of a day folds recall and search use into the vault, before retention', () => {
+test('search records hits from an explicit path to the configured vault only', () => {
+  withState((logs) => {
+    const vault = /** @type {string} */ (process.env.CLAUDE_VAULT);
+    fs.mkdirSync(vault);
+    const alias = vault + '-alias';
+    fs.symlinkSync(vault, alias, 'dir');
+    logSearchHits('p', ['ignored'], path.dirname(vault));
+    assert.ok(!fs.existsSync(logs));
+    logSearchHits('p', ['used'], alias);
+    const [file] = fs.readdirSync(logs).filter((name) => name.startsWith('search-'));
+    assert.deepEqual(
+      readJsonl(path.join(logs, file)).map((row) => row.notes),
+      [['used']],
+    );
+  });
+});
+
+test('the first append queues a background fold', async () => {
+  /** @type {string} */
+  let source = '';
+  /** @type {string} */
+  let use = '';
+  withState((logs) => {
+    const vault = /** @type {string} */ (process.env.CLAUDE_VAULT);
+    fs.mkdirSync(vault);
+    fs.mkdirSync(logs, { recursive: true });
+    const date = '2000-01-01';
+    source = path.join(logs, `search-${date}.jsonl`);
+    use = path.join(vault, '.usage', `${hostName()}.tsv`);
+    fs.writeFileSync(source, JSON.stringify({ t: date, slug: 'p', notes: ['a'] }) + '\n');
+    appendJsonl('hooks', process.cwd(), { hook: 'x' });
+  });
+  for (let i = 0; i < 100 && fs.existsSync(source); i++)
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(!fs.existsSync(source));
+  assert.equal(fs.readFileSync(use, 'utf8'), 'note\tlast_used\np/a\t2000-01-01\n');
+});
+
+test('the daily fold retains use logs on failure and prunes them after success', () => {
   withState((logs) => {
     const vault = /** @type {string} */ (process.env.CLAUDE_VAULT);
     fs.mkdirSync(logs, { recursive: true });
@@ -557,17 +597,18 @@ test('the first append of a day folds recall and search use into the vault, befo
       path.join(logs, `recall-${old.slice(0, 10)}.jsonl`),
       JSON.stringify({ t: old, slug: 'p', notes: ['a'], injected: 1 }) + '\n',
     );
-    appendJsonl('hooks', process.cwd(), { hook: 'x' });
+    foldDailyUsage(new Date());
     assert.ok(!fs.existsSync(vault), 'no vault folder is created where there is none');
+    assert.ok(fs.existsSync(path.join(logs, `recall-${old.slice(0, 10)}.jsonl`)));
 
     fs.mkdirSync(vault);
-    for (const f of fs.readdirSync(logs))
-      if (f.startsWith('.retention-')) fs.rmSync(path.join(logs, f));
-    fs.writeFileSync(
-      path.join(logs, `recall-${old.slice(0, 10)}.jsonl`),
-      JSON.stringify({ t: old, slug: 'p', notes: ['a'], injected: 1 }) + '\n',
-    );
-    appendJsonl('hooks', process.cwd(), { hook: 'x' });
+    fs.writeFileSync(path.join(vault, '.usage'), 'blocks the fold');
+    foldDailyUsage(new Date());
+    assert.ok(fs.existsSync(path.join(logs, `recall-${old.slice(0, 10)}.jsonl`)));
+    fs.rmSync(path.join(vault, '.usage'));
+    const day = new Date().toISOString().slice(0, 10);
+    fs.writeFileSync(path.join(logs, `.retention-${day}`), '');
+    foldDailyUsage(new Date());
     assert.equal(
       fs.readFileSync(path.join(vault, '.usage', `${hostName()}.tsv`), 'utf8'),
       `note\tlast_used\np/a\t${old.slice(0, 10)}\n`,
@@ -692,7 +733,7 @@ test('appendJsonl prunes once a day, and says on the line how many it deleted', 
       ]);
       assert.strictEqual(
         first.pruned,
-        2,
+        1,
         'the work logs itself, on the line already being written',
       );
       assert.strictEqual(fs.existsSync(path.join(logs, `.retention-${day}`)), true);
