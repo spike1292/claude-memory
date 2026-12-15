@@ -1,0 +1,49 @@
+CHANGELOG.md
+  s_aa84d5acc00dbd::t_a9549c1dd5b646 17
+README.md
+  s_aa84d5acc00dbd::t_5f03af89c70576 124
+hooks/lib/distill-session.mjs
+  s_aa84d5acc00dbd::t_037164b05d8d0a 795-796,806,808
+hooks/lib/distill-session.test.mjs
+  s_aa84d5acc00dbd::t_587d7c63390b03 1055-1058,1066,1096-1099,1104,1131-1134,1139,1179-1183,1213-1217,1771-1774,1787
+hooks/lib/dupe-report.mjs
+  s_aa84d5acc00dbd::t_2c6a6b55414df0 27
+hooks/lib/paths.mjs
+  s_aa84d5acc00dbd::t_560000c44129bf 146-147,149
+scripts/lib/memory-eval.test.mjs
+  s_aa84d5acc00dbd::t_883d5b76a3fb79 1223
+scripts/lib/memory-semantic.mjs
+  s_aa84d5acc00dbd::t_2e39890f7b6c19 199
+scripts/lib/rerank.test.mjs
+  s_aa84d5acc00dbd::t_d24b24abbeb781 6-11,13-22,25-32
+scripts/lib/search-daemon.mjs
+  s_aa84d5acc00dbd::t_78b07dc9d877c4 246,261-262,277
+scripts/memory-eval.mjs
+  s_aa84d5acc00dbd::t_eaed30674a2ee5 583-585,598,600,617,741
+scripts/memory-semantic.mjs
+  s_aa84d5acc00dbd::t_b3cd57db029761 452-466,468,545-546,575,621,801,807,836,839-840,844,851,855,859,864
+docs/decisions/2026-12-14-qwen3-and-reranker.md
+  s_aa84d5acc00dbd::t_3a473800432d02 49,85-86
+hooks/lib/dupe-report.test.mjs
+  s_aa84d5acc00dbd::t_bab3df70f24284 7-8,20-21,37,39,52,90-127
+scripts/lib/memory-semantic.test.mjs
+  s_aa84d5acc00dbd::t_7ea17731f76c0d 267-275
+scripts/lib/rerank.mjs
+  s_aa84d5acc00dbd::t_4218f1e46e4ffa 1-4,10-13,16,18-22,28-30,40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6133696ecc6c718b2a0c2fb680f7eb4ec545a44b",
+  "prompts": {},
+  "sessions": {
+    "s_aa84d5acc00dbd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27acc-d4a3-71e0-9174-95826c09f1dd",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
