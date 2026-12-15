@@ -10,7 +10,7 @@ import { MODELS } from './models.mjs';
 import { hostName, parseUseFile, usageFromLogs } from '../../hooks/lib/usage.mjs';
 
 export const ARCHIVE = 'Archive';
-export const COLD_DAYS = 60;
+export const COLD_DAYS = 90;
 const LAYERS = ['Mistakes', 'Patterns'];
 const DAY = 86400000;
 

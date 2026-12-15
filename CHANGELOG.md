@@ -9,6 +9,8 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ## [Unreleased]
 
+- **The curator cold window is 90 days.** Notes must be unused and older than this window before they are archived.
+
 ### Added
 
 - **`curate` refuses without every machine's use.** Set `machines` in `config.json`; `curate` (and `--dry-run`) exits 1 unless each of those hosts, and each host with a `.usage` file, has a `<host>.tsv` whose git add date is at least the cold window old (#267).
