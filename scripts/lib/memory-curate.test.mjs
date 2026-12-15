@@ -128,9 +128,7 @@ test('cold is older than COLD_DAYS and unused on every machine during the cold w
   const usage = new Map([['p/c', dateAgo(COLD_DAYS)]]);
   const cands = [...added.keys()].map((rel) => ({ rel, key: `p/${path.basename(rel, '.md')}` }));
   const { cold, kept } = coldNotes(cands, added, usage, NOW);
-  assert.deepEqual(cold, [
-    { rel: 'Insights/p/Mistakes/a.md', age: COLD_DAYS + 1, lastUsed: null },
-  ]);
+  assert.deepEqual(cold, [{ rel: 'Insights/p/Mistakes/a.md', age: COLD_DAYS + 1, lastUsed: null }]);
   assert.equal(kept, 2);
   assert.equal(coldNotes(cands, new Map(), usage, NOW).cold.length, 0, 'untracked is new');
 });
