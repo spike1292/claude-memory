@@ -171,6 +171,8 @@ jobs:
               scripts/env.mjs) continue ;;
               # A two-line pipe filter; its one function is sessionContext() in hook-io.mjs.
               hooks/session-context.mjs) continue ;;
+              # A thin argv entry detached by the daily fold; its one function is foldDailyUsage() in hooks/lib/hook-io.mjs.
+              scripts/fold-usage.mjs) continue ;;
             esac
             echo "::error file=$f::no lib/ twin — move the logic into $d/lib/$b and leave argv/stdin/stdout in the entry, or allowlist $f in this step with a stated reason"
             rc=1
