@@ -46,12 +46,6 @@ const DATE_IN_NAME = /-(\d{4}-\d{2}-\d{2})\.jsonl$/;
 // acts on — nothing here retunes a timeout, it only says which one is close.
 export const NEAR_FRACTION = 0.5;
 
-// The one hook that is not Node and does not log: hooks/vault-memory-sync.sh moves files and
-// repoints symlinks in a live vault and is under an explicit do-not-port fence. Naming it here is
-// the difference between "this hook is not measured" and "this hook did not run", which is exactly
-// the distinction the outcome column exists to make everywhere else.
-export const UNLOGGED = 'vault-memory-sync (bash, not instrumented)';
-
 // Bytes per token. A rule of thumb, not a tokeniser: adding one would mean a dependency shipped
 // into every user's plugin cache to put a second decimal on a number nobody acts on at that
 // precision. 4 is the conventional English figure and these strings are English prose with a few
@@ -479,7 +473,7 @@ export function render(s, limits, recall = []) {
 
   out.push(...prunedSection(s));
 
-  out.push('', `not in this table: ${UNLOGGED}, and ${NO_WORKER_LINE}.`);
+  out.push('', `not in this table: ${NO_WORKER_LINE}.`);
   out.push(...injectedSection(s, recall));
   out.push(...costSection(s));
   return out.join('\n');
@@ -606,16 +600,6 @@ function injectedSection(s, recall) {
       'long way while most sessions pay far less. Capping a list is a separate change — this only',
       'says the number.',
     );
-  // Measured once, by hand, because logging it needs a second appender written in shell and that
-  // hook is under a do-not-port fence: its heredoc is 1079 bytes of template before variable
-  // expansion — the body INCLUDING the newline that ends its last line, which is what the hook
-  // actually prints. Near-fixed, which is why measuring once is enough — but it is a 2026-11-01
-  // measurement of a template and it moves when the template is edited.
-  body.push(
-    '',
-    `Not counted: ${UNLOGGED} injects a near-fixed memory block — measured by hand at 1079 B,`,
-    `about ${estTokens(1079)} more estimated tokens per session.`,
-  );
   return body;
 }
 

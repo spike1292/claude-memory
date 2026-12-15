@@ -364,7 +364,7 @@ query instead. TSV paths escape backslashes, tabs, carriage returns and line fee
 | `search <query...>` | hybrid search (`memory-semantic.mjs --query`) |
 | `index [dir] [--rebuild]` | build or refresh this project's index |
 | `semantic <flags>` | `memory-semantic.mjs` as is: `--coverage`, `--dupes`, `--clusters`, … |
-| `doctor` | Run the same checks as `/memory:doctor` against the CLI install. `--hooks` reads shared plugin logs. |
+| `doctor` | Run the same checks as `/memory:doctor` against the CLI install. `--hooks` and `--actions` read shared plugin logs. |
 | `curate [--dry-run] [--json]` | move cold Mistake and Pattern notes (older than 60 days, used by no machine in 60 days) to `Archive/<vault path>` in one git commit and drop them from the index. Never touches `Memory/`, `permanent/`, Decisions or a note with `manual: true` or `reconcile: manual`. Refuses (exit 1, also with `--dry-run`) unless every host in `machines` has a use file at least 60 days old. Prints `path<TAB>age in days<TAB>last used\|never` per note and the counts; `--dry-run` changes nothing. Bring a note back with `git mv`; its 60 days start again |
 | `eval`, `mark`, `merge`, `adopt`, `audit` | the scripts behind the matching `/memory:` commands |
 | `mcp` | the stdio MCP server above |

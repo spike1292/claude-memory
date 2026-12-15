@@ -24,7 +24,7 @@ export const COMMANDS = {
   },
   doctor: {
     script: 'doctor.sh',
-    usage: 'doctor [--perf | --stats | --hooks]',
+    usage: 'doctor [--perf | --stats | --hooks | --actions]',
     about: 'diagnose the install (read-only)',
   },
   eval: {

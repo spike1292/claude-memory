@@ -125,12 +125,9 @@ test('render says "not measured" rather than inventing a zero', () => {
   assert.match(other, /machine-wide/);
 });
 
-test('render names the hook that is not instrumented', () => {
+test('render names the background run nothing times', () => {
   const out = render(summarize([line({ hook: 'validate-note', ms: 20 })]), timeouts(MANIFEST));
-  // Otherwise the bash hook's absence from the table reads as a hook that never fires.
-  assert.match(out, /vault-memory-sync/);
-  assert.match(out, /not instrumented/);
-  // And the one detached hook whose worker cannot be timed, for the same reason: its absence must
+  // The one detached hook whose worker cannot be timed, for the same reason: its absence must
   // not read as a background run that never happened.
   assert.match(out, /graph-staleness-check \(its background run is timed by nothing\)/);
 });

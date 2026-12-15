@@ -25,6 +25,8 @@ import {
   appendJsonl,
   pruneDatedLogs,
   logHook,
+  logAction,
+  loggedHarness,
   headlessArgv,
   harness,
 } from './hook-io.mjs';
@@ -343,7 +345,15 @@ test('appendJsonl stamps t and slug FIRST, then the record verbatim', () => {
     // Field ORDER is the contract, not just the field set: recall's records have been written as
     // t, slug, <entry…>, ms since the log began, and a reader diffing two days of them must not see
     // the shape change under it.
-    assert.deepStrictEqual(Object.keys(rec), ['t', 'slug', 'abstained', 'reason', 'ms', 'harness']);
+    assert.deepStrictEqual(Object.keys(rec), [
+      't',
+      'slug',
+      'abstained',
+      'reason',
+      'ms',
+      'harness',
+      'host',
+    ]);
     assert.match(String(rec.t), /^\d{4}-\d{2}-\d{2}T/);
     assert.strictEqual(rec.reason, 'nope');
   });
@@ -408,6 +418,67 @@ test('logHook omits reason and session rather than writing them empty', () => {
     assert.strictEqual(full.session, 's1');
     assert.strictEqual(typeof bare.ms, 'number');
     assert.ok(/** @type {number} */ (bare.ms) > 0, 'ms is measured from process start, never zero');
+  });
+});
+
+/** @param {Record<string, string | undefined>} env @param {() => void} fn */
+const withEnv = (env, fn) => {
+  const prev = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+  const set = (/** @type {Record<string, string | undefined>} */ e) => {
+    for (const [k, v] of Object.entries(e)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  set(env);
+  try {
+    fn();
+  } finally {
+    set(prev);
+  }
+};
+
+test('a logged harness is unknown, not claude, when nothing names one (#278)', () => {
+  withEnv({ MEMORY_HARNESS: undefined, CLAUDECODE: undefined }, () => {
+    assert.strictEqual(loggedHarness(), 'unknown');
+  });
+  withEnv({ MEMORY_HARNESS: undefined, CLAUDECODE: '1' }, () => {
+    assert.strictEqual(loggedHarness(), 'claude');
+  });
+  withEnv({ MEMORY_HARNESS: 'codex', CLAUDECODE: '1' }, () => {
+    assert.strictEqual(loggedHarness(), 'codex');
+  });
+});
+
+test('logAction writes the actions family; a caller slug and harness win, ms only when seen', () => {
+  withState((logs) => {
+    withEnv({ MEMORY_HARNESS: undefined, CLAUDECODE: undefined }, () => {
+      logAction({ kind: 'command', action: 'save', cwd: process.cwd(), outcome: 'ran' });
+      logAction({
+        kind: 'mcp',
+        action: 'search',
+        slug: 'other-project',
+        harness: 'cursor',
+        ms: 12.345,
+        outcome: 'error',
+      });
+    });
+    const day = new Date().toISOString().slice(0, 10);
+    const [cmd, mcp] = readJsonl(path.join(logs, `actions-${day}.jsonl`));
+    assert.deepStrictEqual(Object.keys(cmd), [
+      't',
+      'slug',
+      'kind',
+      'action',
+      'outcome',
+      'harness',
+      'host',
+    ]);
+    assert.strictEqual(cmd.harness, 'unknown');
+    assert.strictEqual(cmd.host, os.hostname());
+    assert.strictEqual(mcp.slug, 'other-project');
+    assert.strictEqual(mcp.harness, 'cursor');
+    assert.strictEqual(mcp.ms, 12.3);
   });
 });
 
@@ -611,7 +682,14 @@ test('appendJsonl prunes once a day, and says on the line how many it deleted', 
       // AFTER the caller's fields: their order is a contract (see the first test in this file),
       // and a count injected into the middle of someone's record breaks a reader that never asked
       // for it.
-      assert.deepStrictEqual(Object.keys(first), ['t', 'slug', 'hook', 'harness', 'pruned']);
+      assert.deepStrictEqual(Object.keys(first), [
+        't',
+        'slug',
+        'hook',
+        'harness',
+        'host',
+        'pruned',
+      ]);
       assert.strictEqual(
         first.pruned,
         2,

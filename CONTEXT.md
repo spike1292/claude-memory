@@ -64,3 +64,19 @@ The vault folder for cold notes. Out of recall and search, kept in git, and one 
 back. Unlike `.trash/`, whose notes live on in a survivor, an archived note's text exists nowhere
 else.
 _Avoid_: trash, attic
+
+### Analytics
+
+**Action**:
+One thing the plugin does that leaves a record: a hook run, a recall decision, a slash-command
+run, a CLI run, or an MCP tool call.
+_Avoid_: event, call, invocation
+
+**Child run**:
+An action fired inside a headless agent that the plugin itself spawned. It is not user activity.
+_Avoid_: machine run, background run
+
+**Harness**:
+The agent program that ran an action: Claude Code, Copilot CLI, Codex, opencode or omp. Unknown
+when nothing names one, such as a CLI run from a plain terminal.
+_Avoid_: agent, client

@@ -126,6 +126,15 @@ test('search treats a mode flag as query text and passes through the child failu
     assert.equal(child.stdout, '');
     assert.match(child.stderr, /no index for synthetic/);
     assert.equal(fs.existsSync(path.join(home, 'db')), false, 'a read created state');
+    const logs = path.join(home, 'logs');
+    const [file] = fs.readdirSync(logs).filter((f) => f.startsWith('actions-'));
+    const line = fs.readFileSync(path.join(logs, file), 'utf8');
+    const rec = JSON.parse(line);
+    assert.equal(rec.kind, 'cli');
+    assert.equal(rec.action, 'search');
+    assert.equal(rec.outcome, 'error');
+    assert.equal(rec.reason, 'exit 1');
+    assert.ok(!line.includes('--index'), 'the query is never logged (#278)');
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

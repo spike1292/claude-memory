@@ -24,6 +24,7 @@ import {
   keywordArm,
   renderLines,
   semanticArm,
+  memoryCommand,
 } from './memory-recall.mjs';
 
 const hit = (
@@ -396,4 +397,13 @@ test('recallOutput: stdout for Claude Code, a rewritten prompt for Copilot CLI (
   assert.deepEqual(JSON.parse(recallOutput({ prompt: 'q', transformedPrompt: 'T' }, 'BRIEF')), {
     modifiedTransformedPrompt: 'BRIEF\n\nT',
   });
+});
+
+test('memoryCommand names the /memory: command and drops its arguments (#278)', () => {
+  assert.equal(memoryCommand('/memory:save'), 'save');
+  assert.equal(memoryCommand('/memory:graph-report --force secret words'), 'graph-report');
+  assert.equal(memoryCommand('please run /memory:save'), undefined);
+  assert.equal(memoryCommand('/memory:saved-it'), 'saved-it');
+  assert.equal(memoryCommand('/memory:'), undefined);
+  assert.equal(memoryCommand('/other:save'), undefined);
 });

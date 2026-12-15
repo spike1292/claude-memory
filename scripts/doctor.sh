@@ -30,6 +30,8 @@ stats=0
 stats_arg=--stats
 hooks=0
 hooks_arg=--hooks
+actions=0
+actions_arg=--actions
 for arg in "$@"; do
   case "$arg" in
     --perf) perf=1 ;;
@@ -46,7 +48,12 @@ for arg in "$@"; do
       hooks=1
       hooks_arg="$arg"
       ;;
-    *) echo "unknown option: $arg — usage: doctor.sh [--perf] [--stats[=DAYS]] [--hooks[=DAYS]]"; exit 0 ;;
+    --actions) actions=1 ;;
+    --actions=*)
+      actions=1
+      actions_arg="$arg"
+      ;;
+    *) echo "unknown option: $arg — usage: doctor.sh [--perf] [--stats[=DAYS]] [--hooks[=DAYS]] [--actions[=DAYS]]"; exit 0 ;;
   esac
 done
 
@@ -194,7 +201,7 @@ if [ -d "$STATE/logs" ]; then
   # "oldest 2018-05-05" — retention looking eight years broken while working perfectly. `sed -E`:
   # BSD basic regex has no alternation.
   oldest=$(ls "$STATE/logs" 2>/dev/null |
-    sed -nE 's/^(recall|search|hooks|distill)-([0-9]{4}-[0-9]{2}-[0-9]{2})\.jsonl$/\2/p' | sort | head -1)
+    sed -nE 's/^(recall|search|hooks|distill|actions)-([0-9]{4}-[0-9]{2}-[0-9]{2})\.jsonl$/\2/p' | sort | head -1)
   # `?` and not the default: in the degraded branch vault-env.sh could not ask node — no node at
   # all, which the runtime section above FAILs on, or a node that ran and failed, which it does not.
   # Either way this line restates no number it did not resolve.
@@ -574,6 +581,18 @@ if [ "$hooks" -eq 1 ]; then
   else
     echo
     warn "cannot report hook stats without node" "see the runtime section above."
+  fi
+fi
+
+if [ "$actions" -eq 1 ]; then
+  # Reads the actions logs only (#278).
+  if command -v node >/dev/null 2>&1; then
+    echo
+    node --disable-warning=ExperimentalWarning "$ROOT/scripts/doctor-perf.mjs" "$PWD" "$actions_arg" 2>&1 |
+      sed 's/^./  &/'
+  else
+    echo
+    warn "cannot report action stats without node" "see the runtime section above."
   fi
 fi
 
