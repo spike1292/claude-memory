@@ -20,7 +20,7 @@ Object.assign(process.env, {
 });
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-const { curate, coldNotes, isPinned, ARCHIVE } = await import('./memory-curate.mjs');
+const { curate, coldNotes, isPinned, ARCHIVE, COLD_DAYS } = await import('./memory-curate.mjs');
 const store = await import('./index-store.mjs');
 
 const NOW = new Date('2026-12-11T12:00:00Z');
@@ -92,9 +92,9 @@ function fixture(name = 'vault') {
   commit(
     vault,
     {
-      '.usage/b.tsv': `note\tlast_used\np/old-used-on-b\t${dateAgo(5)}\np/old-used-long-ago\t${dateAgo(70)}\n`,
+      '.usage/b.tsv': `note\tlast_used\np/old-used-on-b\t${dateAgo(5)}\np/old-used-long-ago\t${dateAgo(COLD_DAYS + 10)}\n`,
     },
-    daysAgo(130),
+    daysAgo(COLD_DAYS * 2 + 10),
   );
   const logsDir = path.join(root, `${name}-logs`);
   fs.mkdirSync(logsDir, { recursive: true });
@@ -119,16 +119,16 @@ test('a note is pinned by manual: true or reconcile: manual in its frontmatter, 
   assert.equal(isPinned(NOTE), false);
 });
 
-test('cold is older than 60 days and unused on every machine for 60 days', () => {
+test('cold is older than COLD_DAYS and unused on every machine during the cold window', () => {
   const added = new Map([
-    ['Insights/p/Mistakes/a.md', daysAgo(61).getTime()],
-    ['Insights/p/Mistakes/b.md', daysAgo(60).getTime()],
-    ['Insights/p/Mistakes/c.md', daysAgo(61).getTime()],
+    ['Insights/p/Mistakes/a.md', daysAgo(COLD_DAYS + 1).getTime()],
+    ['Insights/p/Mistakes/b.md', daysAgo(COLD_DAYS).getTime()],
+    ['Insights/p/Mistakes/c.md', daysAgo(COLD_DAYS + 1).getTime()],
   ]);
-  const usage = new Map([['p/c', dateAgo(60)]]);
+  const usage = new Map([['p/c', dateAgo(COLD_DAYS)]]);
   const cands = [...added.keys()].map((rel) => ({ rel, key: `p/${path.basename(rel, '.md')}` }));
   const { cold, kept } = coldNotes(cands, added, usage, NOW);
-  assert.deepEqual(cold, [{ rel: 'Insights/p/Mistakes/a.md', age: 61, lastUsed: null }]);
+  assert.deepEqual(cold, [{ rel: 'Insights/p/Mistakes/a.md', age: COLD_DAYS + 1, lastUsed: null }]);
   assert.equal(kept, 2);
   assert.equal(coldNotes(cands, new Map(), usage, NOW).cold.length, 0, 'untracked is new');
 });
@@ -139,7 +139,7 @@ test('--dry-run lists exactly the cold notes and changes no file and no git stat
   const r = curate({ vault, logsDir, machines: ['b'], now: NOW, dryRun: true });
   assert.deepEqual(r.cold, [
     { rel: `${M}/old-unused.md`, age: 100, lastUsed: null },
-    { rel: `${M}/old-used-long-ago.md`, age: 100, lastUsed: dateAgo(70) },
+    { rel: `${M}/old-used-long-ago.md`, age: 100, lastUsed: dateAgo(COLD_DAYS + 10) },
   ]);
   assert.equal(r.archived, 0);
   assert.equal(r.kept, 6, 'here, on b, manual, reconcile, returned, young');
@@ -218,7 +218,7 @@ test('a real run moves the cold notes in one commit, out of the index, and a rev
 test('a real run with nothing cold makes no commit', () => {
   const { vault, logsDir } = fixture('none');
   const head = git(vault, ['rev-parse', 'HEAD']);
-  const r = curate({ vault, logsDir, machines: ['b'], now: daysAgo(50) });
+  const r = curate({ vault, logsDir, machines: ['b'], now: daysAgo(COLD_DAYS - 20) });
   assert.equal(r.archived, 0);
   assert.equal(git(vault, ['rev-parse', 'HEAD']), head);
 });
@@ -229,10 +229,10 @@ test('curate refuses when a known machine has no use file or one younger than th
   for (const dryRun of [true, false]) {
     const run = (/** @type {string[]} */ machines) => () =>
       curate({ vault, logsDir, machines, now: NOW, dryRun });
-    assert.throws(run(['b', 'zolder']), /refusing.*zolder/);
+    assert.throws(run(['b', 'laptop']), /refusing.*laptop/);
     assert.throws(run([]), /no machines configured/);
     commit(vault, { '.usage/new.tsv': 'note\tlast_used\n' }, daysAgo(5));
-    assert.throws(run(['b']), /refusing.*new/, 'a file younger than 60 days is not coverage');
+    assert.throws(run(['b']), /refusing.*new/, 'a file inside the cold window is not coverage');
     git(vault, ['reset', '-q', '--hard', 'HEAD~1']);
   }
   assert.equal(git(vault, ['rev-parse', 'HEAD']), before, 'nothing archived');
@@ -265,7 +265,7 @@ test('coverage follows the first-parent add in a fresh clone and refuses shallow
   git(vault, ['switch', '-qc', 'new-host']);
   commit(vault, { '.usage/c.tsv': 'note\tlast_used\n' }, daysAgo(80));
   git(vault, ['switch', '-q', 'main']);
-  git(vault, ['merge', '--no-ff', '-qm', 'install host', 'new-host'], daysAgo(60));
+  git(vault, ['merge', '--no-ff', '-qm', 'install host', 'new-host'], daysAgo(COLD_DAYS));
   for (const shallow of [false, true]) {
     const clone = path.join(root, shallow ? 'shallow' : 'full');
     git(root, ['clone', '-q', ...(shallow ? ['--depth=1'] : []), `file://${vault}`, clone]);

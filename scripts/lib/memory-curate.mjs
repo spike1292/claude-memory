@@ -10,7 +10,7 @@ import { MODELS } from './models.mjs';
 import { hostName, parseUseFile, usageFromLogs } from '../../hooks/lib/usage.mjs';
 
 export const ARCHIVE = 'Archive';
-export const COLD_DAYS = 60;
+export const COLD_DAYS = 90;
 const LAYERS = ['Mistakes', 'Patterns'];
 const DAY = 86400000;
 
@@ -105,7 +105,7 @@ export function candidates(vault) {
 
 /**
  * When each Insights path was last added AT THAT PATH, in ms. Renames count as an add, so a note
- * moved back out of `Archive/` starts its 60 days again. An untracked note has no entry.
+ * moved back out of `Archive/` starts its cold window again. An untracked note has no entry.
  * @param {string} vault
  * @param {string[]} [paths]
  * @returns {Map<string, number>}
