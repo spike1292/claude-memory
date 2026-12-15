@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { projectKey, stateDir } from './paths.mjs';
 import { dupeReport } from './dupe-report.mjs';
 import { activeModel } from '../../scripts/lib/model-default.mjs';
@@ -15,8 +17,8 @@ const KEY = activeModel();
 const { dim: DIM } = MODELS[KEY];
 
 /** A unit vector along `axis`, nudged toward axis+1 by `tilt` — same axis ⇒ near-duplicate. */
-const vec = (/** @type {number} */ axis, tilt = 0) => {
-  const v = new Float32Array(DIM);
+const vec = (/** @type {number} */ axis, tilt = 0, dim = DIM) => {
+  const v = new Float32Array(dim);
   v[axis] = 1;
   v[axis + 1] = tilt;
   return v;
@@ -32,8 +34,9 @@ const project = (notes, { model } = {}) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'dupe-proj-'));
   const notesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dupe-notes-'));
   const slug = projectKey(cwd);
+  const key = activeModel();
   const w = /** @type {import('../../scripts/lib/index-store.mjs').Index} */ (
-    openIndex(slug, { model: KEY, write: true })
+    openIndex(slug, { model: key, write: true })
   );
   w.setModel();
   for (const n of notes) {
@@ -46,7 +49,7 @@ const project = (notes, { model } = {}) => {
         layer: n.layer,
         heading: CARD,
         text: n.note,
-        vec: vec(n.axis, n.tilt),
+        vec: vec(n.axis, n.tilt, MODELS[key].dim),
         mtime: 1,
         hash: null,
       },
@@ -83,6 +86,44 @@ const isolated = (fn) => async (/** @type {import('node:test').TestContext} */ t
 };
 
 const NOW = new Date('2026-10-10T09:00:00Z');
+
+test(
+  'an uncalibrated profile skips the hook scan and requires explicit CLI thresholds',
+  isolated(async () => {
+    const previous = process.env.MEMORY_SEMANTIC_MODEL;
+    process.env.MEMORY_SEMANTIC_MODEL = 'qwen3-0.6b';
+    try {
+      const { cwd, notesDir } = project([
+        { note: 'a', layer: 'P', axis: 0 },
+        { note: 'b', layer: 'P', axis: 0 },
+      ]);
+      assert.equal(await dupeReport(cwd, NOW), '');
+      assert.deepEqual(
+        fs.readdirSync(stateDir('logs')).filter((f) => f.startsWith('.dupes-')),
+        [],
+      );
+      const cli = fileURLToPath(new URL('../../scripts/memory-semantic.mjs', import.meta.url));
+      /** @param {...string} args */
+      const run = (...args) =>
+        spawnSync(
+          process.execPath,
+          [cli, '--slug', projectKey(cwd), '--vault', notesDir, ...args],
+          {
+            encoding: 'utf8',
+          },
+        );
+      for (const mode of ['--dupes', '--clusters', '--propose', '--cross-dupes', '--dupe-eval']) {
+        const result = run(mode);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /qwen3-0.6b requires a finite cosine threshold/);
+      }
+      assert.match(run('--dupes', '--min', '0.9', '--tsv').stdout, /^dupe\t1\.000\tP\ta\tP\tb/m);
+    } finally {
+      if (previous === undefined) delete process.env.MEMORY_SEMANTIC_MODEL;
+      else process.env.MEMORY_SEMANTIC_MODEL = previous;
+    }
+  }),
+);
 
 test(
   'names the count and the top pairs once per project per day, and touches no note',

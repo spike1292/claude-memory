@@ -24,7 +24,7 @@ export async function dupeReport(cwd, now = new Date()) {
   try {
     const key = activeModel();
     const profile = MODELS[key];
-    if (!profile) return '';
+    if (profile?.dupeMin === undefined) return '';
     const slug = projectKey(cwd);
     const index = openIndex(slug, { model: key });
     if (!index || dupeScanDone(slug, now)) return '';

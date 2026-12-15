@@ -264,6 +264,15 @@ test('crossFolderPairs: same lesson, different folder — a different question f
   );
 });
 
+test('Qwen3 pools the last token and prefixes only queries', () => {
+  const model = MODELS['qwen3-0.6b'];
+  assert.equal(model.pool, 'last_token');
+  assert.match(model.q, /^Instruct: .+\nQuery:$/);
+  assert.equal(model.d, '');
+  assert.equal(model.dupeMin, undefined);
+  assert.equal(model.clusterMin, undefined);
+});
+
 test('scoring, chunking and fusion', () => {
   const fm = stripFrontmatter('---\nname: x\ndescription: "A thing"\n---\nbody here\n');
   assert.equal(fm.meta, 'A thing');
@@ -472,7 +481,10 @@ test('scoring, chunking and fusion', () => {
   for (const [k, m] of Object.entries(MODELS)) {
     // pooling must be stated, never inherited: it is silent when wrong (bge-m3 @5 25.0% vs 67.9%)
     // and the right answer contradicts the model card for bge-small.
-    assert.ok(m.pool === 'cls' || m.pool === 'mean', `${k}: pool must be declared explicitly`);
+    assert.ok(
+      ['cls', 'mean', 'last_token'].includes(m.pool),
+      `${k}: pool must be declared explicitly`,
+    );
     assert.ok(m.dim > 0 && m.maxChars > 0 && typeof m.id === 'string', `${k}: incomplete profile`);
   }
 

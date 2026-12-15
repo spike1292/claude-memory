@@ -33,6 +33,7 @@ export function configFile() {
  * @property {string[]} [crossProjectRecall]
  * @property {number} [distillMaxNew]
  * @property {string[]} [machines]
+ * @property {boolean} [rerank]
  */
 
 /** @type {MemoryConfig|undefined} */
@@ -139,6 +140,11 @@ export function crossProjectRecall(slug) {
   const env = process.env.MEMORY_CROSS_PROJECT_RECALL;
   const list = env != null ? env.split(',').map((s) => s.trim()) : config().crossProjectRecall;
   return Array.isArray(list) && list.includes(slug);
+}
+
+export function rerankEnabled() {
+  const env = process.env.MEMORY_RERANK;
+  return env === undefined ? config().rerank === true : env === '1';
 }
 
 /** Auto-commit is off unless explicitly armed — a hook writing git history unattended must

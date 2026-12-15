@@ -53,6 +53,7 @@ import { proposeStagingNotes } from './lib/memory-promote.mjs';
 import { linkTargets } from '../hooks/lib/memory-link-lint.mjs';
 import { isManual } from './lib/memory-mark.mjs';
 import { createHandler, serve, toHits } from './lib/search-daemon.mjs';
+import { RERANK_DEPTH, loadReranker, rerank } from './lib/rerank.mjs';
 
 // ---------------------------------------------------------------- setup
 
@@ -448,8 +449,23 @@ if (flag('--index')) {
 
 // ---------------------------------------------------------------- consolidation gaps
 
+/** @param {string} option @param {number} [fallback] */
+function thresholds(option, fallback) {
+  const values = (val(option) ?? (fallback === undefined ? '' : String(fallback))).split(',');
+  const numbers = values.map(Number);
+  if (
+    values.some((v) => !v.trim()) ||
+    !numbers.every(Number.isFinite) ||
+    (option !== '--bars' && numbers.length !== 1)
+  ) {
+    console.error(MODEL_KEY + ' requires a finite cosine threshold for ' + option);
+    process.exit(1);
+  }
+  return numbers;
+}
+
 if (flag('--clusters') || flag('--propose')) {
-  const min = Number(val('--min') || PROFILE.clusterMin);
+  const [min] = thresholds('--min', PROFILE.clusterMin);
   // --size revives the flag deleted 2026-08-19 (no caller had ever set it) — --propose (#96) needs
   // its candidate rule to be configuration, not a literal, so the default it inherits must be one.
   const minSize = Number(val('--size') || 4);
@@ -526,8 +542,8 @@ if (flag('--clusters') || flag('--propose')) {
 // ---------------------------------------------------------------- cross-folder duplicates (#96)
 
 if (flag('--cross-dupes')) {
-  const linkMin = Number(val('--min') || PROFILE.clusterMin);
-  const dupeMin = Number(val('--dupe-min') || PROFILE.dupeMin);
+  const [linkMin] = thresholds('--min', PROFILE.clusterMin);
+  const [dupeMin] = thresholds('--dupe-min', PROFILE.dupeMin);
   const minSize = Number(val('--size') || 4); // same clustering step as --clusters/--propose
   const cards = cardVectors('cross-dupes');
   const working = cards.filter((c) => c.layer !== 'permanent');
@@ -556,7 +572,7 @@ if (flag('--cross-dupes')) {
 // ---------------------------------------------------------------- dedup
 
 if (flag('--dupes')) {
-  const min = Number(val('--min') || PROFILE.dupeMin);
+  const [min] = thresholds('--min', PROFILE.dupeMin);
   // One vector per note: the '(card)' chunk carries title + description + the opening body, which
   // for a short Insight note is effectively the whole note. Comparing cards keeps this O(notes²)
   // (~165k pairs, well under a second) instead of O(chunks²).
@@ -602,6 +618,7 @@ if (flag('--dupes')) {
 // gitignored, because it names a private vault's notes — see docs/architecture.md (the `eval/`
 // row) and docs/plans/2026-08-23-embedding-reconcile.md.
 if (flag('--dupe-eval')) {
+  const bars = thresholds('--bars', PROFILE.dupeMin);
   const truthFile = val('--truth');
   if (!truthFile) {
     console.log('usage: --dupe-eval --truth <file.jsonl> [--bars 0.75,0.70]');
@@ -634,7 +651,6 @@ if (flag('--dupe-eval')) {
     for (const r of absent.slice(0, 10)) console.log(`   ${r.a} / ${r.b}`);
     console.log('');
   }
-  const bars = (val('--bars') || String(PROFILE.dupeMin)).split(',').map(Number);
   console.log(`${cards.length} notes, truth: ${dupes.size} dupe, ${keeps.size} keep\n`);
   console.log('bar     fires  caught  missed  false  keeps-proposed');
   /** @type {{ s: number, a: string, b: string }[]} */
@@ -817,30 +833,33 @@ if (flag('--serve')) {
     process.exit(1);
   }
   const qvecs = await embed(queries.map((q) => QUERY_PREFIX + q));
+  const reranker = paths.rerankEnabled() ? await loadReranker() : null;
   // A returned note is a used note (hooks/lib/usage.mjs). A benchmark vault and an eval are not use.
-  queries.forEach((q, qi) => {
-    const top = searchIn(selfIndex, q, qvecs[qi], K);
+  for (const [qi, q] of queries.entries()) {
+    const top = searchIn(selfIndex, q, qvecs[qi], reranker ? Math.max(K, RERANK_DEPTH) : K);
+    const hits = reranker ? await rerank(selfIndex, top, q, reranker, K) : top;
     if (!flag('--no-usage'))
       logSearchHits(
         SLUG,
-        top.map((x) => x.r.note),
+        hits.map((x) => x.r.note),
         val('--vault'),
       );
     // --json: one machine-readable line per query, so the eval harness can score a whole case set in
     // a single process (the model loads once, not once per question).
     if (flag('--json')) {
       // The daemon's own mapper, so the eval's injectedNotes() meets the hook's char budget.
-      console.log(JSON.stringify({ q, results: toHits(selfIndex, top) }));
-      return;
+      console.log(JSON.stringify({ q, results: toHits(selfIndex, hits) }));
+      continue;
     }
     if (flag('--tsv')) {
-      for (const line of tsvLines(top)) console.log(line);
-      return;
+      for (const line of tsvLines(hits)) console.log(line);
+      continue;
     }
     console.log(`\n## ${q}`);
-    for (const { r, s } of top)
+    for (const { r, s } of hits)
       console.log(
         `  ${s.toFixed(3)} [${r.layer}${r.project ? ` · ${r.project}` : ''}] ${r.name ?? r.note} — ${r.heading}\n      ${r.text.replace(/\s+/g, ' ').slice(0, 150)}…`,
       );
-  });
+  }
+  await reranker?.dispose();
 }

@@ -1052,7 +1052,10 @@ test('a short or missing transcript returns null and calls no adapter', async (t
 
 test('R3: an embedding verdict below dupeMin stands even when the slug arm would match', async (t) => {
   const w = inProcess(t);
-  const { PROFILE } = await import('../../scripts/lib/memory-semantic.mjs');
+  const {
+    PROFILE: { dupeMin },
+  } = await import('../../scripts/lib/memory-semantic.mjs');
+  assert.ok(dupeMin !== undefined);
   const old = w.note('Patterns', '2026-01-01-cache-ttl-rule-adjudicated');
   const before = fs.readFileSync(old, 'utf8');
   const r = await w.run({
@@ -1060,13 +1063,34 @@ test('R3: an embedding verdict below dupeMin stands even when the slug arm would
       extract: answer({ patterns: [{ title: 'Cache TTL rule', description: 'Restated.' }] }),
     }),
     index: fakeIndex(() => ({
-      best: { note: path.basename(old, '.md'), s: PROFILE.dupeMin - 0.01 },
+      best: { note: path.basename(old, '.md'), s: dupeMin - 0.01 },
       vec: at(1),
     })),
   });
   assert.deepStrictEqual([r?.written, r?.merged], [1, 0]);
   assert.deepStrictEqual(r?.arms, { embedding: 1, slugFallback: 0, inRun: 0 });
   assert.strictEqual(fs.readFileSync(old, 'utf8'), before, 'the slug arm did not overrule it');
+});
+
+test('a profile without a duplicate threshold uses slug reconciliation without calling the index', async (t) => {
+  const w = inProcess(t);
+  const { PROFILE } = await import('../../scripts/lib/memory-semantic.mjs');
+  const previous = PROFILE.dupeMin;
+  delete PROFILE.dupeMin;
+  t.after(() => {
+    PROFILE.dupeMin = previous;
+  });
+  w.note('Patterns', '2026-01-01-cache-ttl-rule-adjudicated');
+  const index = fakeIndex();
+  const r = await w.run({
+    llm: scriptedLlm({
+      extract: answer({ patterns: [{ title: 'Cache TTL rule', description: 'Restated.' }] }),
+    }),
+    index,
+  });
+  assert.deepStrictEqual(index.calls, []);
+  assert.deepStrictEqual([r?.written, r?.merged], [0, 1]);
+  assert.deepStrictEqual(r?.arms, { embedding: 0, slugFallback: 1, inRun: 0 });
 });
 
 test('R3: the slug arm decides only when dupe returns null', async (t) => {
@@ -1090,12 +1114,15 @@ test('R3: the slug arm decides only when dupe returns null', async (t) => {
 
 test('R3: an in-run hit beats a weaker embedding hit', async (t) => {
   const w = inProcess(t);
-  const { PROFILE } = await import('../../scripts/lib/memory-semantic.mjs');
+  const {
+    PROFILE: { dupeMin },
+  } = await import('../../scripts/lib/memory-semantic.mjs');
+  assert.ok(dupeMin !== undefined);
   const old = w.note('Patterns', '2026-01-01-unrelated-older-lesson');
   const before = fs.readFileSync(old, 'utf8');
   const index = fakeIndex((req) =>
     /Second/.test(req.card)
-      ? { best: { note: path.basename(old, '.md'), s: PROFILE.dupeMin + 0.01 }, vec: at(1) }
+      ? { best: { note: path.basename(old, '.md'), s: dupeMin + 0.01 }, vec: at(1) }
       : { best: null, vec: at(1) },
   );
   const r = await w.run({
@@ -1122,12 +1149,15 @@ test('R3: an in-run hit beats a weaker embedding hit', async (t) => {
 });
 
 test('R3: reconcile: manual blocks both arms', async (t) => {
-  const { PROFILE } = await import('../../scripts/lib/memory-semantic.mjs');
+  const {
+    PROFILE: { dupeMin },
+  } = await import('../../scripts/lib/memory-semantic.mjs');
+  assert.ok(dupeMin !== undefined);
   for (const arm of ['embedding', 'slugFallback']) {
     const w = inProcess(t);
     const old = w.note('Patterns', '2026-01-01-cache-ttl-rule-adjudicated', 'reconcile: manual\n');
     const before = fs.readFileSync(old, 'utf8');
-    const hit = { best: { note: path.basename(old, '.md'), s: PROFILE.dupeMin + 0.1 }, vec: at(1) };
+    const hit = { best: { note: path.basename(old, '.md'), s: dupeMin + 0.1 }, vec: at(1) };
     const r = await w.run({
       llm: scriptedLlm({
         extract: answer({ patterns: [{ title: 'Cache TTL rule', description: 'Restated.' }] }),
@@ -1167,8 +1197,11 @@ test('R3: refresh is called exactly once, even with zero writes', async (t) => {
 
 test('the result records which arm decided each note, and the best score of each written one', async (t) => {
   const w = inProcess(t);
-  const { PROFILE } = await import('../../scripts/lib/memory-semantic.mjs');
-  const close = Math.min(1, PROFILE.dupeMin + 0.04);
+  const {
+    PROFILE: { dupeMin },
+  } = await import('../../scripts/lib/memory-semantic.mjs');
+  assert.ok(dupeMin !== undefined);
+  const close = Math.min(1, dupeMin + 0.04);
   w.note('Decisions', '2026-01-01-already-here');
   /** @type {Record<string, import('./distill-adapters.mjs').DupeAnswer>} */
   const byLayer = {
@@ -1198,8 +1231,11 @@ test('the result records which arm decided each note, and the best score of each
 
 test('a second distil run folds a restatement of a first-run note once the index is refreshed', async (t) => {
   const w = inProcess(t);
-  const { PROFILE } = await import('../../scripts/lib/memory-semantic.mjs');
-  const close = Math.min(1, PROFILE.dupeMin + 0.04);
+  const {
+    PROFILE: { dupeMin },
+  } = await import('../../scripts/lib/memory-semantic.mjs');
+  assert.ok(dupeMin !== undefined);
+  const close = Math.min(1, dupeMin + 0.04);
   const patterns = w.dir('Patterns');
   // The snapshot is what was on disk at the last refresh, as the real index is.
   /** @type {string[]} */
@@ -1753,7 +1789,10 @@ test('a session with 6 new candidates writes at most 3, the most confident first
 
 test('a candidate above the dupe threshold merges, creates no file, and is not capped (#268)', async (t) => {
   const w = inProcess(t);
-  const { PROFILE } = await import('../../scripts/lib/memory-semantic.mjs');
+  const {
+    PROFILE: { dupeMin },
+  } = await import('../../scripts/lib/memory-semantic.mjs');
+  assert.ok(dupeMin !== undefined);
   const old = w.note('Patterns', '2026-01-01-existing-lesson');
   const r = await w.run({
     llm: scriptedLlm({
@@ -1766,7 +1805,7 @@ test('a candidate above the dupe threshold merges, creates no file, and is not c
       const vec = [0, 0, 0, 0];
       vec[['Restated', 'New a', 'New b', 'New c'].findIndex((x) => req.card.includes(x))] = 1;
       return /Restated/.test(req.card)
-        ? { best: { note: path.basename(old, '.md'), s: PROFILE.dupeMin + 0.01 }, vec }
+        ? { best: { note: path.basename(old, '.md'), s: dupeMin + 0.01 }, vec }
         : { best: null, vec };
     }),
   });

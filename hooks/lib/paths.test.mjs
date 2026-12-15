@@ -400,6 +400,30 @@ test('fileQuery names the path, its directories and the nearest package (#226)',
   }
 });
 
+test('reranking is off by default and the environment can override config', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rerank-config-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  /** @param {{ MEMORY_RERANK?: string }} override */
+  const enabled = (override = {}) => {
+    const env = { ...process.env };
+    delete env.MEMORY_RERANK;
+    return run(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import(${JSON.stringify(MODULE)}).then((m) => console.log(m.rerankEnabled()))`,
+      ],
+      { env: { ...env, CLAUDE_MEMORY_HOME: home, ...override }, encoding: 'utf8' },
+    ).trim();
+  };
+  assert.equal(enabled(), 'false');
+  assert.equal(enabled({ MEMORY_RERANK: '1' }), 'true');
+  fs.writeFileSync(path.join(home, 'config.json'), '{"rerank":true}');
+  assert.equal(enabled(), 'true');
+  assert.equal(enabled({ MEMORY_RERANK: '0' }), 'false');
+});
+
 test('distillMaxNew: env wins, then config, then 3; 0 is a value (#268)', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'maxnew-'));
   /** @param {Record<string, string>} env */

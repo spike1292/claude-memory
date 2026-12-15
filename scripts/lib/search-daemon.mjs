@@ -258,6 +258,8 @@ export function createHandler({ embed, index, all }) {
       // Dupe mode is raw cosine against CARD vectors (bestDupe), not the query path's fused score.
       if (typeof msg.dupe === 'string') {
         const { slug, layer = '', min = sem.PROFILE.dupeMin } = msg;
+        if (typeof min !== 'number' || !Number.isFinite(min))
+          return { v: V, error: 'dupe mode requires a finite cosine threshold' };
         const cards = index(slug)
           .rowsUsed.filter((r) => r.heading === CARD)
           .map((r) => ({ note: r.note, layer: r.layer, vec: r.vec }));
