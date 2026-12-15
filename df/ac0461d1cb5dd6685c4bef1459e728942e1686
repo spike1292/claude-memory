@@ -1,0 +1,19 @@
+docs/decisions/2026-12-14-qwen3-and-reranker.md
+  s_82b5417dfe8dfa::t_8fd86b67665d04 53-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfac0461d1cb5dd6685c4bef1459e728942e1686",
+  "prompts": {},
+  "sessions": {
+    "s_82b5417dfe8dfa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27acd-181a-7553-9074-a9c6f6c27618",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
