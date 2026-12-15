@@ -1072,6 +1072,27 @@ test('R3: an embedding verdict below dupeMin stands even when the slug arm would
   assert.strictEqual(fs.readFileSync(old, 'utf8'), before, 'the slug arm did not overrule it');
 });
 
+test('a profile without a duplicate threshold uses slug reconciliation without calling the index', async (t) => {
+  const w = inProcess(t);
+  const { PROFILE } = await import('../../scripts/lib/memory-semantic.mjs');
+  const previous = PROFILE.dupeMin;
+  delete PROFILE.dupeMin;
+  t.after(() => {
+    PROFILE.dupeMin = previous;
+  });
+  w.note('Patterns', '2026-01-01-cache-ttl-rule-adjudicated');
+  const index = fakeIndex();
+  const r = await w.run({
+    llm: scriptedLlm({
+      extract: answer({ patterns: [{ title: 'Cache TTL rule', description: 'Restated.' }] }),
+    }),
+    index,
+  });
+  assert.deepStrictEqual(index.calls, []);
+  assert.deepStrictEqual([r?.written, r?.merged], [0, 1]);
+  assert.deepStrictEqual(r?.arms, { embedding: 0, slugFallback: 1, inRun: 0 });
+});
+
 test('R3: the slug arm decides only when dupe returns null', async (t) => {
   const w = inProcess(t);
   const old = w.note('Patterns', '2026-01-01-cache-ttl-rule-adjudicated');

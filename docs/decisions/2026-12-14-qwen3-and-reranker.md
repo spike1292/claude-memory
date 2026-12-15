@@ -48,12 +48,11 @@ held-out set (3 cases) does not separate any row.
   matched on, and it throws away the keyword arm's vote. At 2–10 s per query it also cannot sit behind
   the recall hook's 700 ms budget, and it adds ~1 GB resident.
 
-## Frontend held-out (where bge-m3 was chosen)
+## Dutch-heavy held-out sets
 
 Same four options on a Dutch-heavy frontend project's notes. Both indexes built in a throwaway
 `CLAUDE_MEMORY_HOME`; the live bge-m3 index was not touched.
-Case sets are held-out, run only through `--kind held-out`, with the Frontend checkout as the repo
-argument (the file set's queries carry the repo's package name):
+Case sets were run only through `--kind held-out`:
 
 - semantic: 24 cases, frozen sha256 `4cb55c10c5211acd5996c600e2e0e36d319ebed95a302d544ab70284a6d0a6f3`
 - file: 40 cases = 24 ranked + 16 abstention, frozen sha256
@@ -82,8 +81,6 @@ One case is 4.2 points. Abstention is not comparable across models: it gates on 
 
 ## Decision
 
-Keep bge-m3 as the default and `rerank` off; the Frontend run confirms both. Reranking applies
-only to CLI queries. qwen3 stays as a
-measured negative result. The reranker stays as a measured opt-in: it helps Frontend by 2–3 cases
-and hurts claude-memory's tuning set, and at 4.5 s per query it fits only a manual search. Both are
-reproducible with `MEMORY_SEMANTIC_MODEL=qwen3-0.6b` (then `--index --rebuild`) and `MEMORY_RERANK=1`.
+Keep bge-m3 as the default and reranking off. Select Qwen3 with
+`MEMORY_SEMANTIC_MODEL=qwen3-0.6b` and use its own index. With `MEMORY_RERANK=1`, CLI queries
+report cross-encoder logits as scores, including in JSON and TSV. Recall keeps its cosine gate.
