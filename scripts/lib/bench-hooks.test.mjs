@@ -20,7 +20,7 @@ import {
 } from './bench-hooks.mjs';
 import { projectKey } from '../../hooks/lib/paths.mjs';
 import { resolveSlug } from '../../hooks/lib/semantic-index-refresh.mjs';
-import { gatePlan, MIN_MESSAGES } from '../../hooks/lib/distill-session.mjs';
+import { gatePlan, MIN_MESSAGES } from '../../hooks/lib/distill-gate.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 

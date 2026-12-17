@@ -48,6 +48,11 @@ The background run at the end of a session that turns its transcript into insigh
 into an existing note when it restates one.
 _Avoid_: extractor (that is its first LLM call), summariser
 
+**Transcript**:
+The JSONL file a harness writes for one session. Each harness has its own line format;
+`hooks/lib/transcripts.mjs` reads every format into Claude-shaped messages.
+_Avoid_: log, history
+
 **Insight**:
 A lesson note in one of three layers: Pattern, Mistake or Decision.
 _Avoid_: lesson file, learning

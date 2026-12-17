@@ -136,7 +136,8 @@ mirrored it, forking bash for `project_key`. Now `paths.mjs` owns every rule and
 It re-exports `hooks/lib/opencode.mjs`, which reads `hooks/hooks.json` at call time and runs the
 same commands with a Claude-shaped payload (`harness: opencode`), so the manifest stays the one
 list of what runs on which event. Its transcript is not on disk in a readable form (SQLite), so the
-plugin writes one per session to `$CLAUDE_MEMORY_HOME/run/opencode/` before each distill event.
+plugin writes one per session to `$CLAUDE_MEMORY_HOME/run/opencode/` before each distill event, in
+the Claude shape (`{message}` lines), so the distiller reads it with the Claude reader.
 
 **omp runs no `hooks.json` either, so `omp/index.js` is an omp extension that plays the harness.**
 It re-exports `hooks/lib/omp.mjs`, which uses the opencode adapter's `fire()` with
@@ -331,7 +332,8 @@ one and must not load `node:sqlite`.
 ```
 SessionEnd AND Stop  ──▶ hooks/distill-session.mjs   ONE FILE, TWO MODES
                             │
-                            ├─ no argv ─▶ GATE: gatePlan(payload)
+                            ├─ no argv ─▶ GATE: gatePlan(payload)   hooks/lib/distill-gate.mjs
+                            │    (the worker's modules load only on the argv branch)
                             │    isChildRun()                    -> skip
                             │    stop_hook_active                -> skip
                             │    < 15 messages                   -> skip
@@ -347,6 +349,8 @@ SessionEnd AND Stop  ──▶ hooks/distill-session.mjs   ONE FILE, TWO MODES
                                    ├─ projectKey(cwd), fall back to legacy_key if the
                                    │  vault has not been migrated yet
                                    ├─ transcriptToText(); < 200 chars -> stop
+                                   │     (hooks/lib/transcripts.mjs: one reader per harness,
+                                   │     MEMORY_HARNESS picks it, else the first JSON line)
                                    ├─ runExtractor(): llm.complete — cliLlm() runs
                                    │     claude -p --model haiku, 150 s timeout, 16 MB buffer,
                                    │     env CLAUDE_DISTILL_CHILD=1  ◀── the ONLY thing

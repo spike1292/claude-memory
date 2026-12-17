@@ -9,12 +9,15 @@ import {
   CODEX_ARGV,
   COPILOT_MODEL,
   cliLlm,
+  copilotAnswer,
   daemonIndex,
   fakeIndex,
   headlessCli,
+  parseEnvelope,
   scriptedLlm,
   silentIndex,
 } from './distill-adapters.mjs';
+import { extractJson } from './distill-session.mjs';
 
 /**
  * A stand-in CLI named `bin` first on PATH, under `harness`. Every call appends to `calls`.
@@ -256,4 +259,79 @@ test('under Codex the headless CLI is codex exec: stdin prompt, no rollout, no h
   assert.ok(argv.includes('--ephemeral'), 'no rollout file per distillation');
   assert.strictEqual(argv[argv.indexOf('--disable') + 1], 'hooks', 'no hook fires in the child');
   assert.strictEqual(argv[argv.indexOf('--sandbox') + 1], 'read-only');
+});
+
+test('a Copilot --output-format json run yields its last assistant message, and no cost (#217)', () => {
+  const out = [
+    { type: 'user.message', data: { content: '{"not":"the answer"}' } },
+    { type: 'assistant.message', data: { content: 'thinking' } },
+    { type: 'assistant.message', data: { content: '{"patterns":[]}' } },
+    { type: 'result', data: {} },
+  ]
+    .map((o) => JSON.stringify(o))
+    .join('\n');
+  assert.deepStrictEqual(parseEnvelope(out), {
+    text: '{"patterns":[]}',
+    isError: false,
+    usage: null,
+  });
+  assert.strictEqual(copilotAnswer(JSON.stringify({ type: 'result', result: 'x' })), null);
+});
+
+test('parseEnvelope reads the JSON output envelope, usage and all', () => {
+  const env = parseEnvelope(
+    JSON.stringify({
+      type: 'result',
+      is_error: false,
+      result: '{"patterns":[],"mistakes":[],"decisions":[]}',
+      total_cost_usd: 0.0389,
+      usage: {
+        input_tokens: 9,
+        cache_creation_input_tokens: 18078,
+        cache_read_input_tokens: 22363,
+        output_tokens: 90,
+      },
+    }),
+  );
+  assert.deepStrictEqual(env?.usage, {
+    inTok: 9,
+    cacheWriteTok: 18078,
+    cacheReadTok: 22363,
+    outTok: 90,
+    usd: 0.0389,
+  });
+  // The model's own answer is the `result` STRING, and the existing brace extractor reads it.
+  assert.deepStrictEqual(extractJson(/** @type {string} */ (env?.text)), {
+    patterns: [],
+    mistakes: [],
+    decisions: [],
+  });
+});
+
+test('parseEnvelope returns null for plain stdout, which is the fallback signal', () => {
+  // A CLI that does not wrap its output must cost a cost figure, never a night's insights. Null
+  // here is what makes runExtractor hand the raw text to the brace extractor instead.
+  assert.strictEqual(parseEnvelope('Here you go:\n```json\n{"patterns":[]}\n```'), null);
+  assert.strictEqual(parseEnvelope(''), null);
+  assert.strictEqual(parseEnvelope('not json at all'), null);
+  // And the fallback really does still parse that stdout.
+  assert.deepStrictEqual(extractJson('Here you go:\n```json\n{"patterns":[]}\n```'), {
+    patterns: [],
+  });
+});
+
+test('the model answering with a bare object is not mistaken for an envelope', () => {
+  // The answer is itself JSON. Without the `typeof result === "string"` test, an answer that
+  // happened to carry a `result` key would be read as a wrapper and the extractor handed nothing.
+  const answer = '{"patterns":[{"title":"t","description":"d"}],"result":42}';
+  assert.strictEqual(parseEnvelope(answer), null);
+  assert.strictEqual(extractJson(answer).patterns?.length, 1);
+});
+
+test('an envelope with no usage block still yields its text', () => {
+  // Insights first: a wrapper whose usage shape changed must not lose the notes, and a cost of
+  // zero must never be invented for it.
+  const env = parseEnvelope(JSON.stringify({ result: '{"mistakes":[]}' }));
+  assert.strictEqual(env?.usage, null);
+  assert.deepStrictEqual(extractJson(/** @type {string} */ (env?.text)), { mistakes: [] });
 });

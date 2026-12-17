@@ -179,7 +179,9 @@ test('the plugin maps opencode hooks onto the hooks.json events, payload tagged 
     byEvent.Stop.payload.transcript_path,
     byEvent.SessionEnd.payload.transcript_path,
   );
-  assert.ok(fs.readFileSync(byEvent.Stop.payload.transcript_path, 'utf8').includes('"text":"hi"'));
+  assert.ok(
+    fs.readFileSync(byEvent.Stop.payload.transcript_path, 'utf8').includes('"content":"hi"'),
+  );
 });
 
 test('the distiller reads the transcript the plugin writes', (t) => {

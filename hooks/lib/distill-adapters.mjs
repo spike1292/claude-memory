@@ -15,7 +15,6 @@ import {
   harness,
   headlessArgv,
 } from './hook-io.mjs';
-import { parseEnvelope } from './distill-session.mjs';
 
 /**
  * @typedef {{ text: string, usage?: Record<string, number> | null, failed: boolean }} Attempt
@@ -322,4 +321,84 @@ export function fakeIndex(answer = () => null) {
       refreshes.push(req);
     },
   };
+}
+
+/**
+ * Pull the result text and the usage figures out of a `--output-format json` envelope.
+ *
+ * Returns null for anything that is not an envelope, which is the FALLBACK signal: an older or
+ * differently-configured CLI prints the model's answer as plain text, and losing every insight
+ * because the wrapper shape changed would be a far worse trade than losing a cost figure.
+ *
+ * Cost is not estimated from the transcript, and this is why the issue's own estimation approach
+ * was dropped: measured 2026-08-20, a headless run whose entire prompt was "Reply with only the
+ * word ok." reported 9 input tokens but 18,078 cache-creation and 22,363 cache-read tokens, at
+ * $0.0389. The bill is a near-fixed overhead of the headless session, so a character heuristic
+ * over the transcript would have been wrong by orders of magnitude rather than merely imprecise.
+ *
+ * @param {string} raw
+ * @returns {{ text: string, isError: boolean, usage: Record<string, number> | null } | null}
+ */
+export function parseEnvelope(raw) {
+  // First brace to last, exactly as extractJson does, so a warning line printed before the envelope
+  // does not hide it. Without this a prefixed envelope lost its cost figure AND handed the raw
+  // envelope object back as "insights" — junk that only writeNotes' shape check discarded, having
+  // first suppressed the retry by looking non-empty.
+  const text = String(raw ?? '').trim();
+  const copilot = copilotAnswer(text);
+  if (copilot !== null) return { text: copilot, isError: false, usage: null };
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end < start) return null;
+  let env;
+  try {
+    env = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  // `result` must be a STRING. The model's own answer is JSON too, so a bare object here is much
+  // more likely to be the answer itself than an envelope, and treating it as one would hand the
+  // brace extractor an empty string.
+  if (!env || typeof env !== 'object' || typeof env.result !== 'string') return null;
+
+  const u = env.usage;
+  /** @type {Record<string, number>} */
+  const usage = {};
+  const put = (/** @type {string} */ k, /** @type {unknown} */ v) => {
+    if (typeof v === 'number' && Number.isFinite(v)) usage[k] = v;
+  };
+  put('inTok', u?.input_tokens);
+  put('cacheWriteTok', u?.cache_creation_input_tokens);
+  put('cacheReadTok', u?.cache_read_input_tokens);
+  put('outTok', u?.output_tokens);
+  put('usd', env.total_cost_usd);
+  // `is_error` is the CLI saying the run failed while still exiting 0 and still billing for it.
+  // Reported so the cost line can say `error`: the money is real, the insights are not, and folding
+  // it into the average of successful extractions would flatter both numbers.
+  return {
+    text: env.result,
+    isError: env.is_error === true,
+    usage: Object.keys(usage).length ? usage : null,
+  };
+}
+
+/**
+ * The last `assistant.message` of a Copilot `--output-format json` run, or null when `text` is not
+ * one. No usage: Copilot bills in AI credits, not tokens or dollars, and a cost is never a guess.
+ *
+ * @param {string} text
+ * @returns {string | null}
+ */
+export function copilotAnswer(text) {
+  /** @type {string | null} */
+  let answer = null;
+  for (const line of text.split('\n')) {
+    if (!line.includes('"assistant.message"')) continue;
+    try {
+      const o = JSON.parse(line);
+      if (o?.type === 'assistant.message' && typeof o.data?.content === 'string')
+        answer = o.data.content;
+    } catch {}
+  }
+  return answer;
 }
