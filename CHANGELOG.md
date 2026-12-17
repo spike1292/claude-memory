@@ -22,6 +22,7 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ### Changed
 
+- **`/memory:doctor` runs its node checks in one fork.** `scripts/lib/doctor-checks.mjs` holds the MEMORY.md cap and cost, duplicate-key, index, socket and graphgen-lock checks; `doctor.sh` reads their rows in one loop. A check that throws now shows as a fail row with its name, and a node that cannot run shows one "node checks did not run" row.
 - **The distiller is split into gate, transcripts and worker.** `hooks/lib/distill-gate.mjs` holds the Stop/SessionEnd gate; `hooks/lib/transcripts.mjs` reads each harness's transcript format; the worker modules load only when a run starts, so the gate starts faster. The opencode transcript is now written in the Claude shape and leaves out lines that are not messages.
 - **The index refresh is a tested module.** `scripts/lib/index-refresh.mjs` holds what `memory-semantic.mjs --index` did inline: model-change rebuild, the two-level skip, hash backfill, per-file write. Output and lock are unchanged.
 - **Both MCP servers share one project search.** `scripts/lib/project-search.mjs` asks the search daemon and falls back to keyword hits. `memory_search` now answers a refused daemon with keyword hits and the reason, not an error; vault-mcp's `search` reply gains a `reason` field on the keyword arm. The README now says which server to use when.

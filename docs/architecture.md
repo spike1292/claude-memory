@@ -144,6 +144,13 @@ It re-exports `hooks/lib/omp.mjs`, which uses the opencode adapter's `fire()` wi
 `harness: omp`. omp's session file is JSONL on disk, so the distiller reads it directly
 (`ompMessage()`).
 
+**`doctor.sh` forks node once for its checks.** `scripts/doctor-perf.mjs --checks` runs
+`scripts/lib/doctor-checks.mjs` and prints `section\tstatus\tmsg\tfix` rows: MEMORY.md cap and
+cost, duplicate frontmatter keys, index chunk count, search socket, graphgen lock. `node_rows`
+prints a section's rows in one loop. A check that throws gives a fail row naming it; a dead fork
+gives one "node checks did not run" row. Node version, `jq`, `du`, `node_modules` and the vault git
+check stay in bash.
+
 `hooks/` and `scripts/` are **invocation channels, not layers** — see [B1](#b1--hooks-and-scripts-are-not-layers).
 
 ## Key flows
