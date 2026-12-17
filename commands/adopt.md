@@ -24,6 +24,8 @@ command ever touches `permanent/`. `/memory:adopt` is the only thing that does.
    node "$MEM/scripts/memory-adopt.mjs" <staged-note-name> --min-rank1 <percent>
    ```
 
+   With `claude-memory` on PATH, `claude-memory adopt <flags>` runs the same `memory-adopt.mjs`; else the `node` form.
+
    This copies the staged note into `permanent/`, reindexes, and runs the eval harness against the
    project's **held-out** set (`--kind held-out`, #87/#126) — never the tuning set, which the
    drafting step could have (even accidentally) fitted. Below the floor, the copy is rolled back:
