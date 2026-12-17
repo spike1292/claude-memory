@@ -91,6 +91,11 @@ _Avoid_: event, call, invocation
 An action fired inside a headless agent that the plugin itself spawned. It is not user activity.
 _Avoid_: machine run, background run
 
+**Doctor check**:
+One `/memory:doctor` test that reports ok, warn or fail with a fix. The node ones live in
+`scripts/lib/doctor-checks.mjs`; the rest stay in `doctor.sh`.
+_Avoid_: probe (that is the search-daemon liveness call), lint
+
 **Harness**:
 The agent program that ran an action: Claude Code, Copilot CLI, Codex, opencode or omp. Unknown
 when nothing names one, such as a CLI run from a plain terminal.

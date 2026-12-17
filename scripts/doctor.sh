@@ -104,6 +104,29 @@ echo "optional integrations"
 # observable evidence: a GRAPH_REPORT.md exists only if the server has run for this project.
 # One fork for the whole report: project_key shells out to node, and three sections need it.
 slug=$(project_key "$PWD")
+checks=""
+checks_ok=0
+if command -v node >/dev/null 2>&1 &&
+  checks=$(node --disable-warning=ExperimentalWarning "$ROOT/scripts/doctor-perf.mjs" --checks "$PWD" 2>/dev/null); then
+  checks_ok=1
+fi
+# The exit status decides: an import error prints nothing, and so would a healthy empty vault.
+node_rows() {
+  if [ "$checks_ok" -eq 0 ]; then
+    [ "$1" = auto-memory ] && fail "node checks did not run" \
+      "MEMORY.md cap and cost, duplicate keys, index, search socket and graphgen lock are unchecked. Re-run: node $ROOT/scripts/doctor-perf.mjs --checks $PWD"
+    return 0
+  fi
+  while IFS=$'\t' read -r section status msg fix; do
+    [ "$section" = "$1" ] || continue
+    case "$status" in
+      ok) ok "$msg" ;;
+      warn) warn "$msg" "$fix" ;;
+      fail) fail "$msg" "$fix" ;;
+      *) warn "unrecognised $section status: $status" "$msg" ;;
+    esac
+  done <<< "$checks"
+}
 if [ -f "$VAULT/Graph/$slug/GRAPH_REPORT.md" ]; then
   ok "codebase-memory-mcp — L4 graph digest present for $slug"
 else
@@ -348,70 +371,7 @@ if [ "$orph" -gt 0 ]; then
 else
   ok "every memory link sits where Claude Code reads"
 fi
-if command -v node >/dev/null 2>&1; then
-  # The EXIT STATUS decides, not the output: an import error, a rejected promise or a bad $ROOT all
-  # print nothing, and "nothing" is also what an empty vault prints. Reading emptiness as health is
-  # the healthy-looking lie the rest of this file exists to avoid.
-  # The module path travels in argv, like the graphgen block below — interpolating $ROOT into the
-  # JS source puts a filesystem path inside a string literal, and pathToFileURL is needed anyway:
-  # import() of a bare absolute path is read as a package specifier.
-  if cap_lines=$(node -e '
-    import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) =>
-      process.stdout.write(m.capReport(process.argv[2], process.argv[3]).join("\n")),
-    );' "$ROOT/hooks/lib/memory-link-lint.mjs" "$VAULT" "$slug" 2>/dev/null); then
-    if [ -n "$cap_lines" ]; then
-      while IFS=$'\t' read -r status msg fix; do
-        case "$status" in
-          ok) ok "$msg" ;;
-          warn) warn "$msg" "$fix" ;;
-          fail) fail "$msg" "$fix" ;;
-          # A status capReport grows later must not vanish here — silence reading as health is the
-          # failure this whole section exists to end.
-          *) warn "unrecognised auto-memory status: $status" "$msg" ;;
-        esac
-      done <<< "$cap_lines"
-    else
-      ok "no MEMORY.md in the vault yet"
-    fi
-  else
-    fail "could not measure MEMORY.md against the load cap" \
-         "node could not read hooks/lib/memory-link-lint.mjs from $ROOT. Truncation of MEMORY.md is silent everywhere else, so this check going quiet is the failure. Re-run: node -e 'import(\"$ROOT/hooks/lib/memory-link-lint.mjs\")'"
-  fi
-  # #109: what loading it costs per session start, beside whether it fits.
-  if cost_lines=$(node -e '
-    import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) =>
-      process.stdout.write(m.costReport({ vaultDir: process.argv[2], slug: process.argv[3], logDir: process.argv[4] }).join("\n")),
-    );' "$ROOT/scripts/lib/hook-stats.mjs" "$VAULT" "$slug" "$STATE/logs" 2>/dev/null); then
-    [ -n "$cost_lines" ] && while IFS=$'\t' read -r status msg fix; do
-      case "$status" in
-        ok) ok "$msg" ;;
-        warn) warn "$msg" "$fix" ;;
-        *) warn "unrecognised auto-memory cost status: $status" "$msg" ;;
-      esac
-    done <<< "$cost_lines"
-  else
-    warn "could not estimate what MEMORY.md costs per session start" \
-         "node could not read scripts/lib/hook-stats.mjs from $ROOT. Re-run: node -e 'import(\"$ROOT/scripts/lib/hook-stats.mjs\")'"
-  fi
-  # #269: a `merge=union` vault keeps both machines' lines, frontmatter keys included.
-  if dup_lines=$(node -e '
-    import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) =>
-      process.stdout.write(m.dupKeyReport(process.argv[2], process.argv[3]).join("\n")),
-    );' "$ROOT/hooks/lib/validate-note.mjs" "$VAULT" "$slug" 2>/dev/null); then
-    while IFS=$'\t' read -r status msg fix; do
-      case "$status" in
-        ok) ok "$msg" ;;
-        warn) warn "$msg" "$fix" ;;
-        *) warn "unrecognised frontmatter status: $status" "$msg" ;;
-      esac
-    done <<< "$dup_lines"
-  else
-    warn "could not check frontmatter for duplicate keys" \
-         "node could not read hooks/lib/validate-note.mjs from $ROOT. Re-run: node -e 'import(\"$ROOT/hooks/lib/validate-note.mjs\")'"
-  fi
-else
-  warn "cannot measure MEMORY.md without node" "install node >= 22.5; nothing else here needs it more."
-fi
+node_rows auto-memory
 
 echo
 echo "cowork auto memory (a separate, global feature — not this plugin, not Claude Code's own auto memory)"
@@ -429,64 +389,7 @@ echo "index"
 # activeModel(), via vault-env.sh — never a default of our own. "?" only when node could not be asked.
 model="${MEMORY_ENV_MODEL:-?}"
 echo "  project: $slug  model: $model"
-# Asked of the index store, which owns the filename and the table; prints none | err | <chunks>.
-n=nonode
-command -v node >/dev/null 2>&1 && n=$(node --disable-warning=ExperimentalWarning -e '
-  import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) => {
-    try { const i = m.openIndex(process.argv[2], { model: process.argv[3] });
-      console.log(i ? i.counts().chunks : "none"); } catch { console.log("err") }
-  }, () => console.log("err"))' "$ROOT/scripts/lib/index-store.mjs" "$slug" "$model" 2>/dev/null)
-case "$n" in
-  nonode) warn "cannot read the index without node" "see the runtime section above." ;;
-  none)   warn "no index for this project" "recall abstains silently. It builds on the next SessionStart if $VAULT/Memory/$slug exists." ;;
-  err|"") warn "index unreadable for $slug ($model)" "run /memory:prune to rebuild, or delete it and let the SessionStart hook re-index." ;;
-  0)      warn "index is empty" "nothing to recall. Check Memory/$slug exists in the vault, then start a new session." ;;
-  *)      ok "index has $n chunks" ;;
-esac
-# One server per MODEL, serving every project — not per slug+model, which held one ~1.3GB model
-# per indexed repo. The path is socketPath()'s, so it cannot drift from the clients'.
-sock=$(node -e 'import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) => console.log(m.socketPath(process.argv[2], process.argv[3])))' \
-  "$ROOT/scripts/lib/search-daemon.mjs" "$model" "$STATE" 2>/dev/null)
-[ -S "$sock" ] && ok "resident search server listening" \
-  || warn "search server not running" "first recall of the session spawns it (~1.5s), then answers take ~60ms. Not an error."
-stale=$(find "$STATE/run" -name 'search-*.sock' ! -name "search-$model.sock" 2>/dev/null | wc -l | tr -d ' ')
-# `|| true`: a false test is the LAST command here, and this script must exit 0 whatever it finds.
-[ "${stale:-0}" -gt 0 ] && warn "$stale leftover socket(s) in run/" \
-  "from the per-project scheme or another model. The next server start evicts them." || true
-
-# The graph-regen lock (#34). Held = a full re-index is running somewhere on this machine and every
-# other session will nudge instead of starting a second one. Read-only: never reclaim it here.
-lock="$STATE/run/graphgen.lock"
-if [ -f "$lock" ]; then
-  lock_pid=$(awk '{print $1}' "$lock" 2>/dev/null)
-  lock_at=$(awk '{print $2}' "$lock" 2>/dev/null)
-  # Each field validated SEPARATELY before any arithmetic, because a lock truncated mid-write to
-  # just "123" leaves a digit-only pid and an empty age — concatenating them hid that, and the age
-  # then defaulted to 0 and reported a 56-year-old lock instead of a gone owner. An unusable age
-  # zeroes the pid too, so both land on the same verdict lockHolder() reaches via Number.isFinite.
-  case "${lock_pid:-}" in (*[!0-9]*|'') lock_pid=0 ;; esac
-  case "${lock_at:-}" in (*[!0-9]*|'') lock_pid=0; lock_at=0 ;; esac
-  age=$(( $(date +%s) - ${lock_at:-0} ))
-  # The staleness window is ASKED FOR, not copied: a second 3600 here would drift the moment
-  # LOCK_MAX_SECONDS moves, and doctor would then call a held lock stale (or the reverse).
-  # Deliberately NOT guarded by `command -v node`, unlike the perf block: a missing node leaves
-  # lock_max empty and the branch below already reports that, where the perf block has no output
-  # to fall back to. Do not "fix" this into a guard that silently skips the check.
-  # pathToFileURL, not a bare path: import() of an absolute path is read as a package specifier.
-  lock_max=$(node -e 'import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) => console.log(m.LOCK_MAX_SECONDS))' \
-    "$ROOT/hooks/lib/graph-staleness-check.mjs" 2>/dev/null)
-  case "${lock_max:-}" in (*[!0-9]*|'') lock_max='' ;; esac
-  # `-gt 0`: `kill -0 0` signals our own process group and succeeds, so pid 0 would read as alive.
-  if [ "${lock_pid:-0}" -le 0 ] || ! kill -0 "$lock_pid" 2>/dev/null; then
-    warn "stale graphgen lock in run/" "its owner is gone. The next stale session reclaims it; nothing to do."
-  elif [ -z "$lock_max" ]; then
-    warn "graphgen lock held by live pid $lock_pid (${age}s)" "could not read LOCK_MAX_SECONDS, so whether it is still within its window is unknown. See the runtime section."
-  elif [ "$age" -lt "$lock_max" ]; then
-    ok "graph re-index running (pid $lock_pid, ${age}s) — other sessions will not start a second one"
-  else
-    warn "stale graphgen lock in run/" "held for ${age}s, past the ${lock_max}s window. The next stale session reclaims it; nothing to do."
-  fi
-fi
+node_rows index
 
 echo
 echo "eval case sets"
