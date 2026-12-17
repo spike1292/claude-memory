@@ -1,0 +1,31 @@
+CHANGELOG.md
+  s_c33fb5291cab06::t_e22aa55f0326c6 25
+CONTEXT.md
+  s_c33fb5291cab06::t_502d12f6341f19 94-98
+docs/architecture.md
+  s_c33fb5291cab06::t_99d5a7bd5948f3 147-153
+scripts/doctor-perf.mjs
+  s_c33fb5291cab06::t_d21bc4e8634fda 2-3,10,14,50,76-80,112
+scripts/doctor.sh
+  s_c33fb5291cab06::t_6341e8a8d8258f 107-129,374,392
+scripts/lib/doctor-checks.mjs
+  s_c33fb5291cab06::t_cb893ed0f274a8 1-138
+scripts/lib/doctor-checks.test.mjs
+  s_c33fb5291cab06::t_ee3652d70d3128 1-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7bab4099126123c0b1590597755e46ef12662ff3",
+  "prompts": {},
+  "sessions": {
+    "s_c33fb5291cab06": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb0001c2-ca14-4212-918a-8ae4d6e249c4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
