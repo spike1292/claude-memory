@@ -2,8 +2,8 @@
 // `memory-semantic.mjs --query`, answered by the shared --serve process. Why stdio beside the HTTP
 // vault-mcp, and why one tool: docs/decisions/2026-12-03-memory-mcp.md.
 import readline from 'node:readline';
-import { indexedSlugs, isIndexedSlug, openIndex } from './index-store.mjs';
-import { search, shownHits } from './search-daemon.mjs';
+import { indexedSlugs, isIndexedSlug } from './index-store.mjs';
+import { searchProject } from './project-search.mjs';
 import { logAction } from '../../hooks/lib/hook-io.mjs';
 
 export const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -62,21 +62,20 @@ export function createRpc({ defaultSlug, sockPath, spawn, version = '0.0.0', onH
     const slug = args.slug ?? defaultSlug();
     if (!isIndexedSlug(slug))
       return fail(`no index for ${slug}. Indexed: ${indexedSlugs().join(', ') || 'none'}`);
-    const cards = () => openIndex(slug)?.cards() ?? [];
-    const found = await search(
+    const found = await searchProject(
       { q: query, k, slug },
-      { timeoutMs: 1500, cards, sock: sockPath, spawn },
+      { timeoutMs: 1500, sock: sockPath, spawn },
     );
-    if (found.error) return fail(found.error);
-    const hits = found.arm === 'semantic' ? found.results : shownHits(found.results);
     onHits(
       slug,
-      hits.map((h) => h.note),
+      found.hits.map((h) => h.note),
     );
-    if (found.arm === 'semantic') return { content: [{ type: 'text', text: formatHits(hits) }] };
-    const reason = found.spawned ? 'search server unavailable' : 'could not start search server';
-    const text = `keyword only: ${reason}\n${formatHits(hits)}`;
-    return { content: [{ type: 'text', text }] };
+    const text = formatHits(found.hits);
+    return {
+      content: [
+        { type: 'text', text: found.reason ? `keyword only: ${found.reason}\n${text}` : text },
+      ],
+    };
   }
 
   /**

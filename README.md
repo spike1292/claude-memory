@@ -320,6 +320,23 @@ Add `--all-projects` to search every project's notes at once, as `crossProjectRe
 
 ### From any MCP agent
 
+Two read-only MCP servers ship. Both ask the same `--serve` process, so they rank alike. Pick by
+where the agent runs:
+
+| | `memory-mcp` | `vault-mcp` |
+| --- | --- | --- |
+| For | an agent on this machine (Claude Code, Copilot, Codex) | a claude.ai custom connector, from another host |
+| Transport | stdio | HTTP, bearer token of at least 32 bytes |
+| Tools | `memory_search` | `list_projects`, `search`, `get_note` |
+| Project | defaults to the agent's directory | always named |
+| Reply | text, one line per hit | JSON |
+| Start | the plugin, or `claude-memory mcp` | `node scripts/vault-mcp.mjs --port <n> --token-file <path>` |
+
+When `--serve` is not ready, both answer from the keyword arm and give the reason.
+[Why two servers](docs/decisions/2026-12-03-memory-mcp.md).
+
+#### `memory-mcp`
+
 `scripts/memory-mcp.mjs` is a read-only stdio MCP server with one tool,
 `memory_search(query, k?, slug?)`. It returns the same hybrid ranking, one line per hit:
 `score [layer] note — snippet`. `slug` defaults to the project of the directory the agent starts
