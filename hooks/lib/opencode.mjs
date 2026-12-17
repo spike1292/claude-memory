@@ -109,7 +109,33 @@ const asParts = (content) =>
   Array.isArray(content) ? content : content ? [{ type: 'text', text: String(content) }] : [];
 
 /**
- * The session's messages as JSONL, one `SessionMessageInfo` per line, which the distiller reads.
+ * An opencode v2 `SessionMessageInfo` in the Claude message shape the distiller reads. User text is
+ * `text`; an assistant's parts are text, reasoning or tool.
+ *
+ * @param {any} obj
+ * @returns {{ role?: string, content?: unknown }}
+ */
+function opencodeMessage(obj) {
+  if (obj?.type === 'user') return { role: 'user', content: String(obj.text ?? '') };
+  if (obj?.type !== 'assistant') return {};
+  return {
+    role: 'assistant',
+    content: (obj.content ?? []).flatMap((/** @type {any} */ c) =>
+      c?.type === 'text'
+        ? [{ type: 'text', text: c.text }]
+        : c?.type === 'tool'
+          ? [
+              { type: 'tool_use', name: c.name },
+              ...(c.state?.content ? [{ type: 'tool_result', content: c.state.content }] : []),
+            ]
+          : [],
+    ),
+  };
+}
+
+/**
+ * The session's user and assistant messages as JSONL in the Claude transcript shape, so the distiller
+ * reads them with its Claude reader. Other message types are left out.
  * Rewritten on every call, so the newest copy is what a worker reads.
  * ponytail: one file per session, never pruned; a detached worker may still read it after
  * SessionEnd. Add it to retention if `run/opencode/` ever grows enough to notice.
@@ -122,7 +148,11 @@ export function writeTranscript(sessionID, messages) {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${sessionID.replace(/[^\w-]/g, '_')}.jsonl`);
   // A worker from the previous idle may still be reading the old copy.
-  fs.writeFileSync(`${file}.tmp`, messages.map((m) => JSON.stringify(m)).join('\n') + '\n');
+  const lines = messages.map(opencodeMessage).filter((m) => m.role);
+  fs.writeFileSync(
+    `${file}.tmp`,
+    lines.map((message) => JSON.stringify({ message })).join('\n') + '\n',
+  );
   fs.renameSync(`${file}.tmp`, file);
   return file;
 }

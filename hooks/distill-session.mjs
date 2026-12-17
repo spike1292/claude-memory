@@ -7,13 +7,17 @@
 //
 // The gate re-invokes this same path, so the argv form is a contract — keep it.
 import { readStdin, payload, hookCwd, logHook } from './lib/hook-io.mjs';
-import { distill, gate, gateOutcome, reconcileFields } from './lib/distill-session.mjs';
-import { cannedLlm, cliLlm, daemonIndex, silentIndex } from './lib/distill-adapters.mjs';
+import { gate, gateOutcome } from './lib/distill-gate.mjs';
 
 const dryRun = process.argv[2] === '--dry-run';
 const argv = process.argv.slice(dryRun ? 3 : 2);
 
 if (argv.length >= 2) {
+  // Loaded here, not at the top: the gate runs on every Stop and needs neither.
+  const { distill, reconcileFields } = await import('./lib/distill-session.mjs');
+  const { cannedLlm, cliLlm, daemonIndex, silentIndex } = await import(
+    './lib/distill-adapters.mjs'
+  );
   // WORKER. It logs its own line rather than being wrapped by a supervisor process: the gate's
   // duration is a decision and this one is the distillation, and `process.on('exit')` catches every
   // way this process can end short of a signal — including a throw, which exits non-zero.
