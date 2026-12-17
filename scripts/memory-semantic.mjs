@@ -24,10 +24,7 @@ import {
   MODEL,
   MAX_CHARS,
   QUERY_PREFIX,
-  DOC_PREFIX,
   DEFAULT_FUSE_LEX,
-  chunkNote,
-  contentHash,
   cosine,
   clusterNotes,
   consolidationGaps,
@@ -53,6 +50,7 @@ import { proposeStagingNotes } from './lib/memory-promote.mjs';
 import { linkTargets } from '../hooks/lib/memory-link-lint.mjs';
 import { isManual } from './lib/memory-mark.mjs';
 import { createHandler, serve, toHits } from './lib/search-daemon.mjs';
+import { refreshIndex } from './lib/index-refresh.mjs';
 import { RERANK_DEPTH, loadReranker, rerank } from './lib/rerank.mjs';
 
 // ---------------------------------------------------------------- setup
@@ -121,16 +119,24 @@ if (!readsNoDb) {
 const index = /** @type {import('./lib/index-store.mjs').Index} */ (idx);
 
 /**
- * The CARD vectors, or the store's refusal (another model, a mixed width) as a fatal CLI error.
+ * The CARD vectors. The store's refusal (another model, a mixed width), or an empty index unless
+ * `allowEmpty`, is a fatal CLI error.
  * @param {string} label
+ * @param {{ allowEmpty?: boolean }} [o]
  */
-function cardVectors(label) {
+function cardVectors(label, { allowEmpty = false } = {}) {
+  let cards;
   try {
-    return index.vectors({ cardsOnly: true, label });
+    cards = index.vectors({ cardsOnly: true, label });
   } catch (e) {
     console.error(/** @type {Error} */ (e).message);
     process.exit(1);
   }
+  if (!cards.length && !allowEmpty) {
+    console.log('empty index — run --index first');
+    process.exit(1);
+  }
+  return cards;
 }
 
 // `pipeline.dispose()` -> `InferenceSession.release()` returns the onnxruntime session's native
@@ -331,119 +337,41 @@ if (flag('--index')) {
       process.exit(1);
     });
 
-  const files = indexInput(VAULT, SLUG);
-
-  // --rebuild forces a full re-embed. Needed when the metadata cannot be trusted: a run that
-  // recorded the model without re-embedding leaves the DB claiming one model while holding another
-  // model's vectors, and no automatic check can see that.
-  //
-  // A NULL hash is repairable, not impossible: an index built before the column existed, or written
-  // since by an OLDER installed version sharing $CLAUDE_MEMORY_HOME/db. The backfill below fills it
-  // without embedding; a missing column never forces a rebuild
-  // (docs/decisions/2026-08-19-hash-column-migration.md).
-  if (index.schemaStale) {
-    index.addHashColumn();
-    console.log('index predates the content-hash column; hashing existing notes in place');
-  }
-  // Unknown counts as changed: an index from before the meta table records no model.
-  const storedModel = index.storedModel;
-  const modelChanged = index.counts().chunks > 0 && storedModel !== MODEL;
-  if (modelChanged || flag('--rebuild')) {
-    console.log(
-      modelChanged
-        ? `model changed ${storedModel ?? '(unrecorded)'} → ${MODEL}; rebuilding the whole index (vectors are not comparable across models)`
-        : 'rebuilding the whole index',
-    );
-    index.clear();
-  }
-  index.setModel();
-
-  // Incremental, in two levels; drop rows for deleted notes.
-  const known = index.fileStamps();
-  const live = new Set(files.map((f) => f.full));
-  let dropped = 0;
-  for (const f of known.keys())
-    if (!live.has(f)) {
-      index.deleteFile(f);
-      dropped++;
-    }
-  // Level 1 — mtime matches: skip WITHOUT reading the file. Unchanged, and it must stay that way;
-  // it is the only path a steady-state refresh takes for the whole vault.
-  // Level 2 — mtime moved: read, hash, and skip the embedding when the content is byte-identical.
-  // The read is not extra work for a note that really changed (the chunker needs the text anyway),
-  // so the added cost falls only on notes that merely LOOK stale — which on a synced vault is where
-  // the whole 20-40 min re-embed storm was coming from.
-  const stale = [];
-  const touched = []; // content identical, mtime moved: nothing to embed, but see the UPDATE below
-  const backfill = []; // rows written before the hash column existed: fill it, do not re-embed
-  for (const f of files) {
-    const prev = known.get(f.full);
-    if (prev && prev.mtime === f.mtime) {
-      // The one exception to "level 1 never reads", and it fires once per note in the life of an
-      // index. mtime equality is already what this code trusts to mean "the bytes the index
-      // embedded", so hashing them now only writes that same judgement down — no embedding is
-      // recomputed and no answer changes. This is the migration off a hash-less index, in place.
-      if (prev.hash == null) backfill.push({ ...f, hash: contentHash(fs.readFileSync(f.full)) });
-      continue;
-    }
-    const buf = fs.readFileSync(f.full);
-    const hash = contentHash(buf);
-    if (prev && prev.hash === hash) touched.push({ ...f, hash });
-    else stale.push({ ...f, raw: buf.toString('utf8'), hash });
-  }
-
-  // Write the new mtime for the notes sync only touched, and the hash for the ones migrating.
-  // Without the mtime write every later run re-reads and re-hashes them forever — cheap next to
-  // embedding, but it turns the fast path into the slow one for the entire vault, permanently.
-  // One transaction: the storm case is "the whole vault's mtimes moved".
-  if (touched.length || backfill.length)
-    index.stampFiles([...touched, ...backfill].map((f) => ({ ...f, file: f.full })));
-
-  console.log(
-    `${files.length} notes · ${stale.length} to (re)embed · ${touched.length} mtime-only (content unchanged) · ${backfill.length} hashed in place · ${dropped} removed`,
-  );
-  if (!stale.length) {
-    console.log('index already current');
-    process.exit(0);
-  }
-
-  const work = stale.map((f) => ({ f, parts: chunkNote(f.note, f.raw) }));
-  const total = work.reduce((n, w) => n + w.parts.length, 0);
-  const BATCH = PROFILE.batch ?? 1; // embed() slices to the same size; keep them equal
   const t0 = Date.now();
-  let done = 0;
-  for (const { f, parts } of work) {
-    /** @type {import('./lib/index-store.mjs').WriteRow[]} */
-    const rows = [];
-    for (let i = 0; i < parts.length; i += BATCH) {
-      const batch = parts.slice(i, i + BATCH);
-      const vecs = await embed(batch.map((b) => DOC_PREFIX + b.text));
-      batch.forEach((b, j) =>
-        rows.push({
-          note: f.note,
-          layer: f.layer,
-          heading: b.heading,
-          text: b.text,
-          vec: vecs[j],
-          mtime: f.mtime,
-          hash: f.hash,
-        }),
-      );
+  const BATCH = PROFILE.batch ?? 1;
+  const plan = await refreshIndex({
+    files: indexInput(VAULT, SLUG),
+    index,
+    embed,
+    // --rebuild: the stored model can claim one model while the vectors are another's.
+    rebuild: flag('--rebuild'),
+    heartbeat: () => {
       try {
         fs.utimesSync(lockDir, new Date(), new Date());
-      } catch {} // heartbeat: a slow model's build outlives the 30-min stale window
+      } catch {} // a slow model's build outlives the 30-min stale window
+    },
+    progress: (done, total) => {
       if ((done / BATCH) % 10 === 0)
         console.log(`  ${Math.min(done + BATCH, total)}/${total} chunks`);
-      done += batch.length;
-    }
-    // Whole file or nothing: a run killed mid-file used to leave it stamped current over only the
-    // chunks that had landed, invisibly unsearchable after (2026-08-19). replaceFile is one transaction.
-    index.replaceFile(f.full, rows);
-  }
-
-  console.log(
-    `indexed ${total} chunks from ${stale.length} notes in ${((Date.now() - t0) / 1000).toFixed(1)}s → ${DB_PATH}`,
-  );
+    },
+    onPlan: (p) => {
+      if (p.migrated)
+        console.log('index predates the content-hash column; hashing existing notes in place');
+      if (p.rebuilt === 'model')
+        console.log(
+          `model changed ${p.previousModel ?? '(unrecorded)'} → ${MODEL}; rebuilding the whole index (vectors are not comparable across models)`,
+        );
+      else if (p.rebuilt) console.log('rebuilding the whole index');
+      console.log(
+        `${p.notes} notes · ${p.stale} to (re)embed · ${p.touched} mtime-only (content unchanged) · ${p.backfilled} hashed in place · ${p.dropped} removed`,
+      );
+      if (!p.stale) console.log('index already current');
+    },
+  });
+  if (plan.stale)
+    console.log(
+      `indexed ${plan.chunks} chunks from ${plan.stale} notes in ${((Date.now() - t0) / 1000).toFixed(1)}s → ${DB_PATH}`,
+    );
   process.exit(0);
 }
 
@@ -470,10 +398,6 @@ if (flag('--clusters') || flag('--propose')) {
   // its candidate rule to be configuration, not a literal, so the default it inherits must be one.
   const minSize = Number(val('--size') || 4);
   const cards = cardVectors('clusters');
-  if (!cards.length) {
-    console.log('empty index — run --index first');
-    process.exit(1);
-  }
 
   const permanent = cards
     .filter((c) => c.layer === 'permanent')
@@ -545,7 +469,7 @@ if (flag('--cross-dupes')) {
   const [linkMin] = thresholds('--min', PROFILE.clusterMin);
   const [dupeMin] = thresholds('--dupe-min', PROFILE.dupeMin);
   const minSize = Number(val('--size') || 4); // same clustering step as --clusters/--propose
-  const cards = cardVectors('cross-dupes');
+  const cards = cardVectors('cross-dupes', { allowEmpty: true });
   const working = cards.filter((c) => c.layer !== 'permanent');
   const clusters = clusterNotes(working, linkMin).filter((g) => g.length >= minSize);
   let found = 0;
@@ -576,11 +500,7 @@ if (flag('--dupes')) {
   // One vector per note: the '(card)' chunk carries title + description + the opening body, which
   // for a short Insight note is effectively the whole note. Comparing cards keeps this O(notes²)
   // (~165k pairs, well under a second) instead of O(chunks²).
-  const cards = cardVectors('dupes');
-  if (!cards.length && !tsvDupes) {
-    console.log('empty index — run --index first');
-    process.exit(1);
-  }
+  const cards = cardVectors('dupes', { allowEmpty: tsvDupes });
   const fileOf = new Map(cards.map((r) => [r.note, r.file]));
   const pairs = reportPairs(cards, min, (n) => isManual(fileOf.get(n) ?? ''));
   if (flag('--tsv')) {
@@ -625,10 +545,6 @@ if (flag('--dupe-eval')) {
     process.exit(1);
   }
   const cards = cardVectors('dupe-eval');
-  if (!cards.length) {
-    console.log('empty index, run --index first');
-    process.exit(1);
-  }
   /** @type {Set<string>} */
   const dupes = new Set();
   /** @type {Set<string>} */

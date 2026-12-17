@@ -46,5 +46,6 @@ Check: `doctor-checks.test.mjs` — lock none / live in window / live past windo
 
 ## Status
 
-- 1. Project search: in review.
-- 2–4: not started.
+- 1. Project search: merged (#284).
+- 2. Index refresh: in review.
+- 3–4: not started.

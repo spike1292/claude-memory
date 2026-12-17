@@ -31,6 +31,11 @@ The derived, per-project, per-model store of a vault's chunks and their vectors;
 nothing the Markdown does not hold.
 _Avoid_: database, db, semantic db
 
+**Index refresh**:
+One pass that brings a project's index up to date with its notes: it re-embeds only notes whose
+bytes changed and drops rows for deleted notes.
+_Avoid_: reindex, index build
+
 **Card**:
 The one chunk per note that stands for the whole note — its title and summary — and is what
 dedup, the keyword fallback and recall output compare.

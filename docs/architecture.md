@@ -175,7 +175,8 @@ Claude Code fires SessionStart
    ├─▶ hooks/semantic-index-refresh.mjs    10s   plan() decides, then detaches
    │      -> lib/semantic-index-refresh.mjs      `node memory-semantic.mjs --index`
    │      (detached; see R1)                     NO lock of its own — the indexer
-   │                                             takes a per-model one
+   │                                             takes a per-model one, then calls
+   │                                             scripts/lib/index-refresh.mjs
    │
    └─▶ hooks/graph-staleness-check.mjs     10s   plan() -> silent | nudge | regen
           -> lib/graph-staleness-check.mjs       staleness by RECORDED COMMIT, not
@@ -197,6 +198,12 @@ none: it answers with notes that were merged away hours ago.
 **Why SessionStart and not SessionEnd.** The SessionEnd distiller writes new Insight notes
 *during* shutdown, so a SessionEnd refresh would race it. Refreshing at the start of the next
 session picks up everything the previous one wrote, whatever order it landed in.
+
+**`refreshIndex()` owns the work; the entry owns the lock and the words.**
+`scripts/lib/index-refresh.mjs` does the model-change clear, the two-level skip (same mtime: no read;
+moved mtime: hash, embed only on new bytes), the NULL-hash backfill and the per-file `replaceFile`.
+It prints nothing: the entry prints from `onPlan` and `progress`. The `mkdir` lock stays in
+`scripts/memory-semantic.mjs`, because older installed versions share the db and know only that lock.
 
 ### Flow 2 — a prompt (recall)
 
@@ -484,7 +491,7 @@ In the three below it is still reversed:
 
 | Entry | Entry | Lib | Entry tested? |
 | --- | ---: | ---: | --- |
-| [`scripts/memory-semantic.mjs`](../scripts/memory-semantic.mjs) | **865** | 892 | no |
+| [`scripts/memory-semantic.mjs`](../scripts/memory-semantic.mjs) | **781** | 892 | no |
 | [`scripts/memory-audit-checks.mjs`](../scripts/memory-audit-checks.mjs) | **375** | 344 | no |
 | [`scripts/memory-eval.mjs`](../scripts/memory-eval.mjs) | **751** | 381 | no |
 
@@ -499,7 +506,7 @@ only the process can time what a prompt waited for.
 **This is not cosmetic.** The four *structural* CI invariants key off the `lib/` boundary, so code left in an
 entry is **exempt by construction**. Until 2026-12-08 the `node:sqlite`-only-in-entries rule
 actively pushed database code there; the schema and every statement now live in
-`scripts/lib/index-store.mjs`. The 865-line file is still the least-checked file in the repo.
+`scripts/lib/index-store.mjs`. The 781-line file is still the least-checked file in the repo.
 
 The *Every entry has a lib/ twin* step added on 2026-08-19 (item 11) does not change that, and the
 gap between what it checks and what this section measures is the reason it is labelled
