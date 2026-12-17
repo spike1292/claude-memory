@@ -108,6 +108,8 @@ softened.**
    node "$MEM/scripts/memory-eval.mjs" --run --kind held-out
    ```
 
+   With `claude-memory` on PATH, `claude-memory eval <flags>` runs the same `memory-eval.mjs`; else the `node` form.
+
    Round its `recall@1` down to a whole percent and state it with its source ("floor 62: held-out
    recall@1 62.5%, rounded down"). If that prints `no case set at …`, say there is no held-out set
    and do not offer adopt — never invent a floor. Otherwise ask whether to run, per draft:
@@ -115,6 +117,8 @@ softened.**
    ```
    node "$MEM/scripts/memory-adopt.mjs" <topic-slug> --min-rank1 <floor>
    ```
+
+   With `claude-memory` on PATH, `claude-memory adopt <flags>` runs the same `memory-adopt.mjs`; else the `node` form.
 
    Run each adopt on its own, one after the other. A failed gate rolls back only that draft; the
    other drafts and adoptions stay as they are. Report each result by name.

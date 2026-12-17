@@ -22,6 +22,8 @@ Check that the memory can be *found*, not just that it exists. `<slug>` = the pr
    node "$MEM/scripts/memory-eval.mjs" --vault /tmp/bench --slug bench --run --cases /tmp/bench/cases-paraphrase.jsonl
    ```
 
+   With `claude-memory` on PATH, `claude-memory eval <flags>` runs the same `memory-eval.mjs`; else the `node` form.
+
    Use it as a **tripwire**: its English set is at its ceiling (bge-m3 scores 100%), so it detects
    breakage — a wrong pooling mode took the real vault from @5 67.9% to 25.0% and would collapse
    this — but it cannot show an improvement. Its Dutch set does discriminate between models.

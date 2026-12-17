@@ -11,6 +11,8 @@ MEM="${CLAUDE_PLUGIN_ROOT:-}"; [ -f "$MEM/scripts/memory-semantic.mjs" ] || MEM=
 "$MEM/scripts/doctor.sh"
 ```
 
+With `claude-memory` on PATH, `claude-memory doctor <flags>` runs the same `doctor.sh`; else the form above.
+
 Add `--perf` to that command when the user asked about speed, memory or disk:
 
 ```bash

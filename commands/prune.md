@@ -17,6 +17,8 @@ Keep the vault signal-dense. `<slug>` = the project key: normalised git remote o
    node "$MEM/scripts/memory-audit-checks.mjs" --deferred
    ```
 
+   With `claude-memory` on PATH, `claude-memory audit <flags>` runs the same `memory-audit-checks.mjs`; else the `node` form.
+
    It prints every `/memory:health` finding whose disposition in `REFLECTIONS.md` still reads *deferred*. Those are items a previous audit judged real and handed to prune; work them before hunting fresh duplicates, and **close each one by editing its disposition row** — "applied", "declined" with a reason, or "deferred" narrowed to whatever genuinely remains. An unedited row stays open forever and the next prune re-reads it.
 
    Why this is step 0: a deferred item used to survive only if the next prune happened to rank it. Two pairs deferred on 2026-08-08 were still sitting there on 2026-08-14, because the 2026-08-08 prune merged three *different* pairs and nobody ever went back to the row. The ledger is the fix; skipping it puts the leak straight back.
@@ -61,12 +63,16 @@ Keep the vault signal-dense. `<slug>` = the project key: normalised git remote o
      # many groups: --plan plan.json, holding [["survivor", "redundant", ...], ...]
      ```
 
+     With `claude-memory` on PATH, `claude-memory merge <flags>` runs the same `memory-merge.mjs`; else the `node` form.
+
      It checks the whole plan first and changes nothing if any name is missing, ambiguous, used twice, or in a different folder from its survivor. Then it folds each redundant body into the survivor under a `**Merged <date> (<title>):**` line, unions the `_Also asked as:` aliases, points every `[[redundant]]` link in the vault at the survivor, drops the survivor's links to itself, and **moves** the redundant notes to `<vault>/.trash/pruned-<date>/` (auto mode refuses an `unlink` of a vault note). It exits 1 if any link to a moved note is left. It appends each `redundant → survivor` pair to `<vault>/.merge-redirects.jsonl`, which `/memory:eval` follows for `gold` and `owner`, so frozen case sets stay valid with no re-freeze. Same-folder only: a cross-folder restatement (step 3c) is merged by hand.
    - **Mark every pair you KEEP, in the same breath as deciding it** — do not leave it to memory:
 
      ```bash
      node "$MEM/scripts/memory-mark.mjs" <note-a> <note-b>
      ```
+
+     With `claude-memory` on PATH, `claude-memory mark <flags>` runs the same `memory-mark.mjs`; else the `node` form.
 
      This writes `reconcile: manual` into both notes' frontmatter, which stops the distiller ever auto-folding a later restatement into them. It is not optional bookkeeping: **cross-linking two notes RAISES their similarity**, so an audit that correctly relates a kept pair pushes it toward the merge bar — `equivalence-testing-over-survival-testing` / `mutation-testing-proves-test-validity` moved 0.754 → 0.762 when the back-link was added, crossing 0.75. Without the mark the same four pairs are proposed every prune until one is accepted by mistake. Four correct keeps on 2026-08-22 went unmarked because this was an instruction rather than a command; run the command.
    - **Union the aliases on merge** (mandatory; `memory-merge.mjs` does it): before deleting a redundant note, fold every distinctive `_Also asked as:` paraphrase from it into the survivor's alias line. Dropping a deleted note's aliases silently shrinks retrieval coverage — a `/memory:eval` miss that looks like a vocabulary gap but is really merge-loss. Dedup near-identical phrasings; keep the union.
