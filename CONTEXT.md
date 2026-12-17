@@ -21,6 +21,11 @@ _Avoid_: plugin version, release version
 The BM25 ranking over a project's cards that answers a search when the search daemon does not.
 _Avoid_: lexical fallback, FTS
 
+**Project search**:
+One search over one project's index for an MCP server: the search daemon first, else the keyword
+fallback with the reason it was used.
+_Avoid_: daemon search, MCP search
+
 **Index**:
 The derived, per-project, per-model store of a vault's chunks and their vectors; losing it loses
 nothing the Markdown does not hold.

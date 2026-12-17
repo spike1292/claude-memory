@@ -8,9 +8,10 @@ import http from 'node:http';
 import path from 'node:path';
 import * as paths from '../../hooks/lib/paths.mjs';
 import { logAction } from '../../hooks/lib/hook-io.mjs';
-import { search, shownHits, socketPath, spawnDaemon } from './search-daemon.mjs';
+import { socketPath, spawnDaemon } from './search-daemon.mjs';
+import { searchProject } from './project-search.mjs';
 import { vaultSources } from './memory-semantic.mjs';
-import { SAFE_NAME, indexedSlugs, isIndexedSlug, openIndex } from './index-store.mjs';
+import { SAFE_NAME, indexedSlugs, isIndexedSlug } from './index-store.mjs';
 
 export const PROTOCOL = '2026-07-28';
 export const BODY_CAP = 64 * 1024;
@@ -187,23 +188,17 @@ export function createHandler({
       if (typeof query !== 'string' || !query.trim()) throw badArgs('query must be a string');
       if (!Number.isInteger(k) || /** @type {number} */ (k) < 1 || /** @type {number} */ (k) > 10)
         throw badArgs('k must be an integer from 1 to 10');
-      const found = await search(
+      const found = await searchProject(
         { q: query, k: /** @type {number} */ (k), slug },
-        {
-          timeoutMs,
-          sock: sockPath,
-          spawn,
-          cards: () => openIndex(slug)?.cards() ?? [],
-        },
+        { timeoutMs, sock: sockPath, spawn },
       );
-      const hits = found.arm === 'keyword' ? shownHits(found.results) : found.results;
-      const results = hits.map((r) => ({
+      const results = found.hits.map((r) => ({
         note: r.note,
         layer: r.layer,
         text: r.text,
         score: r.score,
       }));
-      return { arm: found.arm, results };
+      return { arm: found.arm, results, ...(found.reason && { reason: found.reason }) };
     }
     if (name === 'get_note') {
       const text = readNote(vault, project(args.project), args.note);

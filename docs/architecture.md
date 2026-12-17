@@ -297,7 +297,7 @@ round-trip. The process idle-exits (`serveIdleMs`) so it cannot become a daemon 
 starting; the hook respawns it on demand.
 
 **Four callers, one client module.** Each passes its own timeout: recall `search()` 700 ms, the two
-MCP servers `search()` 1.5 s, `/memory:doctor`'s `probe()` 3 s and never a spawn, and the
+MCP servers `searchProject()` 1.5 s, `/memory:doctor`'s `probe()` 3 s and never a spawn, and the
 distiller's `dupe()` 10 s per request inside a 60 s wall-clock wait for a cold daemon. Tests run the
 real `serve()` and `createHandler()` over a fake embedder (`scripts/lib/search-daemon-fixture.mjs`);
 none writes reply JSON by hand.
@@ -310,9 +310,14 @@ or an index. The slug guard it shares with `loadIndex()` is `isIndexedSlug()` in
 [decision record](decisions/2026-10-13-vault-mcp.md).
 
 **`scripts/memory-mcp.mjs` is the third client.** The same ask-spawn-fallback over stdio, one
-tool, for local agents. Both MCP entry points own their SQLite handles and pass card rows to
-`search()`. The plugin registers it in `.claude-plugin/plugin.json`.
+tool, for local agents. The plugin registers it in `.claude-plugin/plugin.json`.
 [Decision record](decisions/2026-12-03-memory-mcp.md).
+
+**Both MCP servers call `searchProject()`** in `scripts/lib/project-search.mjs`. It opens the
+slug's cards, trims keyword hits with `shownHits()`, and turns a refusal or a failed spawn into a
+`reason` beside keyword hits, never an error. Each server keeps its own input checks, reply shape
+and action log. It is a module apart from `search-daemon.mjs` because the recall hook imports that
+one and must not load `node:sqlite`.
 
 ### Flow 4 — session end (distillation)
 
@@ -479,9 +484,9 @@ In the three below it is still reversed:
 
 | Entry | Entry | Lib | Entry tested? |
 | --- | ---: | ---: | --- |
-| [`scripts/memory-semantic.mjs`](../scripts/memory-semantic.mjs) | **911** | 690 | no |
-| [`scripts/memory-audit-checks.mjs`](../scripts/memory-audit-checks.mjs) | **321** | 241 | no |
-| [`scripts/memory-eval.mjs`](../scripts/memory-eval.mjs) | **230** | 111 | no |
+| [`scripts/memory-semantic.mjs`](../scripts/memory-semantic.mjs) | **865** | 892 | no |
+| [`scripts/memory-audit-checks.mjs`](../scripts/memory-audit-checks.mjs) | **375** | 344 | no |
+| [`scripts/memory-eval.mjs`](../scripts/memory-eval.mjs) | **751** | 381 | no |
 
 `hooks/memory-recall.mjs` was the fourth row — 253 lines over no lib at all. It is now 166 lines of
 stdin, the clock and stdout over a 245-line
@@ -494,7 +499,7 @@ only the process can time what a prompt waited for.
 **This is not cosmetic.** The four *structural* CI invariants key off the `lib/` boundary, so code left in an
 entry is **exempt by construction**. Until 2026-12-08 the `node:sqlite`-only-in-entries rule
 actively pushed database code there; the schema and every statement now live in
-`scripts/lib/index-store.mjs`. The 911-line file is still the least-checked file in the repo.
+`scripts/lib/index-store.mjs`. The 865-line file is still the least-checked file in the repo.
 
 The *Every entry has a lib/ twin* step added on 2026-08-19 (item 11) does not change that, and the
 gap between what it checks and what this section measures is the reason it is labelled

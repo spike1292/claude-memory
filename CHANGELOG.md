@@ -22,6 +22,7 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ### Changed
 
+- **Both MCP servers share one project search.** `scripts/lib/project-search.mjs` asks the search daemon and falls back to keyword hits. `memory_search` now answers a refused daemon with keyword hits and the reason, not an error; vault-mcp's `search` reply gains a `reason` field on the keyword arm. The README now says which server to use when.
 - **The curator cold window changes from 60 to 90 days.**
 
 - **`CLAUDE.md` holds one-line rules; the reasoning moved verbatim to `docs/rules-explained.md`.** Claude Code loads `CLAUDE.md` into every session, so this repo now costs ~2.4k tokens there instead of ~10k. Code comments that pointed into `CLAUDE.md` point at the new file.
