@@ -1,12 +1,14 @@
 // The /memory:doctor checks that need node, as `section\tstatus\tmsg\tfix` rows for doctor.sh.
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { capReport } from '../../hooks/lib/memory-link-lint.mjs';
 import { dupKeyReport } from '../../hooks/lib/validate-note.mjs';
 import { LOCK_MAX_SECONDS } from '../../hooks/lib/graph-staleness-check.mjs';
 import { costReport } from './hook-stats.mjs';
 import { openIndex } from './index-store.mjs';
 import { socketPath } from './search-daemon.mjs';
+import { isRepoRoot } from '../../hooks/lib/vault-git.mjs';
 
 /**
  * @typedef {{ vault: string, slug: string, state: string, model: string, now?: number,
@@ -99,6 +101,47 @@ function lockRows({ state, now = Math.floor(Date.now() / 1000), alive = isAlive 
   ];
 }
 
+const STALE_SECONDS = 24 * 3600;
+
+/**
+ * Notes left out of the vault's history (#289): an untracked `.md` outside `.trash/` older than a
+ * day, or a deleted tracked one. Git keeps no deletion time, so every deletion counts.
+ * @param {Ctx} c
+ * @returns {string[]}
+ */
+function uncommittedRows({ vault, now = Math.floor(Date.now() / 1000) }) {
+  if (!isRepoRoot(vault, 10_000)) return [];
+  const out = execFileSync(
+    'git',
+    ['-C', vault, '--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all'],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 },
+  ).split('\0');
+  /** @type {Map<string, number>} */
+  const per = new Map();
+  for (let i = 0; i < out.length; i++) {
+    const [xy, file] = [out[i].slice(0, 2), out[i].slice(3)];
+    if (xy[0] === 'R' || xy[0] === 'C') i++;
+    if (!file.endsWith('.md')) continue;
+    const stale =
+      xy === '??'
+        ? !file.startsWith('.trash/') &&
+          fs.statSync(path.join(vault, file)).mtimeMs / 1000 < now - STALE_SECONDS
+        : xy.includes('D');
+    if (!stale) continue;
+    const top = file.includes('/') ? file.slice(0, file.indexOf('/')) : '(root)';
+    per.set(top, (per.get(top) ?? 0) + 1);
+  }
+  if (!per.size) return [];
+  const n = [...per.values()].reduce((a, b) => a + b, 0);
+  const by = [...per]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k} ${v}`)
+    .join(', ');
+  return [
+    `warn\t${n} uncommitted vault note change(s): ${by}\tgit -C ${vault} status shows them. Commit the notes you want kept, restore the deleted ones you did not mean to delete.`,
+  ];
+}
+
 /** @type {[section: string, name: string, run: (c: Ctx) => string[]][]} */
 const CHECKS = [
   [
@@ -118,6 +161,7 @@ const CHECKS = [
   ['index', 'index', indexRows],
   ['index', 'socket', socketRows],
   ['index', 'graphgen lock', lockRows],
+  ['vault', 'uncommitted notes', uncommittedRows],
 ];
 
 /**

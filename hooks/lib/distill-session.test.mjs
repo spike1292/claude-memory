@@ -1290,6 +1290,34 @@ test('auto-commit unstages notes when commit fails after add succeeded', async (
   assert.ok(!/^[AM]/m.test(status), 'add is rolled back when commit fails');
 });
 
+test('a failed auto-commit writes one line to distill.log and leaves nothing staged (#289)', async (t) => {
+  const w = inProcess(t);
+  withAutoCommit(t, '1');
+  gitVault(w.vault);
+  const hooks = path.join(w.root, 'githooks');
+  fs.mkdirSync(hooks);
+  fs.writeFileSync(
+    path.join(hooks, 'pre-commit'),
+    '#!/bin/sh\necho "refused by hook" >&2\nexit 1\n',
+    {
+      mode: 0o755,
+    },
+  );
+  execFileSync('git', ['-C', w.vault, 'config', 'core.hooksPath', hooks], { env: GIT_ENV });
+  await w.run({ llm: threeNotes() });
+  const lines = fs
+    .readFileSync(path.join(w.root, 'state', 'logs', 'distill.log'), 'utf8')
+    .split('\n')
+    .filter(Boolean);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], new RegExp(`${w.slug}.*3 note.*refused by hook`));
+  const staged = execFileSync('git', ['-C', w.vault, 'diff', '--cached', '--name-only'], {
+    encoding: 'utf8',
+    env: GIT_ENV,
+  });
+  assert.equal(staged, '');
+});
+
 test('folding a 9th phrasing into a note holding 8 keeps 8 and drops the oldest (#268)', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alias-cap-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
