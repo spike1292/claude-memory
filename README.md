@@ -122,7 +122,7 @@ Settings live in **`~/.claude-memory/config.json`**:
 | `machines` | none | host names of every machine you use, e.g. `["laptop", "server"]`. Each machine needs a distinct short name. Commit and sync its `<vault>/.usage/<host>.tsv` as part of your vault sync. |
 | `distillMaxNew` | `3` | new Insight notes one session's distillation may write; merges into existing notes do not count, the least confident candidates are dropped. `0` = merge only. Env: `MEMORY_DISTILL_MAX_NEW`. [Why](docs/decisions/2026-12-11-distiller-write-budget.md) |
 | `rerank` | `false` | experimental cross-encoder ranking for CLI queries. Env: `MEMORY_RERANK=1` or `0`. [Measurements](docs/decisions/2026-12-14-qwen3-and-reranker.md) |
-| `gitAutoCommit` | `false` | when the vault is a git repo, commit the notes the distiller writes or merges at session end, in one commit, by path — never `git add -A`. See [Troubleshooting](#troubleshooting) for what counts as a no-op |
+| `gitAutoCommit` | `false` | when the vault is a git repo, commit the notes the distiller writes or merges at session end, and the files a `/memory:prune` merge touches, in one commit each, by path — never `git add -A`. See [Troubleshooting](#troubleshooting) for what counts as a no-op |
 
 `/memory:install` writes this file. `/memory:doctor` prints which source each value came from, and
 **hard-fails if you are pointed at an empty vault while a populated one exists** — the failure that
@@ -243,10 +243,13 @@ directory is wired.
 git — a git checkout has no directory-symlink-replacement behaviour to worry about. It also does
 not sync itself: a commit only exists locally until something pushes it. Setting `gitAutoCommit`
 (off by default) makes the distiller commit, at session end, exactly the notes it wrote or merged
-that run, in one commit, using the vault repo's own `git config user.name`/`user.email`. It never
-runs `git add -A`, never pushes, and silently does nothing if the vault isn't a git repo, git isn't
-installed, no identity is configured, or there's nothing to commit — a session never fails because
-of it. `/memory:doctor` reports whether the resolved vault is git-backed or a plain directory.
+that run, and `/memory:prune`'s merge step commit exactly the files it touched, each in one commit
+by path, using the vault repo's own `git config user.name`/`user.email`. Neither runs `git add -A`,
+stages `.trash/` or pushes, and both do nothing unless the vault is its own repo root. A failed
+commit (no identity, a pre-commit hook, `index.lock`) never fails the session or the merge: the
+distiller writes one line to `$CLAUDE_MEMORY_HOME/logs/distill.log`, the merge prints one to
+stderr. `/memory:doctor` reports whether the resolved vault is git-backed or a plain directory, and
+warns on notes left out of its history: an untracked `.md` older than a day, or a deleted tracked one.
 
 **Pushing a git-backed vault.** The plugin never pushes. To push on every commit — the distiller's and your own — add a `post-commit` hook to the vault repo:
 

@@ -348,3 +348,30 @@ test('doctor warns at the session-start bound behind, and FAILs above it', () =>
     fs.rmSync(world.tmp, { recursive: true, force: true });
   }
 });
+
+test('doctor warns in its vault section on a deleted tracked note (#289)', () => {
+  const world = scratch();
+  /** @param {string[]} args */
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+      { cwd: world.vault, env: world.env, stdio: 'pipe' },
+    );
+  const vaultSection = () => {
+    const out = run(world);
+    return out.slice(out.indexOf('\nvault\n'), out.indexOf('vault writable'));
+  };
+  try {
+    fs.mkdirSync(path.join(world.vault, 'Memory', 'p'), { recursive: true });
+    fs.writeFileSync(path.join(world.vault, 'Memory', 'p', 'n.md'), 'x\n');
+    git('init', '-q');
+    git('add', '--', 'Memory');
+    git('commit', '-q', '-m', 'base');
+    assert.doesNotMatch(vaultSection(), /uncommitted/);
+    fs.rmSync(path.join(world.vault, 'Memory', 'p', 'n.md'));
+    assert.match(vaultSection(), /WARN 1 uncommitted vault note change\(s\): Memory 1\n\s+→ /);
+  } finally {
+    fs.rmSync(world.tmp, { recursive: true, force: true });
+  }
+});

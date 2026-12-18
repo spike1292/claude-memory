@@ -6,6 +6,9 @@
 // Tests: node --test scripts/lib/memory-merge.test.mjs
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { gitAutoCommitEnabled } from '../../hooks/lib/paths.mjs';
+import { gitError, isRepoRoot } from '../../hooks/lib/vault-git.mjs';
 import { FENCE, INLINE_CODE, linkTargets } from '../../hooks/lib/memory-link-lint.mjs';
 import { frontmatter } from './memory-mark.mjs';
 
@@ -273,6 +276,81 @@ export function applyMerge(vault, plan) {
   );
   const gone = new Set(rename.keys());
   return [...noteIndex(vault).values()].flat().filter((f) => linksTo(f, gone));
+}
+
+const GIT_TIMEOUT_MS = 10_000;
+
+/**
+ * Commit exactly what `applyMerge(vault, plan)` touched: the edited notes, the old path of each
+ * moved note and the redirects file. Commits by pathspec, so work staged earlier stays staged and
+ * out of it; never stages `.trash/`. A no-op unless auto-commit is on and the vault is its own
+ * repo root. On failure, unstages what it staged and returns git's error.
+ *
+ * @param {string} vault
+ * @param {Plan} plan
+ * @returns {{ committed: boolean, error?: string }}
+ */
+export function commitMerge(vault, plan) {
+  if (!gitAutoCommitEnabled() || !isRepoRoot(vault, GIT_TIMEOUT_MS)) return { committed: false };
+  /** @param {string[]} args @param {string[]} paths */
+  const git = (args, paths) =>
+    execFileSync(
+      'git',
+      [
+        '-C',
+        vault,
+        '--literal-pathspecs',
+        ...args,
+        '--pathspec-from-file=-',
+        '--pathspec-file-nul',
+      ],
+      {
+        input: paths.join('\0'),
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        timeout: GIT_TIMEOUT_MS,
+      },
+    );
+  const rel = (/** @type {string} */ f) => path.relative(vault, f);
+  const written = [...plan.edits.map(rel), REDIRECTS];
+  /** @type {string[]} */
+  let all = written;
+  try {
+    const tracked = execFileSync(
+      'git',
+      [
+        '-C',
+        vault,
+        '--literal-pathspecs',
+        'ls-files',
+        '-z',
+        '--',
+        ...plan.moves.map((m) => rel(m.from)),
+      ],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: GIT_TIMEOUT_MS },
+    )
+      .split('\0')
+      .filter(Boolean);
+    all = [...written, ...tracked];
+    git(['add'], written);
+    if (tracked.length) git(['rm', '-q', '--cached'], tracked);
+    const n = plan.moves.length;
+    git(
+      [
+        'commit',
+        '-q',
+        '-m',
+        `merge: fold ${n} duplicate note${n === 1 ? '' : 's'} into ${plan.groups.length} survivor${plan.groups.length === 1 ? '' : 's'}`,
+      ],
+      all,
+    );
+    return { committed: true };
+  } catch (e) {
+    try {
+      git(['reset', '-q'], all);
+    } catch {}
+    return { committed: false, error: gitError(e) };
+  }
 }
 
 /**

@@ -26,6 +26,7 @@ import { REDACTED, redactDeep, redactSecrets } from './redact-secrets.mjs';
 import { COST_EVENT, appendJsonl, logHook } from './hook-io.mjs';
 import { transcriptMessages } from './transcripts.mjs';
 import { projectKey } from './distill-gate.mjs';
+import { gitError, isRepoRoot } from './vault-git.mjs';
 
 const MAX_CHARS = 50_000; // tail of the conversation fed to the extractor
 
@@ -719,9 +720,9 @@ const GIT_TIMEOUT_MS = 10_000;
  * human may hand-edit files elsewhere in the same vault repo; a blanket add would ship that by
  * accident, which is the one thing this function exists to avoid.
  *
- * Off unless explicitly armed (paths.gitAutoCommitEnabled()), and any failure — git missing, the
- * vault not a git work tree, no git identity configured, nothing to commit — degrades to a
- * silent no-op, exactly like every other hook here. A session must never fail because of this.
+ * Off unless explicitly armed (paths.gitAutoCommitEnabled()), and only when the vault is its own
+ * repo root. A failed add or commit (no identity, a pre-commit hook, an index.lock) writes one line
+ * to distill.log and unstages; a session must never fail because of this (#289).
  *
  * @param {string} vault
  * @param {WrittenNote[]} notes
@@ -732,42 +733,32 @@ const GIT_TIMEOUT_MS = 10_000;
  */
 function autoCommit(vault, notes, merged, slug) {
   if (!paths.gitAutoCommitEnabled() || notes.length === 0) return;
-  const opts = { stdio: /** @type {const} */ ('ignore'), timeout: GIT_TIMEOUT_MS };
-  /** @type {string[] | undefined} */
-  let rel;
+  if (!isRepoRoot(vault, GIT_TIMEOUT_MS)) return;
+  const opts = {
+    stdio: /** @type {['ignore', 'ignore', 'pipe']} */ (['ignore', 'ignore', 'pipe']),
+    timeout: GIT_TIMEOUT_MS,
+    cwd: vault,
+  };
+  const rel = notes.map((n) => path.relative(vault, n.file));
   try {
-    // The vault itself must be the repo ROOT, not merely nested inside one. `rev-parse
-    // --is-inside-work-tree` would say yes for a vault sitting anywhere under an unrelated
-    // ambient repo (a whole-home dotfiles checkout, say) — fine for doctor.sh's informational
-    // "any depth" report, but committing here would silently write private note content into
-    // THAT repo's history, where the user's own workflow for it could push it: the exact leak
-    // "never pushes" is meant to prevent, just one hop removed.
-    const top = execFileSync('git', ['-C', vault, 'rev-parse', '--show-toplevel'], {
-      timeout: GIT_TIMEOUT_MS,
-      encoding: 'utf8',
-    }).trim();
-    if (fs.realpathSync(top) !== fs.realpathSync(vault)) return;
-    rel = notes.map((n) => path.relative(vault, n.file));
-    execFileSync('git', ['-C', vault, 'add', '--', ...rel], { ...opts, cwd: vault });
+    execFileSync('git', ['-C', vault, 'add', '--', ...rel], opts);
     const writtenTitles = notes.filter((n) => n.action === 'written').map((n) => n.title);
     const msg =
       `distill(${slug}): wrote ${writtenTitles.length} note(s)` +
       (writtenTitles.length ? ` — ${writtenTitles.join(', ')}` : '') +
       (merged ? `; merged ${merged} into existing` : '');
     execFileSync('git', ['-C', vault, 'commit', '-q', '-m', msg], opts);
-  } catch {
-    // `add` may have already staged `rel` before `commit` failed (no identity, a pre-commit
-    // hook, an index.lock) — leaving that behind is not the no-op this degrades to everywhere
-    // else: it persists across every future SessionEnd, and once identity/whatever IS fixed, the
-    // next successful commit's message (built from THAT run's notes only) would understate what
-    // the diff actually contains. Best-effort unstage; guarded so a failure here can't escape.
-    if (rel) {
-      try {
-        execFileSync('git', ['-C', vault, 'reset', '--', ...rel], { ...opts, cwd: vault });
-      } catch {
-        /* nothing more this can do */
-      }
-    }
+  } catch (e) {
+    try {
+      fs.appendFileSync(
+        path.join(paths.stateDir('logs'), 'distill.log'),
+        `${new Date().toISOString()} auto-commit failed for ${slug}, ${notes.length} note(s) left uncommitted: ${gitError(e)}\n`,
+      );
+    } catch {}
+    // Left staged, the next run's commit would carry these under a message naming only its own notes.
+    try {
+      execFileSync('git', ['-C', vault, 'reset', '-q', '--', ...rel], opts);
+    } catch {}
   }
 }
 

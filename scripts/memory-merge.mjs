@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import * as paths from '../hooks/lib/paths.mjs';
 import { todayStr } from '../hooks/lib/distill-session.mjs';
-import { applyMerge, planMerge } from './lib/memory-merge.mjs';
+import { applyMerge, commitMerge, planMerge } from './lib/memory-merge.mjs';
 
 const argv = process.argv.slice(2);
 const dry = argv.includes('--dry-run');
@@ -49,6 +49,9 @@ if (dry) {
 
 const dangling = applyMerge(vault, plan);
 console.log(`\nmerged ${plan.groups.length} group(s), moved ${plan.moves.length} note(s).`);
+const commit = commitMerge(vault, plan);
+if (commit.committed) console.log('committed the merge.');
+else if (commit.error) console.error(`merge commit failed: ${commit.error}`);
 if (dangling.length) {
   console.error(`still linking to a moved note:\n  ${dangling.join('\n  ')}`);
   process.exitCode = 1;

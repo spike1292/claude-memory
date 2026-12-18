@@ -114,7 +114,7 @@ fi
 node_rows() {
   if [ "$checks_ok" -eq 0 ]; then
     [ "$1" = auto-memory ] && fail "node checks did not run" \
-      "MEMORY.md cap and cost, duplicate keys, index, search socket and graphgen lock are unchecked. Re-run: node $ROOT/scripts/doctor-perf.mjs --checks $PWD"
+      "MEMORY.md cap and cost, duplicate keys, index, search socket, graphgen lock and uncommitted vault notes are unchecked. Re-run: node $ROOT/scripts/doctor-perf.mjs --checks $PWD"
     return 0
   fi
   while IFS=$'\t' read -r section status msg fix; do
@@ -291,6 +291,7 @@ if [ -d "$VAULT" ]; then
     else
       ok "vault git: no upstream, not pushed anywhere"
     fi
+    node_rows vault
   else
     ok "vault kind: plain directory"
   fi

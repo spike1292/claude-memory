@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   applyMerge,
@@ -260,4 +260,84 @@ test('readRedirects keeps only merges made in the folders asked for', (t) => {
   applyMerge(vault, planMerge(vault, [['keep', 'dup-a']], TODAY));
   assert.deepEqual([...readRedirects(vault, new Set([P]))], [['dup-a', 'keep']]);
   assert.deepEqual([...readRedirects(vault, new Set([M]))], [], "another project's merge");
+});
+
+const ENTRY = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'memory-merge.mjs');
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
+
+/** A fixture vault that is its own git repo, everything but `.trash/` committed. @param {import('node:test').TestContext} t */
+function gitFixture(t) {
+  const vault = fixture(t);
+  const git = (/** @type {string[]} */ ...a) =>
+    execFileSync('git', ['-C', vault, ...a], { encoding: 'utf8', env: GIT_ENV });
+  git('init', '-q');
+  git('config', 'user.email', 't@t');
+  git('config', 'user.name', 'test');
+  git('add', '--', 'Insights', 'Memory', 'Archive', '.usage');
+  git('commit', '-q', '-m', 'init');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-home-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  /** Runs the CLI entry against this vault. @param {string} flag @param {string[]} args */
+  const merge = (flag, ...args) =>
+    spawnSync(process.execPath, [ENTRY, ...args], {
+      encoding: 'utf8',
+      env: {
+        ...GIT_ENV,
+        HOME: home,
+        CLAUDE_MEMORY_HOME: home,
+        CLAUDE_VAULT: vault,
+        MEMORY_GIT_AUTO_COMMIT: flag,
+      },
+    });
+  return { vault, git, merge };
+}
+
+/** `git status` lines, without the untracked trash. @param {(...a: string[]) => string} git */
+const dirty = (git) =>
+  git('status', '--porcelain', '-uall')
+    .split('\n')
+    .filter((l) => l && !l.startsWith('?? .trash/'))
+    .sort();
+
+test('with auto-commit on, a merge commits exactly what it touched (#289)', (t) => {
+  const { vault, git, merge } = gitFixture(t);
+  fs.writeFileSync(path.join(vault, 'staged.txt'), 'staged before the merge\n');
+  git('add', '--', 'staged.txt');
+  assert.equal(merge('1', 'keep', 'dup-a').status, 0);
+  assert.deepEqual(dirty(git), ['A  staged.txt'], 'other staged work stays staged');
+  const files = git('show', '--name-status', '--format=', 'HEAD').trim().split('\n').sort();
+  assert.deepEqual(
+    files,
+    [
+      `A\t${REDIRECTS}`,
+      `D\t${P}/dup-a.md`,
+      `M\t${M}/other.md`,
+      'M\tMemory/proj/MEMORY.md',
+      `M\t${P}/keep.md`,
+    ].sort(),
+  );
+});
+
+test('with auto-commit off, a merge writes the files and commits nothing (#289)', (t) => {
+  const { git, merge } = gitFixture(t);
+  assert.equal(merge('0', 'keep', 'dup-a').status, 0);
+  assert.equal(git('rev-list', '--count', 'HEAD').trim(), '1');
+  assert.ok(dirty(git).includes(` D ${P}/dup-a.md`));
+});
+
+test('a failed merge commit keeps the merge, says why on stderr, exits 0 (#289)', (t) => {
+  const { vault, git, merge } = gitFixture(t);
+  const hooks = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-hooks-'));
+  t.after(() => fs.rmSync(hooks, { recursive: true, force: true }));
+  fs.writeFileSync(
+    path.join(hooks, 'pre-commit'),
+    '#!/bin/sh\necho refused by hook >&2\nexit 1\n',
+    { mode: 0o755 },
+  );
+  git('config', 'core.hooksPath', hooks);
+  const r = merge('1', 'keep', 'dup-a');
+  assert.equal(r.status, 0);
+  assert.match(r.stderr, /^merge commit failed: .*refused by hook\n$/);
+  assert.ok(!fs.existsSync(path.join(vault, P, 'dup-a.md')), 'the merge stands');
+  assert.equal(git('diff', '--cached', '--name-only'), '', 'nothing left staged');
 });
