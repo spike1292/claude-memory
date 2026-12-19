@@ -1,0 +1,27 @@
+hooks/memory-recall.test.mjs
+  s_a210ac0aae8433::t_15621e6da2f2a1 33
+scripts/lib/memory-audit-checks.mjs
+  s_a210ac0aae8433::t_12c80e382eb5b6 109
+scripts/lib/memory-curate.mjs
+  s_a210ac0aae8433::t_9fa9100f80426f 94
+scripts/lib/share-modules.mjs
+  s_a210ac0aae8433::t_051d59d7dd8e75 60
+scripts/lib/slim-install.mjs
+  s_a210ac0aae8433::t_f64ee13294be20 77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d4a9e82fa377f3470075736807246f9b188f67f2",
+  "prompts": {},
+  "sessions": {
+    "s_a210ac0aae8433": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cb81838-a371-4d2d-8fb5-7c806e32235c",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
