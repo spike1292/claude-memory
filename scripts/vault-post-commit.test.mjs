@@ -119,10 +119,10 @@ test('failed pull saves and clears an autostash-only rebase folder', () => {
 });
 
 test('invalid autostash and update-ref failure keep the folder and log', () => {
-  for (const [label, stash, failRef] of [
-    ['invalid autostash', 'not-a-commit', false],
-    ['update-ref failure', null, true],
-  ]) {
+  for (const [label, stash] of /** @type {[string, string | null][]} */ ([
+    ['invalid autostash', 'not-a-commit'],
+    ['update-ref failure', null],
+  ])) {
     const w = vaultWithLocalCommit();
     const bin = path.join(w.tmp, 'bin');
     fs.mkdirSync(bin);
