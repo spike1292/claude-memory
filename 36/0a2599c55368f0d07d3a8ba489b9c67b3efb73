@@ -1,0 +1,19 @@
+scripts/release.sh
+  s_81f550a74aaeb7::t_69d07ba629fd5b 119,136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "360a2599c55368f0d07d3a8ba489b9c67b3efb73",
+  "prompts": {},
+  "sessions": {
+    "s_81f550a74aaeb7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28d98-1fc3-7053-b223-8fe760fefebc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
