@@ -46,10 +46,13 @@
   },
   "scripts": {
     "postinstall": "node scripts/slim-install.mjs",
-    "format": "npx --yes prettier@3.6.2 --write .",
-    "format:check": "npx --yes prettier@3.6.2 --check .",
+    "check": "bun check --no-script",
+    "lint": "bun lint --no-script",
+    "fmt": "bun fmt --no-script",
     "prose": "node scripts/prose-guard.mjs",
-    "typecheck": "npx --yes -p typescript@7.0.2 tsc -p tsconfig.json",
     "test": "node --test --test-concurrency=1"
-  }
+  },
+  "trustedDependencies": [
+    "onnxruntime-node"
+  ]
 }
