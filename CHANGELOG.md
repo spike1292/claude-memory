@@ -9,6 +9,8 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-19
+
 ### Added
 
 - **A `/memory:prune` merge commits what it touched, and failed commits are reported.** With `gitAutoCommit` on and the vault its own repo root, `memory-merge.mjs` (`claude-memory merge`) ends in one commit, by path, of the survivors, edited linkers, moved notes' old paths and `.merge-redirects.jsonl`; earlier staged work stays staged, `.trash/` is never staged, and a failed commit prints `merge commit failed: …` to stderr and keeps the merge. A failed distiller auto-commit now writes one line (slug, note count, git's error) to `distill.log` instead of nothing. `/memory:doctor` warns, with a count per top-level folder, on an untracked `.md` outside `.trash/` older than a day or a deleted tracked note (#289).
@@ -1793,7 +1795,8 @@ what a user's setup depends on: config keys, command names, vault layout, and
 - Hybrid retrieval — a local ONNX vector arm and a keyword arm, rank-fused, with per-model indexes.
 - Session distillation into `Insights/`, deduped on write.
 
-[Unreleased]: https://github.com/spike1292/claude-memory/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/spike1292/claude-memory/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/spike1292/claude-memory/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/spike1292/claude-memory/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/spike1292/claude-memory/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/spike1292/claude-memory/compare/v0.12.0...v0.13.0
