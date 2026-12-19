@@ -1,7 +1,3 @@
 [lint.rules]
 # Best-effort hooks swallow errors on purpose; see CLAUDE.md "never block".
-"no-empty" = "off"
-# INVISIBLE in hooks/lib/memory-recall.mjs lists combining marks deliberately.
-"no-misleading-character-class" = "off"
-# memory-prune.mjs rejects NUL in a project key on purpose.
-"no-control-regex" = "off"
+"no-empty" = ["warn", { allowEmptyCatch = true }]
