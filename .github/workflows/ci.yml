@@ -359,3 +359,13 @@ jobs:
 
       - name: Formatting
         run: bun fmt --check
+
+      - name: Audit
+        # adm-zip: only onnxruntime-node's install script uses it, to unpack its own release binaries.
+        # sharp (libvips/libheif/librsvg): @huggingface/transformers loads it for image pipelines; the plugin embeds text only.
+        # Neither range can be bumped from here. Drop these when onnxruntime-node or @huggingface/transformers widen them.
+        run: >-
+          bun audit --audit-level=high
+          --ignore=GHSA-7q85-xj36-vmfc --ignore=GHSA-rcw4-f5rp-g42v --ignore=GHSA-j5f4-cc29-5x44
+          --ignore=GHSA-8238-w5pm-2374 --ignore=GHSA-xcpc-8h2w-3j85
+          --ignore=GHSA-f88m-g3jw-g9cj --ignore=GHSA-rgj7-g3m4-5g8c --ignore=GHSA-wq5f-xc86-pv6w
