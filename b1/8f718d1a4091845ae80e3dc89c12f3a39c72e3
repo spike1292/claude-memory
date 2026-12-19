@@ -1,0 +1,19 @@
+.githooks/pre-commit
+  s_a31dbec9a71fad::t_6c0d07e0035790 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b18f718d1a4091845ae80e3dc89c12f3a39c72e3",
+  "prompts": {},
+  "sessions": {
+    "s_a31dbec9a71fad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "859d6bd8-59c1-4bec-801a-71254dc1f3c1",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
