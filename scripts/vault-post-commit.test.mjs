@@ -54,7 +54,11 @@ test('stale rebase-merge: hook skips and logs, doctor fails with the fix, nothin
     const out = doctor();
     assert.match(out, /FAIL vault git: rebase-merge folder found/);
     assert.match(out, /pgrep -x git/);
-    assert.match(out, /hook now clears the autostash-only case/);
+    assert.ok(
+      out.includes(
+        `git -C ${vault} update-ref refs/keep/autostash-$(date +%F) $(cat ${stale}/autostash), then rm -rf ${stale}`,
+      ),
+    );
 
     execFileSync('sh', [HOOK], { cwd: vault, env: { ...env, VAULT_SYNC_FG: '1' } });
 
@@ -92,13 +96,9 @@ test('hook logs a failed pull with a timestamp instead of discarding it', () => 
 
 test('failed pull saves and clears an autostash-only rebase folder', () => {
   const w = vaultWithLocalCommit();
-  const bin = path.join(w.tmp, 'bin');
-  fs.mkdirSync(bin);
-  const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
-  fs.writeFileSync(
-    path.join(bin, 'git'),
-    `#!/bin/sh\nif [ "$1" = pull ]; then\n  d=$("${realGit}" rev-parse --git-path rebase-merge)\n  mkdir -p "$d"\n  printf '%s\\n' "$TEST_STASH" > "$d/autostash"\n  exit 128\nfi\nexec "${realGit}" "$@"\n`,
-    { mode: 0o755 },
+  const bin = fakeGit(
+    w,
+    'if [ "$1" = pull ]; then\n  d=$("$REAL_GIT" rev-parse --git-path rebase-merge)\n  mkdir -p "$d"\n  printf \'%s\\n\' "$TEST_STASH" > "$d/autostash"\n  exit 128\nfi',
   );
   const stash = w.git(w.vault, 'rev-parse', 'HEAD');
   try {
@@ -124,13 +124,9 @@ test('invalid autostash and update-ref failure keep the folder and log', () => {
     ['update-ref failure', null],
   ])) {
     const w = vaultWithLocalCommit();
-    const bin = path.join(w.tmp, 'bin');
-    fs.mkdirSync(bin);
-    const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
-    fs.writeFileSync(
-      path.join(bin, 'git'),
-      `#!/bin/sh\nif [ "$1" = pull ]; then\n  d=$("${realGit}" rev-parse --git-path rebase-merge)\n  mkdir -p "$d"\n  printf '%s\\n' "$TEST_STASH" > "$d/autostash"\n  exit 128\nfi\nif [ "$1" = update-ref ]; then exit 1; fi\nexec "${realGit}" "$@"\n`,
-      { mode: 0o755 },
+    const bin = fakeGit(
+      w,
+      'if [ "$1" = pull ]; then\n  d=$("$REAL_GIT" rev-parse --git-path rebase-merge)\n  mkdir -p "$d"\n  printf \'%s\\n\' "$TEST_STASH" > "$d/autostash"\n  exit 128\nfi\nif [ "$1" = update-ref ]; then exit 1; fi',
     );
     const validStash = w.git(w.vault, 'rev-parse', 'HEAD');
     try {
@@ -152,13 +148,9 @@ test('invalid autostash and update-ref failure keep the folder and log', () => {
 
 test('failed pull with head-name still runs rebase --abort', () => {
   const w = vaultWithLocalCommit();
-  const bin = path.join(w.tmp, 'bin');
-  fs.mkdirSync(bin);
-  const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
-  fs.writeFileSync(
-    path.join(bin, 'git'),
-    `#!/bin/sh\nif [ "$1" = pull ]; then\n  d=$("${realGit}" rev-parse --git-path rebase-merge)\n  mkdir -p "$d"; touch "$d/head-name"; exit 128\nfi\nif [ "$1" = rebase ] && [ "$2" = --abort ]; then echo abort-called >> "$ABORT_LOG"; echo abort >&2; exit 0; fi\nexec "${realGit}" "$@"\n`,
-    { mode: 0o755 },
+  const bin = fakeGit(
+    w,
+    'if [ "$1" = pull ]; then\n  d=$("$REAL_GIT" rev-parse --git-path rebase-merge)\n  mkdir -p "$d"; touch "$d/head-name"; exit 128\nfi\nif [ "$1" = rebase ] && [ "$2" = --abort ]; then echo abort-called >> "$ABORT_LOG"; echo abort >&2; exit 0; fi',
   );
   try {
     const abortLog = path.join(w.tmp, 'abort.log');
@@ -299,6 +291,18 @@ function vaultWithLocalCommit() {
     }
   };
   return { tmp, vault, remote, env, git, log };
+}
+
+/** @param {ReturnType<typeof vaultWithLocalCommit>} w @param {string} body */
+function fakeGit(w, body) {
+  const bin = path.join(w.tmp, 'bin');
+  fs.mkdirSync(bin);
+  const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n${body}\nexec "$REAL_GIT" "$@"\n`, {
+    mode: 0o755,
+  });
+  w.env.REAL_GIT = realGit;
+  return bin;
 }
 
 test('hook skips the sync and deletes nothing for any rebase-apply or rebase-merge folder', () => {

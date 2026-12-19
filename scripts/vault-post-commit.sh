@@ -1,8 +1,6 @@
 #!/bin/sh
 # Vault post-commit hook: pull --rebase, then push. Install: README, "Pushing a git-backed vault".
-# Every git error goes to $CLAUDE_MEMORY_HOME/logs/vault-sync.log with a timestamp. A pull that dies
-# halfway can leave .git/rebase-merge/ holding only `autostash`; the failed-pull path saves and
-# clears that state so later pulls can run.
+# Every git error goes to $CLAUDE_MEMORY_HOME/logs/vault-sync.log with a timestamp.
 [ -n "$VAULT_SYNC_FG" ] || { VAULT_SYNC_FG=1 "$0" "$@" >/dev/null 2>&1 & exit 0; }
 
 LOG="${CLAUDE_MEMORY_HOME:-$HOME/.claude-memory}/logs/vault-sync.log"
@@ -38,6 +36,7 @@ branch=$(git branch --show-current)
 [ -n "$branch" ] || { log "detached HEAD, not syncing"; exit 0; }
 # ponytail: after a failed pull any rebase folder is taken for ours, so a manual rebase started
 # during the pull gets aborted too. The vault is not rebased by hand; add a marker check if it is.
+# Clear only the autostash-only state this failed pull made; keep other rebase state for doctor.
 if ! run git pull -q --rebase --autostash origin "$branch"; then
   if [ -d "$rm_dir" ] && [ ! -f "$rm_dir/head-name" ] && [ -f "$rm_dir/autostash" ]; then
     stash=$(cat "$rm_dir/autostash")
