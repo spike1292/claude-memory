@@ -106,7 +106,7 @@ export function supersessionState(raw) {
   const on = (fm.match(/^\s*superseded_on:\s*(.+)$/m) || [])[1];
   const body = raw.slice(fm.length);
   return {
-    declared: by ? by.trim().replace(/^["'\[]+|["'\]]+$/g, '') : null,
+    declared: by ? by.trim().replace(/^["'[]+|["'\]]+$/g, '') : null,
     on: on ? on.trim() : null,
     inProse: SUPERSEDED_PROSE.test(body),
     marked: SUPERSEDED_MARKER.test(body),

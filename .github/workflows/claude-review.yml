@@ -61,7 +61,7 @@ jobs:
             when changing the design, and it dies only if it restates the code or a
             fact another comment already carries.
             JSDoc ANNOTATIONS are exempt — `@param` restates the code by design and
-            `tsc` reads it — but prose inside a JSDoc block is prose and is governed,
+            `bun check` reads it — but prose inside a JSDoc block is prose and is governed,
             which is where several load-bearing facts actually live.
             Treat a deleted measurement as a change that needs justifying; treat a comment
             reduced to a bare `// see docs/...` — a pointer carrying no fact and naming no
@@ -171,14 +171,14 @@ jobs:
                A `lib/` module must import without side effects, and `node:test` must never be
                imported outside a `*.test.mjs` (it prints its report to stdout, which hooks
                use). Also flag a test that can pass while verifying nothing.
-               Types are JSDoc checked by `tsc --noEmit` with `checkJs` + `strict`; flag a
+               Types are JSDoc checked by `bun check` with `checkJs` + `strict`; flag a
                `@ts-ignore` or `@ts-nocheck` (neither is used in the tree), a `@ts-expect-error`
                with no reason, and an `any` that hides a shape the code actually relies on.
             8. A user-visible change with no `## [Unreleased]` entry in CHANGELOG.md, since
                that section becomes the release notes verbatim.
             9. Portability: bash + POSIX (BSD sed on macOS has no `\|`, so `sed -E`) and
                Node >= 22.5. There is deliberately NO Python — flag any reintroduction of a
-               second runtime, and note that porting between the two is not mechanical
+               second runtime in plugin code (Bun is development tooling only), and note that porting between the two is not mechanical
                (JS `\w` is ASCII-only; `toISOString()` is UTC where `date.today()` is local).
 
             10. Install weight. Every dependency ships into a user's version-pinned plugin
@@ -211,7 +211,7 @@ jobs:
             over-engineering. This codebase prefers the stdlib and the shortest thing that
             works; an abstraction with one caller is a finding.
 
-            Formatting is not a finding: prettier owns it and CI checks it. Do not comment on
+            Formatting is not a finding: Bun owns it and CI checks it. Do not comment on
             line length, quoting, indentation or trailing commas.
 
             Be specific and short. Quote the line, say what breaks, say what to do instead.

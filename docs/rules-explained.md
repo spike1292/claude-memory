@@ -16,33 +16,26 @@ node --test --test-concurrency=1               # CI's exact form; see below for 
 node --test hooks/lib/distill-session.test.mjs # one file
 scripts/release.sh --selftest                  # still bash, 13 cases; node --test cannot run it
 scripts/doctor.sh                              # the /memory:doctor body; always exits 0
-npm run format                                 # prettier --write .   (CI runs format:check)
-npm run typecheck                              # tsc --noEmit, checkJs + strict; CI fails on any diagnostic
+bun fmt --check                                # check formatting; `bun fmt` writes
+bun check                                      # checkJs + strict
+bun lint                                       # Bun lint rules
 node scripts/bench-hooks.mjs -n 20 --notes 50  # what every hook costs at startup; safe, never the real vault
 ```
 
-**Prettier is pinned and invoked via `npx`, never a devDependency.** Claude Code auto-runs `npm ci`
-on plugin install and that installs devDependencies, so a `prettier` entry there would ship into
-every user's version-pinned plugin cache to format code they will never edit.
-Bump the version in `package.json`'s scripts and in `.github/workflows/ci.yml` together.
+**Bun 1.5.0 is pinned in CI and used for development only.** Claude Code installs with
+`npm ci`, so keep `package-lock.json` and keep dev tools out of the dependency list. When
+dependencies change, update `package-lock.json` first. Remove `bun.lock` and run
+`bun install --ignore-scripts --lockfile-only --offline` to regenerate it from the npm lock.
+CI runs the same migration in a temporary directory and compares the result.
 
-**Types are JSDoc, checked by `tsc --noEmit`, and there is still no build step.** `tsconfig.json`
-exists only for that check: `checkJs` + `strict` + both unused-symbol flags over `hooks/`, `scripts/` and
-`stubs/`, tests included. Source stays runnable `.mjs`, since `hooks.json` and `commands/*.md` name
-entry paths as a contract and a `dist/` would put a compiled file where both expect a source file.
-`tsc` is pinned to TypeScript 7 — the native compiler, whose platform binaries stay in the npm cache
-because `npx` runs it — under the same devDependency rule as Prettier, and the check lives
-in CI's `install` job because that is the only one doing a real `npm ci` — `@types/node` arrives
-transitively with `@huggingface/transformers` and is what makes `node:fs` check at all.
-**There is no linter and adding one needs new numbers**: of the three rules that were candidates,
-`tsc` gives unused-imports for free and a CI check already covers `hooks/lib` side effects.
-[docs/decisions/2026-08-20-types-and-linting.md](docs/decisions/2026-08-20-types-and-linting.md) has
-the measurements. A second CI step asserts that every tracked `.mjs` is in what `tsc` actually
-checked — an include glob that stops matching would otherwise pass by checking nothing.
+**Types are JSDoc, checked by `bun check`, with no build step.** `tsconfig.json` enables
+`checkJs` and `strict` over `hooks/`, `scripts/` and `stubs/`, including tests. Source stays
+runnable `.mjs` because `hooks.json` and `commands/*.md` use the source paths. CI checks the
+list of files from Bun against the tracked `.mjs` paths.
 
-**It formats code only.** `.prettierignore` excludes `*.md`, `*.yml` and `package-lock.json`:
-CLAUDE.md and `commands/*.md` are read by Claude Code as instructions, the workflow comments record
-dated measurements, and Prettier reflows prose. Formatting a generated lockfile buys nothing.
+**The formatter follows `.prettierignore`.** It excludes Markdown, YAML and `package-lock.json`.
+Claude Code reads the Markdown as instructions, workflow comments record dated measurements, and
+the npm lock is generated. The release script formats the three manifests after the version bump.
 
 **`node_modules` is slimmed after install and that is load-bearing, not cosmetic.** A
 `postinstall` runs `scripts/slim-install.mjs`, which takes 380 MB down to 59 MB: it deletes

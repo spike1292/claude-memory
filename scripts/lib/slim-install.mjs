@@ -74,7 +74,7 @@ export function providerBlobs(binDir) {
   /** @type {(dir: string) => void} */
   const walk = (dir) => {
     /** @type {import('node:fs').Dirent[]} */
-    let entries = [];
+    let entries;
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch {

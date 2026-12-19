@@ -1,0 +1,3 @@
+[lint.rules]
+# Best-effort hooks swallow errors on purpose; see CLAUDE.md "never block".
+"no-empty" = ["warn", { allowEmptyCatch = true }]

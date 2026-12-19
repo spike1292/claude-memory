@@ -212,16 +212,14 @@ const section = (title, body) => `\n${title}\n${body.replace(/^(?=.)/gm, '  ')}\
  * @param {ReportOptions} options
  * @returns {Promise<string>}
  */
-export async function report(
-  {
-    state,
-    activeModel,
-    activeSlug,
-    modelKeys = [],
-    counts,
-    ps = readPs(),
-  } = /** @type {ReportOptions} */ ({}),
-) {
+export async function report({
+  state,
+  activeModel,
+  activeSlug,
+  modelKeys = [],
+  counts,
+  ps = readPs(),
+} = /** @type {ReportOptions} */ ({})) {
   /** @type {string[]} */
   const out = [];
 

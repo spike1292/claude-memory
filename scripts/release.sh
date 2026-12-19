@@ -116,6 +116,7 @@ git rev-parse -q --verify "refs/tags/v$V" >/dev/null && { echo "tag v$V already 
 
 CUR=$(jq -r .version package.json)
 [ "$V" != "$CUR" ] || { echo "already at $V"; exit 1; }
+command -v bun >/dev/null || { echo "install Bun 1.5.0 to format the release manifests"; exit 1; }
 
 # The Unreleased section must have something in it, or the release notes come out empty.
 grep -q '^## \[Unreleased\]' CHANGELOG.md || { echo "CHANGELOG.md has no [Unreleased] section"; exit 1; }
@@ -123,8 +124,6 @@ awk '/^## \[Unreleased\]/{on=1;next} on&&/^## \[/{exit} on&&NF{found=1} END{exit
   || { echo "[Unreleased] is empty — write the changelog entry first"; exit 1; }
 
 # --- bump ----------------------------------------------------------------------
-# Field-scoped: package.json's "version" is at top level, and plugin.json's likewise, so a
-# line-anchored match on the first occurrence is enough. marketplace.json carries two.
 bump() { # <file> <jq-path>
   local f=$1 q=$2 tmp
   tmp=$(mktemp)
@@ -134,6 +133,7 @@ bump package.json '.version'
 bump .claude-plugin/plugin.json '.version'
 bump .claude-plugin/marketplace.json '.metadata.version'
 bump .claude-plugin/marketplace.json '.plugins[0].version'
+bun fmt package.json .claude-plugin/plugin.json .claude-plugin/marketplace.json
 
 # package-lock.json names the version twice (root package + the "" entry).
 if [ -f package-lock.json ]; then

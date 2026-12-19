@@ -37,6 +37,7 @@ export function parsePruneArgs(argv) {
  * @returns {number} exit code
  */
 export function prune({ slug, dryRun }, { vault, days, run, print }) {
+  // eslint-disable-next-line no-control-regex -- Project keys cannot contain NUL.
   if (!slug || slug === '.' || slug === '..' || /[/\\\x00]/.test(slug))
     return (print('logs\tFAIL\tinvalid project key'), 1);
   if (!dryRun && !fs.statSync(vault, { throwIfNoEntry: false })?.isDirectory())

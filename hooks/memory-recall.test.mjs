@@ -30,7 +30,7 @@ function run({ prompt, recall = true, extra = {} }) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'recall-entry-'));
   homes.push(home);
   let status = 0;
-  let stdout = '';
+  let stdout;
   try {
     stdout = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', HOOK], {
       input: JSON.stringify({ prompt, cwd: process.cwd(), ...extra }),
@@ -148,9 +148,8 @@ async function indexed({ index = true, all, wrap } = {}) {
   process.env.CLAUDE_MEMORY_HOME = home;
   const { projectKey } = await import('./lib/paths.mjs');
   const { socketPath } = await import('../scripts/lib/search-daemon.mjs');
-  const { cardBundle, fakeEmbedder, startDaemon, storeCards } = await import(
-    '../scripts/lib/search-daemon-fixture.mjs'
-  );
+  const { cardBundle, fakeEmbedder, startDaemon, storeCards } =
+    await import('../scripts/lib/search-daemon-fixture.mjs');
   const slug = projectKey(cwd);
   const cards = [
     {

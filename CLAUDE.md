@@ -29,8 +29,9 @@ node --test --test-concurrency=1               # CI's exact form — suites shar
 node --test hooks/lib/distill-session.test.mjs # one file
 scripts/release.sh --selftest                  # bash; node --test cannot run it
 scripts/doctor.sh                              # the /memory:doctor body; always exits 0
-npm run format                                 # prettier --write .   (CI runs format:check)
-npm run typecheck                              # tsc --noEmit, checkJs + strict; CI fails on any diagnostic
+bun fmt --check                                # Bun formatter, reads .prettierrc.json; `bun fmt` writes
+bun check                                      # type check, checkJs + strict; CI fails on any diagnostic
+bun lint                                       # rules and exceptions in bunfig.toml
 npm run prose                                  # comment/code ceiling 1.00 on touched .mjs
 node scripts/bench-hooks.mjs -n 20 --notes 50  # hook startup cost; never the real vault
 ```
@@ -50,9 +51,9 @@ live `~/.claude/projects/*/memory` symlink.
 
 ## Rules — tooling
 
-- Prettier and `tsc` (TypeScript 7) are pinned and run via `npx`, **never devDependencies** — those ship into every user's plugin cache. Bump versions in `package.json` scripts and `.github/workflows/ci.yml` together.
-- Types are JSDoc checked by `tsc --noEmit`; no `dist/`, source stays runnable `.mjs`. No linter without new numbers.
-- Prettier formats code only — never `*.md`, `*.yml`, `package-lock.json`.
+- Bun 1.5.0 (CI pins it) is dev tooling only: `bun install`, `bun check`, `bun lint`, `bun fmt`. Never a devDependency — those ship into every user's plugin cache. `package-lock.json` stays: Claude Code runs `npm ci` on plugin install and fails without it. Update it first, then regenerate `bun.lock` from it. CI compares the two.
+- Types are JSDoc checked by `bun check`; no `dist/`, source stays runnable `.mjs`. Document each lint exception where it applies. The `check`/`lint`/`fmt` scripts call the built-in with `--no-script`; never remove that flag (the script would call itself).
+- Bun formats code only — never `*.md`, `*.yml`, `package-lock.json`.
 - `postinstall` slimming (`scripts/slim-install.mjs`, `scripts/share-modules.mjs`) is load-bearing: **stub `sharp`/`onnxruntime-web`, never delete**; npm `overrides` cannot do it; it fails silently, only CI's `install` job notices.
 - Do not write assertion counts anywhere — the runner reports them.
 - Route heavy output (`node --test`, eval sweeps, `--dupes`…) through context-mode `ctx_execute`; its schemas are deferred, load them with `ToolSearch` first. Nothing in the repo may assume context-mode is installed.
@@ -62,7 +63,7 @@ live `~/.claude/projects/*/memory` symlink.
 - Every Node hook/script is a thin entry over `hooks/lib/` or `scripts/lib/`; logic and tests go in the `lib/` twin. Entry filenames are a contract (`hooks.json`, `commands/*.md`).
 - A `lib/` module imports without side effects (CI checks).
 - Resolution (vault, `$CLAUDE_MEMORY_HOME`, recall, `project_key`, `legacy_key`) lives only in `hooks/lib/paths.mjs`. `vault-env.sh` evals `node scripts/env.mjs`; `shellQuote()` is a correctness boundary.
-- No Python, no Bun. Bash + Node ≥ 22.5 only.
+- No Python, no Bun at runtime. Bash + Node ≥ 22.5 only.
 - Settings resolve env → `$CLAUDE_MEMORY_HOME/config.json` → default, read when the hook runs. Never move them into `settings.json`'s `env`.
 - All mutable state lives in `$CLAUDE_MEMORY_HOME/` (`db/ models/ logs/ run/ eval/`), never in the plugin dir.
 - Never resolve an absolute install path (`BASH_SOURCE`, `import.meta.url`). `${CLAUDE_PLUGIN_ROOT}` is reliable only in `hooks.json`; command bodies use the `plugin-root` breadcrumb.
