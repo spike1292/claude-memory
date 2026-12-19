@@ -1,0 +1,31 @@
+CHANGELOG.md
+  s_c514f34812d297::t_860b982f3bf8af 12-15
+scripts/vault-post-commit.sh
+  s_c514f34812d297::t_a9c3f3e2811d1a 4-5,41-50
+scripts/vault-post-commit.test.mjs
+  s_0a676db1fb3dc8::t_a9fd6521158dad 93-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e0f4fb44146c771bca03202472cfe070285304b",
+  "prompts": {},
+  "sessions": {
+    "s_0a676db1fb3dc8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28d45-a12f-71f2-aa8f-99a8b452d4e9",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    },
+    "s_c514f34812d297": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9578735c-53ea-4214-a727-51e4bcbd71e2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
