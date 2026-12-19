@@ -1,0 +1,19 @@
+CHANGELOG.md
+  s_545fde2e465ef2::t_8d92887bb7f70a 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "009de773d35a163bd7c7d0f465a5032c4bec28ef",
+  "prompts": {},
+  "sessions": {
+    "s_545fde2e465ef2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28da1-6fcf-7811-9f25-79f159e5697e",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
