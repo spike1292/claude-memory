@@ -1,0 +1,22 @@
+.claude-plugin/marketplace.json
+  h_cbc8624ca7db0a 9,16
+.claude-plugin/plugin.json
+  h_cbc8624ca7db0a 3
+CHANGELOG.md
+  h_cbc8624ca7db0a 12-13,1798-1799
+package-lock.json
+  h_cbc8624ca7db0a 3,9
+package.json
+  h_cbc8624ca7db0a 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9cd3dde1d1f6fb61118f16afb4ce4b8c15a653f0",
+  "prompts": {},
+  "humans": {
+    "h_cbc8624ca7db0a": {
+      "author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
