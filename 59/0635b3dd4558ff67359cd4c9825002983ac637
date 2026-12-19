@@ -1,0 +1,19 @@
+CHANGELOG.md
+  s_a210ac0aae8433::t_d377d47c34e666 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "590635b3dd4558ff67359cd4c9825002983ac637",
+  "prompts": {},
+  "sessions": {
+    "s_a210ac0aae8433": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cb81838-a371-4d2d-8fb5-7c806e32235c",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
