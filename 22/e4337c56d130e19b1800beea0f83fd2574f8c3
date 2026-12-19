@@ -1,0 +1,21 @@
+.githooks/pre-commit
+  s_efa8e2273cb5d0::t_6fd7c005ea1822 4,6
+.github/workflows/ci.yml
+  s_efa8e2273cb5d0::t_8f9f012728723d 364-371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "22e4337c56d130e19b1800beea0f83fd2574f8c3",
+  "prompts": {},
+  "sessions": {
+    "s_efa8e2273cb5d0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9826419a-2a46-4d54-957d-faeeca7eac3b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
