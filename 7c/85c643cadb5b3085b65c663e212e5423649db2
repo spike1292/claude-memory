@@ -1,0 +1,19 @@
+scripts/zz-bad.mjs
+  s_e71a13652b69d1::t_cc428c3d0b0f76 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c85c643cadb5b3085b65c663e212e5423649db2",
+  "prompts": {},
+  "sessions": {
+    "s_e71a13652b69d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "922c7bb6-d7bb-48bf-bfcf-0cf4d40caaa1",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
