@@ -1,0 +1,19 @@
+scripts/vault-post-commit.test.mjs
+  s_545fde2e465ef2::t_cdede3fb09c53c 304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1be2989542847f91708a795a17c5cecf634ad87e",
+  "prompts": {},
+  "sessions": {
+    "s_545fde2e465ef2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28da1-6fcf-7811-9f25-79f159e5697e",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
