@@ -1,0 +1,25 @@
+.githooks/pre-commit
+  s_e71a13652b69d1::t_42a5a52837983d 1-9
+.github/workflows/ci.yml
+  s_e71a13652b69d1::t_77b732b44a3400 362-364
+CHANGELOG.md
+  s_e71a13652b69d1::t_f682217ed40fc5 14-15
+CLAUDE.md
+  s_e71a13652b69d1::t_e3e0e93cf89919 35-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1c6d2f3a5ab885a56eda82fc6651407944bb2118",
+  "prompts": {},
+  "sessions": {
+    "s_e71a13652b69d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "922c7bb6-d7bb-48bf-bfcf-0cf4d40caaa1",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
