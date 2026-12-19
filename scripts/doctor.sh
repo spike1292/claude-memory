@@ -263,7 +263,7 @@ if [ -d "$VAULT" ]; then
       rbdir=$(git -C "$VAULT" rev-parse --path-format=absolute --git-path "$rb" 2>/dev/null)
       [ -d "$rbdir" ] || continue
       fail "vault git: $rb folder found, so the post-commit hook does not sync" \
-        "if a rebase or am is really running, finish or abort it. If not: first check no git process runs (pgrep -x git), then, if $rbdir/autostash exists, git -C $VAULT update-ref refs/keep/autostash-\$(date +%F) \$(cat $rbdir/autostash), then rm -rf $rbdir. This script never deletes."
+        "if a rebase or am is really running, finish or abort it. For any folder the hook did not clear: first check no git process runs (pgrep -x git), then, if $rbdir/autostash exists, run git -C $VAULT update-ref refs/keep/autostash-\$(date +%F) \$(cat $rbdir/autostash), then rm -rf $rbdir."
     done
     # #116: the local tracking ref only — no fetch, so it works offline and never touches auth.
     if ahead=$(git -C "$VAULT" rev-list --count '@{u}..HEAD' 2>/dev/null); then
