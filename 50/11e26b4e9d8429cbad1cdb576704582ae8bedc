@@ -1,0 +1,23 @@
+scripts/doctor.sh
+  s_545fde2e465ef2::t_0136c86de870d0 266
+scripts/vault-post-commit.sh
+  s_545fde2e465ef2::t_8ee0036c167311 3,39
+scripts/vault-post-commit.test.mjs
+  s_545fde2e465ef2::t_a70dc2f3af7045 57-61,99-101,127-129,151-153,296-307
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5011e26b4e9d8429cbad1cdb576704582ae8bedc",
+  "prompts": {},
+  "sessions": {
+    "s_545fde2e465ef2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28da1-6fcf-7811-9f25-79f159e5697e",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
