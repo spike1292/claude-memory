@@ -30,7 +30,7 @@ function run({ prompt, recall = true, extra = {} }) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'recall-entry-'));
   homes.push(home);
   let status = 0;
-  let stdout = '';
+  let stdout;
   try {
     stdout = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', HOOK], {
       input: JSON.stringify({ prompt, cwd: process.cwd(), ...extra }),

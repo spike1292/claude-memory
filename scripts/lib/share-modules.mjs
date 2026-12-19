@@ -57,7 +57,7 @@ export function siblingCopies(versionDir) {
   const parent = path.dirname(versionDir);
   if (!isPluginInstall(parent)) return [];
   /** @type {import('node:fs').Dirent[]} */
-  let entries = [];
+  let entries;
   try {
     entries = fs.readdirSync(parent, { withFileTypes: true });
   } catch {

@@ -91,7 +91,7 @@ export function candidates(vault) {
         if (/[\t\r\n]/.test(slug + f)) continue;
         if (!f.endsWith('.md') || f === 'REFLECTIONS.md') continue;
         const rel = `Insights/${slug}/${layer}/${f}`;
-        let raw = '';
+        let raw;
         try {
           raw = fs.readFileSync(path.join(vault, rel), 'utf8');
         } catch {
