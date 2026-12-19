@@ -24,9 +24,6 @@ fi
 
 rm_dir=$(git rev-parse --git-path rebase-merge)
 ra_dir=$(git rev-parse --git-path rebase-apply)
-# The pre-pull check never deletes rebase state: a live rebase can look stale for a moment. After a
-# failed pull, only an autostash-only folder the pull just made is cleared; other state stays for
-# /memory:doctor to report and explain how to clear by hand.
 if [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then
   log "rebase state found, not syncing; run /memory:doctor ($rm_dir / $ra_dir)"
   exit 0
