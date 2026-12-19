@@ -1,0 +1,9 @@
+#!/bin/sh
+# One-time setup: git config core.hooksPath .githooks
+set -e
+bun fmt --staged --no-script || { echo "pre-commit: bun fmt --staged failed; fix the errors above" >&2; exit 1; }
+if ! git diff --quiet; then
+  echo "pre-commit: fmt changed files that are only partly staged; review with 'git diff', stage them, commit again" >&2
+  exit 1
+fi
+bun lint --staged --no-script --max-warnings=0 || { echo "pre-commit: bun lint --staged found problems; fix them and commit again" >&2; exit 1; }

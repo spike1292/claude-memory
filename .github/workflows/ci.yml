@@ -359,3 +359,6 @@ jobs:
 
       - name: Formatting
         run: bun fmt --check
+
+      - name: Audit
+        run: bun audit --audit-level=high --ignore=GHSA-2jg2-4ch7-h545 --ignore=GHSA-7q85-xj36-vmfc --ignore=GHSA-8238-w5pm-2374 --ignore=GHSA-f88m-g3jw-g9cj --ignore=GHSA-g89c-p67h-r497 --ignore=GHSA-j5f4-cc29-5x44 --ignore=GHSA-rcw4-f5rp-g42v --ignore=GHSA-rgj7-g3m4-5g8c --ignore=GHSA-wq5f-xc86-pv6w --ignore=GHSA-xcpc-8h2w-3j85

@@ -32,6 +32,8 @@ scripts/doctor.sh                              # the /memory:doctor body; always
 bun fmt --check                                # Bun formatter, reads .prettierrc.json; `bun fmt` writes
 bun check                                      # type check, checkJs + strict; CI fails on any diagnostic
 bun lint                                       # rules and exceptions in bunfig.toml
+bun audit --audit-level=high                   # CI's Audit step; its --ignore list is in ci.yml
+git config core.hooksPath .githooks            # once per clone: pre-commit runs bun fmt/lint --staged
 npm run prose                                  # comment/code ceiling 1.00 on touched .mjs
 node scripts/bench-hooks.mjs -n 20 --notes 50  # hook startup cost; never the real vault
 ```
