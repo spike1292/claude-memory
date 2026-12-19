@@ -325,24 +325,37 @@ jobs:
         with:
           bun-version: 1.5.0
 
+      - name: Bun lockfile matches the npm lockfile
+        run: |
+          migration=$(mktemp -d)
+          trap 'rm -rf "$migration"' EXIT
+          cp package.json package-lock.json "$migration/"
+          (cd "$migration" && bun install --ignore-scripts --lockfile-only --offline)
+          diff -u bun.lock "$migration/bun.lock"
+
       - name: Install
         run: bun install --frozen-lockfile
 
-      - name: Types check
-        run: bun check
-
-      # A check that passes by checking nothing has shipped here twice. tsconfig.json's include
-      # globs are the same hazard: a .mjs outside them is checked by nobody. bun check reports the
-      # number of files it checked, so compare it with git.
-      - name: The type check covers every tracked .mjs
+      # Check paths because a file outside tsconfig.json's globs can otherwise go unchecked.
+      - name: Type-check every tracked .mjs
         run: |
-          checked=$(bun check --no-script 2>&1 | grep -oE 'in [0-9]+ files' | grep -oE '[0-9]+')
-          tracked=$(git ls-files '*.mjs' | wc -l | tr -d ' ')
-          echo "checked $checked, tracked $tracked"
-          [ "$checked" = "$tracked" ] || { echo "::error::bun check covers $checked of $tracked tracked .mjs files"; exit 1; }
+          bun check --no-script --listFiles > "$RUNNER_TEMP/bun-checked.txt" || {
+            cat "$RUNNER_TEMP/bun-checked.txt"
+            exit 1
+          }
+          export LC_ALL=C
+          checked() {
+            awk -v prefix="$PWD/" 'index($0, prefix) == 1 && /[.]mjs$/ { print substr($0, length(prefix) + 1) }' "$RUNNER_TEMP/bun-checked.txt" | sort -u
+          }
+          missing=$(comm -23 <(git ls-files '*.mjs' | sort -u) <(checked))
+          if [ -n "$missing" ]; then
+            echo "::error::tracked .mjs files that bun check missed:"
+            echo "$missing"
+            exit 1
+          fi
 
       - name: Lint
-        run: bun lint
+        run: bun lint --max-warnings=0
 
       - name: Formatting
         run: bun fmt --check

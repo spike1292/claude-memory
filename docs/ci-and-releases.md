@@ -40,6 +40,8 @@ below is what stands in for a second reader — it comments, it never approves.
   where a command invokes something that does not exist and its tests have silently vanished.
   `git ls-files` rather than `test -e`, because an untracked file passes an existence check
   in the working tree where the mistake is made.
+- **Bun 1.5.0** checks types, lint and formatting and verifies that `bun.lock` matches a fresh
+  migration from `package-lock.json`. The plugin install job still runs `npm ci`.
 - `scripts/release.sh --selftest` (bash, 13 cases — `node --test` cannot run it)
 - `bash -n` over every shell file
 - **no Python dependency** — fails on any `.py` file or shell script calling `python`
@@ -125,6 +127,8 @@ place the story gets written.
 scripts/release.sh          # version derived from the commits since the last tag
 scripts/release.sh 0.3.0    # or state it outright
 ```
+
+Preparing the release needs Bun 1.5.0 to format the three manifests after the bump.
 
 Merging the PR creates the version tag and publishes its changelog section on GitHub. The npm
 job runs after the GitHub release and skips versions already on npm.

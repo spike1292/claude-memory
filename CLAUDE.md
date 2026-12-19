@@ -51,9 +51,9 @@ live `~/.claude/projects/*/memory` symlink.
 
 ## Rules — tooling
 
-- Bun 1.5.0 (CI pins it) is dev tooling only: `bun install`, `bun check`, `bun lint`, `bun fmt`. Never a devDependency — those ship into every user's plugin cache. `package-lock.json` stays: Claude Code runs `npm ci` on plugin install and fails without it. Update it and `bun.lock` together.
-- Types are JSDoc checked by `bun check`; no `dist/`, source stays runnable `.mjs`. Lint exceptions live in `bunfig.toml` with a reason each. The `check`/`lint`/`fmt` scripts call the built-in with `--no-script`; never remove that flag (the script would call itself).
-- Prettier formats code only — never `*.md`, `*.yml`, `package-lock.json`.
+- Bun 1.5.0 (CI pins it) is dev tooling only: `bun install`, `bun check`, `bun lint`, `bun fmt`. Never a devDependency — those ship into every user's plugin cache. `package-lock.json` stays: Claude Code runs `npm ci` on plugin install and fails without it. Update it first, then regenerate `bun.lock` from it. CI compares the two.
+- Types are JSDoc checked by `bun check`; no `dist/`, source stays runnable `.mjs`. Document each lint exception where it applies. The `check`/`lint`/`fmt` scripts call the built-in with `--no-script`; never remove that flag (the script would call itself).
+- Bun formats code only — never `*.md`, `*.yml`, `package-lock.json`.
 - `postinstall` slimming (`scripts/slim-install.mjs`, `scripts/share-modules.mjs`) is load-bearing: **stub `sharp`/`onnxruntime-web`, never delete**; npm `overrides` cannot do it; it fails silently, only CI's `install` job notices.
 - Do not write assertion counts anywhere — the runner reports them.
 - Route heavy output (`node --test`, eval sweeps, `--dupes`…) through context-mode `ctx_execute`; its schemas are deferred, load them with `ToolSearch` first. Nothing in the repo may assume context-mode is installed.
