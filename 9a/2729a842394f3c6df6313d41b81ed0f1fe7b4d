@@ -1,0 +1,39 @@
+.github/workflows/ci.yml
+  s_224a69094a2505::t_d97606619f432e 328-335,339-340,342-355,358
+.github/workflows/claude-review.yml
+  s_81f550a74aaeb7::t_a5e6cc3a38e03b 64,174,181,214
+CHANGELOG.md
+  s_81f550a74aaeb7::t_75f3fde5ca331a 26
+CLAUDE.md
+  s_81f550a74aaeb7::t_fe54dd02fa6ffa 54-56
+bun.lock
+  s_81f550a74aaeb7::t_d26cccbf5be441 12-14
+docs/ci-and-releases.md
+  s_81f550a74aaeb7::t_2372e0573e47fe 43-44,131-132
+docs/rules-explained.md
+  s_81f550a74aaeb7::t_43101f60bcfb69 19-21,25-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a2729a842394f3c6df6313d41b81ed0f1fe7b4d",
+  "prompts": {},
+  "sessions": {
+    "s_224a69094a2505": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28d98-21c2-70b3-a1ca-dedd1ef75bbf",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    },
+    "s_81f550a74aaeb7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28d98-1fc3-7053-b223-8fe760fefebc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
