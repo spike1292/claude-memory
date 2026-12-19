@@ -263,7 +263,7 @@ commit, and its stderr is appended with a timestamp to `$CLAUDE_MEMORY_HOME/logs
 (default `~/.claude-memory/logs/`). A pull that dies halfway can leave `.git/rebase-merge/` holding
 only an `autostash` file, which makes every later pull and `rebase --abort` fail; while any
 `rebase-merge` or `rebase-apply` folder exists the hook logs "rebase state found, not syncing; run
-/memory:doctor" and exits. It never deletes one: `/memory:doctor` prints the manual fix. It takes `flock -n .git/vault-sync.lock` (the lock the 5-minute sync timers use) and skips with one log line when it is held, so its `rebase --abort` never kills a timer's rebase; with no `flock` on PATH it runs unlocked. It does not push while `git ls-files -u` lists unmerged paths. `/memory:doctor` FAILs on a rebase folder. It
+/memory:doctor" and exits. The pre-pull check never deletes a folder. After a failed pull, the hook saves and clears an autostash-only folder it just made; `/memory:doctor` prints manual steps for any other leftover folder. It takes `flock -n .git/vault-sync.lock` (the lock the 5-minute sync timers use) and skips with one log line when it is held, so its `rebase --abort` never kills a timer's rebase; with no `flock` on PATH it runs unlocked. It does not push while `git ls-files -u` lists unmerged paths. `/memory:doctor` FAILs on a rebase folder. It
 pulls the current branch with rebase first (`origin HEAD` would pull the remote's default branch)
 because a second machine that pushes first makes every later plain push a non-fast-forward
 rejection, silently, forever. `.git/hooks` is not versioned, so each clone needs

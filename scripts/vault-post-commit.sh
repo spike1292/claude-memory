@@ -26,8 +26,9 @@ fi
 
 rm_dir=$(git rev-parse --git-path rebase-merge)
 ra_dir=$(git rev-parse --git-path rebase-apply)
-# Never delete rebase state here: a live rebase looks like a stale one for a moment. /memory:doctor
-# reports it and says how to clear it by hand.
+# The pre-pull check never deletes rebase state: a live rebase can look stale for a moment. After a
+# failed pull, only an autostash-only folder the pull just made is cleared; other state stays for
+# /memory:doctor to report and explain how to clear by hand.
 if [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then
   log "rebase state found, not syncing; run /memory:doctor ($rm_dir / $ra_dir)"
   exit 0
@@ -41,7 +42,9 @@ if ! run git pull -q --rebase --autostash origin "$branch"; then
   if [ -d "$rm_dir" ] && [ ! -f "$rm_dir/head-name" ] && [ -f "$rm_dir/autostash" ]; then
     stash=$(cat "$rm_dir/autostash")
     ref="refs/keep/autostash-$(date '+%Y%m%d%H%M%S')"
-    if run git update-ref "$ref" "$stash"; then
+    if ! git rev-parse --verify -q "$stash^{commit}" >/dev/null 2>&1; then
+      log "invalid autostash in incomplete rebase state; keeping $rm_dir"
+    elif run git update-ref "$ref" "$stash" ""; then
       rm -rf "$rm_dir"
       log "cleared incomplete rebase state; saved autostash as $ref"
     fi

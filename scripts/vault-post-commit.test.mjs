@@ -54,7 +54,7 @@ test('stale rebase-merge: hook skips and logs, doctor fails with the fix, nothin
     const out = doctor();
     assert.match(out, /FAIL vault git: rebase-merge folder found/);
     assert.match(out, /pgrep -x git/);
-    assert.match(out, /update-ref refs\/keep\/autostash-/);
+    assert.match(out, /hook now clears the autostash-only case/);
 
     execFileSync('sh', [HOOK], { cwd: vault, env: { ...env, VAULT_SYNC_FG: '1' } });
 
@@ -113,6 +113,61 @@ test('failed pull saves and clears an autostash-only rebase folder', () => {
       w.log(),
       /cleared incomplete rebase state; saved autostash as refs\/keep\/autostash-/,
     );
+  } finally {
+    fs.rmSync(w.tmp, { recursive: true, force: true });
+  }
+});
+
+test('invalid autostash and update-ref failure keep the folder and log', () => {
+  for (const [label, stash, failRef] of [
+    ['invalid autostash', 'not-a-commit', false],
+    ['update-ref failure', null, true],
+  ]) {
+    const w = vaultWithLocalCommit();
+    const bin = path.join(w.tmp, 'bin');
+    fs.mkdirSync(bin);
+    const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+    fs.writeFileSync(
+      path.join(bin, 'git'),
+      `#!/bin/sh\nif [ "$1" = pull ]; then\n  d=$("${realGit}" rev-parse --git-path rebase-merge)\n  mkdir -p "$d"\n  printf '%s\\n' "$TEST_STASH" > "$d/autostash"\n  exit 128\nfi\nif [ "$1" = update-ref ]; then exit 1; fi\nexec "${realGit}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const validStash = w.git(w.vault, 'rev-parse', 'HEAD');
+    try {
+      execFileSync('sh', [HOOK], {
+        cwd: w.vault,
+        env: { ...w.env, PATH: `${bin}:${w.env.PATH}`, TEST_STASH: stash ?? validStash },
+      });
+      const dir = path.join(w.vault, '.git', 'rebase-merge');
+      assert.ok(fs.existsSync(path.join(dir, 'autostash')), `${label}: folder kept`);
+      assert.match(
+        w.log(),
+        label === 'invalid autostash' ? /invalid autostash/ : /failed .*update-ref/,
+      );
+    } finally {
+      fs.rmSync(w.tmp, { recursive: true, force: true });
+    }
+  }
+});
+
+test('failed pull with head-name still runs rebase --abort', () => {
+  const w = vaultWithLocalCommit();
+  const bin = path.join(w.tmp, 'bin');
+  fs.mkdirSync(bin);
+  const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(
+    path.join(bin, 'git'),
+    `#!/bin/sh\nif [ "$1" = pull ]; then\n  d=$("${realGit}" rev-parse --git-path rebase-merge)\n  mkdir -p "$d"; touch "$d/head-name"; exit 128\nfi\nif [ "$1" = rebase ] && [ "$2" = --abort ]; then echo abort-called >> "$ABORT_LOG"; echo abort >&2; exit 0; fi\nexec "${realGit}" "$@"\n`,
+    { mode: 0o755 },
+  );
+  try {
+    const abortLog = path.join(w.tmp, 'abort.log');
+    execFileSync('sh', [HOOK], {
+      cwd: w.vault,
+      env: { ...w.env, PATH: `${bin}:${w.env.PATH}`, ABORT_LOG: abortLog },
+    });
+    assert.match(fs.readFileSync(abortLog, 'utf8'), /abort-called/);
+    assert.match(w.log(), /rebase --abort/);
   } finally {
     fs.rmSync(w.tmp, { recursive: true, force: true });
   }
