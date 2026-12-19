@@ -1,0 +1,23 @@
+bunfig.toml
+  s_81f550a74aaeb7::t_773e19101e2501 3
+hooks/lib/memory-recall.mjs
+  s_81f550a74aaeb7::t_1092b3ee7fbd77 78
+scripts/lib/memory-prune.mjs
+  s_81f550a74aaeb7::t_304dac9f4d8d11 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "13062492a98799aa9ce47739a2a7fc882a562eb1",
+  "prompts": {},
+  "sessions": {
+    "s_81f550a74aaeb7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28d98-1fc3-7053-b223-8fe760fefebc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
