@@ -301,7 +301,7 @@ function fakeGit(w, body) {
   fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n${body}\nexec "$REAL_GIT" "$@"\n`, {
     mode: 0o755,
   });
-  w.env.REAL_GIT = realGit;
+  /** @type {NodeJS.ProcessEnv} */ (w.env).REAL_GIT = realGit;
   return bin;
 }
 
