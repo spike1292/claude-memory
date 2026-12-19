@@ -148,9 +148,8 @@ async function indexed({ index = true, all, wrap } = {}) {
   process.env.CLAUDE_MEMORY_HOME = home;
   const { projectKey } = await import('./lib/paths.mjs');
   const { socketPath } = await import('../scripts/lib/search-daemon.mjs');
-  const { cardBundle, fakeEmbedder, startDaemon, storeCards } = await import(
-    '../scripts/lib/search-daemon-fixture.mjs'
-  );
+  const { cardBundle, fakeEmbedder, startDaemon, storeCards } =
+    await import('../scripts/lib/search-daemon-fixture.mjs');
   const slug = projectKey(cwd);
   const cards = [
     {

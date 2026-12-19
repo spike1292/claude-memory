@@ -16,9 +16,8 @@ test.after(() => {
   fs.rmSync(sockDir, { recursive: true, force: true });
 });
 
-const { cardBundle, fakeEmbedder, startDaemon, storeCards } = await import(
-  './search-daemon-fixture.mjs'
-);
+const { cardBundle, fakeEmbedder, startDaemon, storeCards } =
+  await import('./search-daemon-fixture.mjs');
 const { searchProject } = await import('./project-search.mjs');
 
 const CARDS = [
