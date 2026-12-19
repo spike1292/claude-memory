@@ -1,8 +1,6 @@
 #!/bin/sh
 # Vault post-commit hook: pull --rebase, then push. Install: README, "Pushing a git-backed vault".
-# Every git error goes to $CLAUDE_MEMORY_HOME/logs/vault-sync.log with a timestamp. A pull that dies
-# halfway leaves .git/rebase-merge/ holding only `autostash`, which makes every later pull and
-# `rebase --abort` fail (CHANGELOG, Unreleased). The hook skips while such a folder exists.
+# Every git error goes to $CLAUDE_MEMORY_HOME/logs/vault-sync.log with a timestamp.
 [ -n "$VAULT_SYNC_FG" ] || { VAULT_SYNC_FG=1 "$0" "$@" >/dev/null 2>&1 & exit 0; }
 
 LOG="${CLAUDE_MEMORY_HOME:-$HOME/.claude-memory}/logs/vault-sync.log"
@@ -26,8 +24,6 @@ fi
 
 rm_dir=$(git rev-parse --git-path rebase-merge)
 ra_dir=$(git rev-parse --git-path rebase-apply)
-# Never delete rebase state here: a live rebase looks like a stale one for a moment. /memory:doctor
-# reports it and says how to clear it by hand.
 if [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then
   log "rebase state found, not syncing; run /memory:doctor ($rm_dir / $ra_dir)"
   exit 0
@@ -37,8 +33,20 @@ branch=$(git branch --show-current)
 [ -n "$branch" ] || { log "detached HEAD, not syncing"; exit 0; }
 # ponytail: after a failed pull any rebase folder is taken for ours, so a manual rebase started
 # during the pull gets aborted too. The vault is not rebased by hand; add a marker check if it is.
+# Clear only the autostash-only state this failed pull made; keep other rebase state for doctor.
 if ! run git pull -q --rebase --autostash origin "$branch"; then
-  if [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then run git rebase --abort; fi
+  if [ -d "$rm_dir" ] && [ ! -f "$rm_dir/head-name" ] && [ -f "$rm_dir/autostash" ]; then
+    stash=$(cat "$rm_dir/autostash")
+    ref="refs/keep/autostash-$(date '+%Y%m%d%H%M%S')"
+    if ! git rev-parse --verify -q "$stash^{commit}" >/dev/null 2>&1; then
+      log "invalid autostash in incomplete rebase state; keeping $rm_dir"
+    elif run git update-ref "$ref" "$stash" ""; then
+      rm -rf "$rm_dir"
+      log "cleared incomplete rebase state; saved autostash as $ref"
+    fi
+  elif [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then
+    run git rebase --abort
+  fi
 fi
 if ! unmerged=$(git ls-files -u 2>&1); then
   log "not pushing: git ls-files -u failed: $unmerged"
