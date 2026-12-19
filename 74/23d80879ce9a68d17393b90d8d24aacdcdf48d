@@ -1,0 +1,19 @@
+scripts/vault-post-commit.test.mjs
+  s_545fde2e465ef2::t_ba7787c4b21a40 122-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7423d80879ce9a68d17393b90d8d24aacdcdf48d",
+  "prompts": {},
+  "sessions": {
+    "s_545fde2e465ef2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28da1-6fcf-7811-9f25-79f159e5697e",
+        "model": "unknown"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
