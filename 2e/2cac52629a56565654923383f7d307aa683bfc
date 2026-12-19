@@ -1,0 +1,25 @@
+hooks/distill-session.mjs
+  s_a210ac0aae8433::t_b6815fa646b817 18-19
+hooks/memory-recall.test.mjs
+  s_a210ac0aae8433::t_cc46de85db9ef3 151-152
+scripts/lib/doctor-perf.mjs
+  s_a210ac0aae8433::t_1d8784a994aebc 215-222
+scripts/lib/project-search.test.mjs
+  s_a210ac0aae8433::t_09a4401ffcad03 19-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e2cac52629a56565654923383f7d307aa683bfc",
+  "prompts": {},
+  "sessions": {
+    "s_a210ac0aae8433": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cb81838-a371-4d2d-8fb5-7c806e32235c",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
