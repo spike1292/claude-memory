@@ -1,8 +1,8 @@
 #!/bin/sh
 # Vault post-commit hook: pull --rebase, then push. Install: README, "Pushing a git-backed vault".
 # Every git error goes to $CLAUDE_MEMORY_HOME/logs/vault-sync.log with a timestamp. A pull that dies
-# halfway leaves .git/rebase-merge/ holding only `autostash`, which makes every later pull and
-# `rebase --abort` fail (CHANGELOG, Unreleased). The hook skips while such a folder exists.
+# halfway can leave .git/rebase-merge/ holding only `autostash`; the failed-pull path saves and
+# clears that state so later pulls can run.
 [ -n "$VAULT_SYNC_FG" ] || { VAULT_SYNC_FG=1 "$0" "$@" >/dev/null 2>&1 & exit 0; }
 
 LOG="${CLAUDE_MEMORY_HOME:-$HOME/.claude-memory}/logs/vault-sync.log"
@@ -38,7 +38,16 @@ branch=$(git branch --show-current)
 # ponytail: after a failed pull any rebase folder is taken for ours, so a manual rebase started
 # during the pull gets aborted too. The vault is not rebased by hand; add a marker check if it is.
 if ! run git pull -q --rebase --autostash origin "$branch"; then
-  if [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then run git rebase --abort; fi
+  if [ -d "$rm_dir" ] && [ ! -f "$rm_dir/head-name" ] && [ -f "$rm_dir/autostash" ]; then
+    stash=$(cat "$rm_dir/autostash")
+    ref="refs/keep/autostash-$(date '+%Y%m%d%H%M%S')"
+    if run git update-ref "$ref" "$stash"; then
+      rm -rf "$rm_dir"
+      log "cleared incomplete rebase state; saved autostash as $ref"
+    fi
+  elif [ -d "$rm_dir" ] || [ -d "$ra_dir" ]; then
+    run git rebase --abort
+  fi
 fi
 if ! unmerged=$(git ls-files -u 2>&1); then
   log "not pushing: git ls-files -u failed: $unmerged"

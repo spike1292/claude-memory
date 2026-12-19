@@ -90,6 +90,34 @@ test('hook logs a failed pull with a timestamp instead of discarding it', () => 
   }
 });
 
+test('failed pull saves and clears an autostash-only rebase folder', () => {
+  const w = vaultWithLocalCommit();
+  const bin = path.join(w.tmp, 'bin');
+  fs.mkdirSync(bin);
+  const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(
+    path.join(bin, 'git'),
+    `#!/bin/sh\nif [ "$1" = pull ]; then\n  d=$("${realGit}" rev-parse --git-path rebase-merge)\n  mkdir -p "$d"\n  printf '%s\\n' "$TEST_STASH" > "$d/autostash"\n  exit 128\nfi\nexec "${realGit}" "$@"\n`,
+    { mode: 0o755 },
+  );
+  const stash = w.git(w.vault, 'rev-parse', 'HEAD');
+  try {
+    const env = { ...w.env, PATH: `${bin}:${w.env.PATH}`, TEST_STASH: stash };
+    execFileSync('sh', [HOOK], { cwd: w.vault, env });
+    assert.ok(!fs.existsSync(path.join(w.vault, '.git', 'rebase-merge')));
+    assert.strictEqual(
+      w.git(w.vault, 'for-each-ref', '--format=%(objectname)', 'refs/keep/'),
+      stash,
+    );
+    assert.match(
+      w.log(),
+      /cleared incomplete rebase state; saved autostash as refs\/keep\/autostash-/,
+    );
+  } finally {
+    fs.rmSync(w.tmp, { recursive: true, force: true });
+  }
+});
+
 // A stub `flock` on PATH, so the wiring is tested on machines (macOS) that have no real one.
 test('hook skips quietly when flock says the sync lock is held', () => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vault-sync-')));

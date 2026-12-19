@@ -9,6 +9,10 @@ what a user's setup depends on: config keys, command names, vault layout, and
 
 ## [Unreleased]
 
+### Fixed
+
+- The vault post-commit hook now saves and removes an autostash-only `rebase-merge` folder after a failed pull, so later syncs can run.
+
 ### Added
 
 - **A `/memory:prune` merge commits what it touched, and failed commits are reported.** With `gitAutoCommit` on and the vault its own repo root, `memory-merge.mjs` (`claude-memory merge`) ends in one commit, by path, of the survivors, edited linkers, moved notes' old paths and `.merge-redirects.jsonl`; earlier staged work stays staged, `.trash/` is never staged, and a failed commit prints `merge commit failed: …` to stderr and keeps the merge. A failed distiller auto-commit now writes one line (slug, note count, git's error) to `distill.log` instead of nothing. `/memory:doctor` warns, with a count per top-level folder, on an untracked `.md` outside `.trash/` older than a day or a deleted tracked note (#289).
